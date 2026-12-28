@@ -1,22 +1,20 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { PROBE_COLORS } from './theme.ts';
 
 export function NumberField(p: {
-  label: ReactNode; hint?: string; value: number; min: number; max: number; step: number; unit?: string;
-  onChange: (x: number) => void; changed?: boolean;
+  label: ReactNode; hint?: ReactNode; value: number; min: number; max: number; step: number; onChange: (x: number) => void; disabled?: boolean;
 }) {
   const id = useId();
   const digits = Math.max(0, -Math.floor(Math.log10(p.step) + 1e-9));
   const [text, setText] = useState(p.value.toFixed(digits));
-  useEffect(() => setText(String(+p.value.toFixed(digits + 2))), [p.value, digits]);
+  useEffect(() => setText(String(+p.value.toFixed(digits + 1))), [p.value, digits]);
   const x = Number(text);
   const invalid = text.trim() === '' || !Number.isFinite(x) || x < p.min || x > p.max;
   return (
-    <div className={`field ${p.changed ? 'changed' : ''}`}>
+    <div className="field">
       <div className="field-head">
         <label htmlFor={id}>{p.label}</label>
         <input
-          className="num" type="number" aria-label={typeof p.label === 'string' ? `${p.label}, exact value` : 'exact value'}
+          className="num" type="number" aria-label={typeof p.label === 'string' ? `${p.label}, exact value` : 'exact value'} disabled={p.disabled}
           min={p.min} max={p.max} step="any" value={text} aria-invalid={invalid}
           onChange={(e) => {
             setText(e.target.value);
@@ -26,7 +24,7 @@ export function NumberField(p: {
           onBlur={() => invalid && setText(String(p.value))}
         />
       </div>
-      <input id={id} type="range" min={p.min} max={p.max} step={p.step} value={p.value}
+      <input id={id} type="range" min={p.min} max={p.max} step={p.step} value={p.value} disabled={p.disabled}
         style={{ '--f': `${((p.value - p.min) / (p.max - p.min)) * 100}%` } as React.CSSProperties}
         onChange={(e) => p.onChange(Number(e.target.value))} />
       {invalid ? <p className="hint bad">Enter a value from {p.min} to {p.max}.</p> : p.hint && <p className="hint">{p.hint}</p>}
@@ -51,18 +49,26 @@ export function Segmented<T extends string>(p: {
   );
 }
 
-export function ProbeGlyph({ slot, size = 12 }: { slot: number; size?: number }) {
-  const c = PROBE_COLORS[slot];
+export function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return <label className="check"><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />{label}</label>;
+}
+
+export function PresetList<T extends string>({ items, value, onPick }: {
+  items: readonly { id: T; name: string; note: string }[]; value: T | null; onPick: (id: T) => void;
+}) {
   return (
-    <svg className="glyph" width={size} height={size} viewBox="0 0 12 12" aria-hidden="true">
-      {slot === 0 && <circle cx="6" cy="6" r="5" fill={c} />}
-      {slot === 1 && <rect x="1.5" y="1.5" width="9" height="9" fill={c} />}
-      {slot === 2 && <path d="M6 1 11.5 11H.5Z" fill={c} />}
-      {slot === 3 && <path d="M6 0 12 6 6 12 0 6Z" fill={c} />}
-    </svg>
+    <ul className="presets">
+      {items.map((p) => (
+        <li key={p.id}>
+          <button type="button" aria-pressed={value === p.id} onClick={() => onPick(p.id)}>
+            <span><b>{p.name}</b>{value === p.id && <small>{p.note}</small>}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-export function Icon({ d }: { d: string }) {
-  return <svg className="icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d={d} /></svg>;
+export function Readouts({ items }: { items: readonly (readonly [string, string, string?])[] }) {
+  return <dl className="readouts">{items.map(([k, v, unit]) => <div key={k}><dt>{k}</dt><dd>{v}{unit && <small> {unit}</small>}</dd></div>)}</dl>;
 }

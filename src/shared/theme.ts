@@ -6,6 +6,6 @@ export const PANEL = '#121B27';
 export const PAGE = '#0B1018';
 export const ACCENT = '#53DDBD';
 export const WARN = '#F2B84B';
-export const PROBE_COLORS = ['#338CED', '#E76624', '#00A888', '#D28E05'] as const;
+export const SERIES = ['#E76624', '#338CED', '#D28E05', '#9A6BE0', '#00A888'] as const;
 export const SANS = "'IBM Plex Sans', system-ui, sans-serif";
 export const MONO = "'IBM Plex Mono', ui-monospace, monospace";
