@@ -1,4 +1,4 @@
-import { MATERIALS, relativeElectronDensity } from '../../body/model/materials.ts';
+import { AIR, MATERIALS, relativeElectronDensity } from '../../body/model/materials.ts';
 import type { Volume } from '../../body/model/voxels.ts';
 import {
   DENSITY, MEAN_MEV, SPECTRUM_6MV, pathToSource, projectPoint, sampleAperture, voxelCenter, waterAttenuation,
@@ -107,6 +107,6 @@ export function photonDose(volume: Volume, frame: BeamFrame, aperture: Aperture)
   const released = releasedEnergy(volume, frame, aperture);
   const energy = new Float32Array(released.length);
   for (const ray of transportRays(frame)) sweep(volume, released, energy, ray);
-  for (let v = 0; v < energy.length; v++) energy[v] /= DENSITY[volume.material[v]];
+  for (let v = 0; v < energy.length; v++) energy[v] = volume.material[v] === AIR ? 0 : energy[v] / DENSITY[volume.material[v]];
   return energy;
 }

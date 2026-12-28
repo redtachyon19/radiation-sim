@@ -1,4 +1,4 @@
-import { MATERIALS, WATER, materialIndex, type Material } from '../../body/model/materials.ts';
+import { AIR, MATERIALS, WATER, type Material } from '../../body/model/materials.ts';
 import type { Volume } from '../../body/model/voxels.ts';
 import { CELLS, cellCenter, DENSITY, pathToSource, projectPoint, voxelCenter, type Aperture, type BeamFrame } from './beam.ts';
 
@@ -229,9 +229,8 @@ export function protonDose(volume: Volume, frame: BeamFrame, plan: SpotPlan): Fl
   const edge = 2.6;
   const [u0, u1, v0, v1] = plan.spots.reduce((b, s) => [Math.min(b[0], s.u), Math.max(b[1], s.u), Math.min(b[2], s.v), Math.max(b[3], s.v)], [1e9, -1e9, 1e9, -1e9]);
   const p = new Float64Array(3);
-  const air = materialIndex('air');
   for (let v = 0; v < dose.length; v++) {
-    if (volume.material[v] === air && volume.organ[v] === 255) continue;
+    if (volume.material[v] === AIR) continue;
     const [x, y, z] = voxelCenter(volume, v);
     projectPoint(frame, x, y, z, p);
     const [a, b, along] = p;

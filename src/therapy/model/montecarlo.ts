@@ -1,4 +1,4 @@
-import { ELECTRON_STOPPING_WATER, MATERIALS, interpolateMev, relativeElectronDensity } from '../../body/model/materials.ts';
+import { AIR, ELECTRON_STOPPING_WATER, MATERIALS, interpolateMev, relativeElectronDensity } from '../../body/model/materials.ts';
 import type { Volume } from '../../body/model/voxels.ts';
 import { mulberry32 } from '../../shared/random.ts';
 import { CELL, CELLS, MEAN_MEV, SPECTRUM_6MV, cellCenter, type Aperture, type BeamFrame } from './beam.ts';
@@ -204,7 +204,7 @@ function entry(volume: Volume, p: number[], q: number[]): number {
 
 function toDose(volume: Volume, tally: Float64Array, scale: number): Float32Array {
   const cell = volume.grid.d ** 3;
-  const inverse = MATERIALS.map((m) => scale / (m.density * cell));
+  const inverse = MATERIALS.map((m, i) => (i === AIR ? 0 : scale / (m.density * cell)));
   return Float32Array.from(tally, (e, v) => e * inverse[volume.material[v]]);
 }
 

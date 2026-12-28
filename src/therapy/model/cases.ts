@@ -29,12 +29,12 @@ export const CASES: TreatmentCase[] = [
   {
     id: 'brain', name: 'Brain', note: 'A tumor near the front of the brain, with the brainstem and eyes nearby.',
     prescription: 54, target: 'tumor', isocenter: [...TUMORS.brain.center], halfHeight: 8,
-    watch: ['brain', 'brainstem', 'eyes'], beams: { photon: at(20, 90, 160), proton: at(50, 110) },
+    watch: ['brain', 'brainstem', 'eyes'], beams: { photon: at(50, 110, 350), proton: at(50, 110) },
   },
   {
     id: 'prostate', name: 'Prostate', note: 'A deep target between the bladder and the rectum.',
     prescription: 78, target: 'prostate', isocenter: [0, -0.6, 6.4], halfHeight: 6.4,
-    watch: ['rectum', 'bladder', 'femurs', 'pelvis'], beams: { photon: at(0, 90, 180, 270), proton: at(90, 270) },
+    watch: ['rectum', 'bladder', 'femurs', 'pelvis'], beams: { photon: at(90, 270, 0, 180), proton: at(90, 270) },
   },
   {
     id: 'water', name: 'Water tank', note: 'A cube of water, the standard way to measure a beam. The target is a block in the middle.',
@@ -48,8 +48,8 @@ export const VOXEL = 0.4;
 
 export interface Patient { case: TreatmentCase; volume: Volume; target: Uint32Array; structures: { id: OrganId; voxels: Uint32Array }[] }
 
-const select = (volume: Volume, test: (organ: number) => boolean) =>
-  Uint32Array.from([...volume.organ.keys()].filter((v) => test(volume.organ[v])));
+const select = (volume: Volume, organ: number) =>
+  Uint32Array.from([...volume.organ.keys()].filter((v) => volume.organ[v] === organ && volume.material[v] !== AIR));
 
 export function buildPatient(id: CaseId, d = VOXEL): Patient {
   const c = caseById(id);
@@ -71,7 +71,7 @@ export function buildPatient(id: CaseId, d = VOXEL): Patient {
     };
     volume = voxelize(buildBody(id === 'prostate' ? null : id), grid);
   }
-  const structure = (organ: OrganId) => ({ id: organ, voxels: select(volume, (o) => o === organIndex(organ)) });
+  const structure = (organ: OrganId) => ({ id: organ, voxels: select(volume, organIndex(organ)) });
   return { case: c, volume, target: structure(c.target).voxels, structures: [structure(c.target), ...c.watch.map(structure)] };
 }
 

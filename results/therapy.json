@@ -1,0 +1,128 @@
+{
+ "depthDose": [
+  {
+   "depthCm": 1.5,
+   "fast": 102,
+   "monteCarlo": 101
+  },
+  {
+   "depthCm": 5,
+   "fast": 88.6,
+   "monteCarlo": 86.8
+  },
+  {
+   "depthCm": 10,
+   "fast": 67.2,
+   "monteCarlo": 65.4
+  },
+  {
+   "depthCm": 15,
+   "fast": 50.3,
+   "monteCarlo": 50.6
+  },
+  {
+   "depthCm": 20,
+   "fast": 37.5,
+   "monteCarlo": 36.5
+  },
+  {
+   "depthCm": 25,
+   "fast": 27.9,
+   "monteCarlo": 28
+  }
+ ],
+ "ranges": [
+  {
+   "mev": 70,
+   "rangeCm": 4.076,
+   "nistCm": 4.082
+  },
+  {
+   "mev": 100,
+   "rangeCm": 7.713,
+   "nistCm": 7.718
+  },
+  {
+   "mev": 150,
+   "rangeCm": 15.77,
+   "nistCm": 15.78
+  },
+  {
+   "mev": 200,
+   "rangeCm": 25.95,
+   "nistCm": 25.96
+  },
+  {
+   "mev": 230,
+   "rangeCm": 32.94,
+   "nistCm": 32.96
+  }
+ ],
+ "worstStoppingErrorPercent": 1.3,
+ "cases": [
+  {
+   "case": "lung",
+   "modality": "photon",
+   "passingPercent": 95.7,
+   "noisePercent": 2.32,
+   "engineDifferencePercent": 4.07,
+   "targetMeanRatio": 1.007
+  },
+  {
+   "case": "lung",
+   "modality": "proton",
+   "passingPercent": 93.1,
+   "noisePercent": 1.38,
+   "engineDifferencePercent": 12,
+   "targetMeanRatio": 1.022
+  },
+  {
+   "case": "brain",
+   "modality": "photon",
+   "passingPercent": 99,
+   "noisePercent": 1.88,
+   "engineDifferencePercent": 1.26,
+   "targetMeanRatio": 1.018
+  },
+  {
+   "case": "brain",
+   "modality": "proton",
+   "passingPercent": 98.8,
+   "noisePercent": 1.04,
+   "engineDifferencePercent": 3.54,
+   "targetMeanRatio": 0.998
+  },
+  {
+   "case": "prostate",
+   "modality": "photon",
+   "passingPercent": 94,
+   "noisePercent": 2.27,
+   "engineDifferencePercent": 0.843,
+   "targetMeanRatio": 1.001
+  },
+  {
+   "case": "prostate",
+   "modality": "proton",
+   "passingPercent": 97.2,
+   "noisePercent": 1.37,
+   "engineDifferencePercent": 3.55,
+   "targetMeanRatio": 1.004
+  },
+  {
+   "case": "water",
+   "modality": "photon",
+   "passingPercent": 79.7,
+   "noisePercent": 3.94,
+   "engineDifferencePercent": 1.79,
+   "targetMeanRatio": 1.003
+  },
+  {
+   "case": "water",
+   "modality": "proton",
+   "passingPercent": 93.2,
+   "noisePercent": 2.21,
+   "engineDifferencePercent": 0.752,
+   "targetMeanRatio": 1.001
+  }
+ ]
+}
