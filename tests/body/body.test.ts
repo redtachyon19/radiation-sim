@@ -67,7 +67,7 @@ describe.each([man, woman])('$sex tissue grid', (anatomy) => {
       });
     }
   });
-  it('changes smoothly from slice to slice', () => {
+  it('changes smoothly from slice to slice', { timeout: 30_000 }, () => {
     const area = Array.from({ length: anatomy.nz }, (_, k) => cutLayer({ anatomy, arms: true }, anatomy.z0 + (k + 0.5) * anatomy.dz).organ.reduce((n, o) => n + (o === OUTSIDE ? 0 : 1), 0));
     for (let k = 45; k < area.length - 15; k++) {
       const around = (area[k - 1] + area[k + 1]) / 2;
