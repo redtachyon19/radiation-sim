@@ -1,0 +1,46 @@
+{
+  "name": "radiation-sim",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A virtual CT scanner and a radiation therapy simulator that share one digital body, running live in the browser.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test --trace off",
+    "data:materials": "python3 scripts/body/materials.py",
+    "data:kernel": "node scripts/therapy/kernel.ts",
+    "reference:ct": "node scripts/ct/export.ts && python3 scripts/ct/reference.py",
+    "validate:ct": "node scripts/ct/validate.ts",
+    "validate:therapy": "node scripts/therapy/validate.ts",
+    "report": "node scripts/report.ts",
+    "screenshots": "node scripts/screenshots.ts"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-mono": "^6.0.1",
+    "@fontsource/ibm-plex-sans": "^6.0.1",
+    "katex": "^0.19.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0",
+    "uplot": "^1.6.32"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/katex": "^0.16.8",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

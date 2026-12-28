@@ -1,0 +1,98 @@
+{
+ "source": "Fitted to this project's own Monte Carlo by scripts/therapy/kernel.ts",
+ "histories": 1500000,
+ "hardeningDepth": 8,
+ "energyScored": 0.99182,
+ "cones": [
+  {
+   "from": 0,
+   "to": 5,
+   "near": 4.5779,
+   "far": 0.034681,
+   "nearEnergy": 0.04025,
+   "farEnergy": 0.010982,
+   "fitError": 0.0081
+  },
+  {
+   "from": 5,
+   "to": 12,
+   "near": 2.391,
+   "far": 0.033779,
+   "nearEnergy": 0.086561,
+   "farEnergy": 0.04339,
+   "fitError": 0.0021
+  },
+  {
+   "from": 12,
+   "to": 20,
+   "near": 2.1036,
+   "far": 0.03491,
+   "nearEnergy": 0.10908,
+   "farEnergy": 0.065703,
+   "fitError": 0.0023
+  },
+  {
+   "from": 20,
+   "to": 30,
+   "near": 2.0726,
+   "far": 0.036114,
+   "nearEnergy": 0.1134,
+   "farEnergy": 0.077819,
+   "fitError": 0.0027
+  },
+  {
+   "from": 30,
+   "to": 42,
+   "near": 2.3457,
+   "far": 0.037458,
+   "nearEnergy": 0.090628,
+   "farEnergy": 0.072786,
+   "fitError": 0.0032
+  },
+  {
+   "from": 42,
+   "to": 56,
+   "near": 3.0285,
+   "far": 0.038394,
+   "nearEnergy": 0.053733,
+   "farEnergy": 0.059549,
+   "fitError": 0.005
+  },
+  {
+   "from": 56,
+   "to": 72,
+   "near": 4.3502,
+   "far": 0.039601,
+   "nearEnergy": 0.020626,
+   "farEnergy": 0.046536,
+   "fitError": 0.0094
+  },
+  {
+   "from": 72,
+   "to": 90,
+   "near": 9.1334,
+   "far": 0.041197,
+   "nearEnergy": 0.0040681,
+   "farEnergy": 0.035951,
+   "fitError": 0.016
+  },
+  {
+   "from": 90,
+   "to": 120,
+   "near": 0.39373,
+   "far": 0.04117,
+   "nearEnergy": 0,
+   "farEnergy": 0.036206,
+   "fitError": 0.028
+  },
+  {
+   "from": 120,
+   "to": 180,
+   "near": 0.37998,
+   "far": 0.041374,
+   "nearEnergy": 0,
+   "farEnergy": 0.024552,
+   "fitError": 0.042
+  }
+ ]
+}
