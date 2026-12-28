@@ -17,7 +17,7 @@ const MAIN: Partial<Record<OrganId, MaterialName>> = {
   eyes: 'water', cord: 'brain', airway: 'air', lungs: 'lung', heart: 'blood', liver: 'liver', gallbladder: 'water', stomach: 'water', spleen: 'liver',
   kidneys: 'muscle', bladder: 'water', arteries: 'blood', veins: 'blood', muscle: 'muscle',
 };
-const BOX = { nx: 660, ny: 330, nz: 1, d: 0.1, x0: -HALF_WIDTH, y0: -16.5, z0: 0 };
+const BOX = { nx: 700, ny: 330, nz: 1, d: 0.1, x0: -HALF_WIDTH, y0: -16.5, z0: 0 };
 
 type View = 'half' | 'skin' | 'muscles' | 'skeleton' | 'organs';
 const COVER: OrganId[] = ['skin', 'hair'];
@@ -39,7 +39,7 @@ export default function Body({ sex }: { sex: Sex }) {
   const [view, setView] = useState<View>('half');
   const [visible, setVisible] = useState<ReadonlySet<OrganId>>(() => new Set(VIEWS.half.show));
   const [selected, setSelected] = useState<Picked | null>(null);
-  const [z, setZ] = useState(sex === 'male' ? 130.5 : 120.2);
+  const [z, setZ] = useState(sex === 'male' ? 128.8 : 120.2);
   const contents = useMemo(() => anatomy && measure(anatomy), [anatomy]);
   const image = useMemo(() => anatomy && anatomyImage(cutPlane({ anatomy, arms: true }, BOX, 'axial', z)), [anatomy, z]);
   const toggle = (ids: OrganId[], on: boolean) => setVisible((s) => { const n = new Set(s); ids.forEach((i) => (on ? n.add(i) : n.delete(i))); return n; });

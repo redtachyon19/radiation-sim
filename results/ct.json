@@ -39,16 +39,16 @@
  "sparse": [
   {
    "name": "Too few angles",
-   "softErrorHu": 215
+   "softErrorHu": 189
   },
   {
    "name": "Few angles, iterative",
-   "softErrorHu": 51.2
+   "softErrorHu": 43.8
   }
  ],
  "chestWithoutNoise": {
-  "errorHu": 8.36,
-  "biasHu": -2.16,
-  "oneEnergyErrorHu": 5.99
+  "errorHu": 7.96,
+  "biasHu": -1.69,
+  "oneEnergyErrorHu": 6.82
  }
 }

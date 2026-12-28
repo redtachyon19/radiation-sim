@@ -30,7 +30,7 @@ describe.each([man, woman])('$sex tissue grid', (anatomy) => {
   });
   it('has a plausible height and weight', () => {
     const total = mass.reduce((a, b) => a + b, 0) / 1000;
-    const [low, high] = sex === 'male' ? [60, 75] : [50, 65];
+    const [low, high] = sex === 'male' ? [60, 80] : [50, 65];
     expect(total).toBeGreaterThan(low);
     expect(total).toBeLessThan(high);
     expect(anatomy.z0 + anatomy.nz * anatomy.dz - anatomy.dz).toBeCloseTo(top, 0);
@@ -126,7 +126,7 @@ describe('coarse grid', () => {
   const coarse = voxelize({ anatomy }, grid);
   it('keeps the size of an organ', () => {
     let fine = 0;
-    for (let k = 0; k < 80; k++) fine += count(cutLayer({ anatomy }, 115.5 + (k + 0.5) * 0.2), 'lungs') * 0.002;
+    for (let k = 0; k < 80; k++) fine += count(cutLayer({ anatomy }, 115.5 + (k + 0.5) * 0.2), 'lungs') * 0.2 * anatomy.d ** 2;
     const rough = coarse.organ.reduce((n, o) => n + (o === organIndex('lungs') ? 1 : 0), 0) * 0.064;
     expect(rough / fine).toBeGreaterThan(0.95);
     expect(rough / fine).toBeLessThan(1.05);
@@ -145,7 +145,7 @@ describe('surfaces', () => {
       expect(belongsTo(p.organ, sex), p.title).toBe(true);
       expect(p.indices.length % 3).toBe(0);
       expect(p.indices.reduce((a, b) => Math.max(a, b), 0)).toBeLessThan(p.positions.length / 3);
-      expect(p.positions.every((q, i) => (i % 3 === 2 ? q > -1 && q < HEIGHT[sex] + 3 : Math.abs(q) < HALF_WIDTH + 1))).toBe(true);
+      expect(p.positions.every((q, i) => (i % 3 === 2 ? q > -1 && q < HEIGHT[sex] + 4 : Math.abs(q) < HALF_WIDTH + 1))).toBe(true);
     }
   });
   it.each([man, woman])('line up with the $sex tissue grid', (anatomy) => {

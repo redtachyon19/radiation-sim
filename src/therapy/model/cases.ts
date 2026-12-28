@@ -43,7 +43,7 @@ export const CASES: Record<Sex, TreatmentCase[]> = {
     ...shared('male'),
     {
       id: 'prostate', name: 'Prostate', note: 'A deep target between the bladder and the rectum.',
-      prescription: 78, target: 'prostate', isocenter: [0.1, 0, 90], halfHeight: 9.6,
+      prescription: 78, target: 'prostate', isocenter: [-0.1, 1.7, 83], halfHeight: 9.6,
       watch: ['rectum', 'bladder', 'femurs', 'testes'], beams: { photon: at(90, 270, 0, 180), proton: at(90, 270) },
     },
     TANK,

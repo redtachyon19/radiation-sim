@@ -4,7 +4,7 @@ from multiprocessing import Pool
 import numba as nb
 import numpy as np
 
-from parts import CACHE, load_parts, triangles
+from parts import CACHE, SEX, load_parts, triangles
 
 LOW = np.array([-340.0, -274.0, -18.0])
 STEP = np.array([1.0, 1.0, 2.0])
@@ -50,9 +50,10 @@ def convert(part):
 
 
 if __name__ == '__main__':
-    import place
-    place.warp()
-    place.depth()
+    if SEX == 'female':
+        import place
+        place.warp()
+        place.depth()
     with Pool(2) as pool:
         solids = pool.map(convert, [p for p in load_parts() if p[2] not in ('hair', 'omit')], chunksize=8)
     pickle.dump(solids, open(CACHE / 'solids.pkl', 'wb'))

@@ -14,7 +14,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test --trace off",
-    "data:male": "cd scripts/body && export SEX=male && python3 solids.py && python3 tissues.py && python3 export.py",
+    "data:male": "cd scripts/body && export SEX=male && python3 solids.py && python3 face.py && python3 tissues.py && python3 export.py",
     "data:female": "cd scripts/body && export SEX=female && python3 solids.py && python3 tissues.py && python3 export.py",
     "data:fit": "cd scripts/body && python3 fit.py",
     "data:body": "npm run data:fit && npm run data:male && npm run data:female",

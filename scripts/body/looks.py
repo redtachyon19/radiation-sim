@@ -6,7 +6,7 @@ from human import base, person, sample, smooth_mesh, split
 
 SKIN = np.array([137, 90, 65.0])
 HAIR = np.array([22, 18, 17.0])
-LIPS = {'male': np.array([122, 66, 56.0]), 'female': np.array([134, 64, 58.0])}
+LIPS = np.array([134, 64, 58.0])
 DARK = np.array([84, 50, 38.0])
 MOUTH = np.array([58, 26, 24.0])
 
@@ -84,7 +84,6 @@ def strands(paths, widths, thickness=0.6, sides=5):
 def eyelashes(sex):
     paths, normals, widths = [], [], []
     rng = np.random.default_rng(3)
-    size = 1.0 if sex == 'female' else 0.7
     pairs = lashes(sex)
     roots = np.array([p[0] for p in pairs])
     for i, (a, b, upper) in enumerate(pairs):
@@ -93,7 +92,7 @@ def eyelashes(sex):
             for t in ((0,) if j is None else (0.25, 0.5)):
                 root = a if j is None else a + t * (pairs[j][0] - a)
                 tip = b if j is None else b + t * (pairs[j][1] - b)
-                reach = (tip - root) * size * (0.75 if upper else 0.5) * rng.uniform(0.8, 1.1)
+                reach = (tip - root) * (0.75 if upper else 0.5) * rng.uniform(0.8, 1.1)
                 s = np.linspace(0, 1, 5)[:, None]
                 path = root + s * reach + (s ** 2) * [0, 0, 0.18 * np.linalg.norm(reach) * (1 if upper else -1)]
                 paths.append(path)
@@ -107,10 +106,7 @@ def scalp(sex, points):
     middle = person(sex)[np.unique(base()[2][base()[4] == 'helper-l-eye'])]
     ear = middle[:, 1].mean() + 88
     turn = np.degrees(np.arctan2(np.abs(points[:, 0]), -(points[:, 1] - ear)))
-    if sex == 'female':
-        line = np.interp(turn, [0, 14, 30, 46, 58, 68, 78, 92, 105, 180], [48, 49, 52, 62, 84, 100, 108, 122, 150, 172])
-    else:
-        line = np.interp(turn, [0, 14, 30, 42, 52, 64, 74, 86, 100, 120, 180], [44, 45, 48, 54, 72, 90, 118, 118, 128, 160, 168])
+    line = np.interp(turn, [0, 14, 30, 46, 58, 68, 78, 92, 105, 180], [48, 49, 52, 62, 84, 100, 108, 122, 150, 172])
     return line - z
 
 
@@ -214,16 +210,13 @@ def long_hair(sex, locks=430):
 def hair(sex, warp):
     from parts import named, raw, weld
     brows, brow_faces = weld(warp(raw(named('set of eyebrows')[0]).reshape(-1, 3)).reshape(-1, 3, 3))
-    if sex == 'female':
-        for side in (1, -1):
-            at = brows[:, 0] * side > 0
-            x = np.abs(brows[at, 0])
-            fit = np.polyval(np.polyfit(x, brows[at, 2], 2), x)
-            arch = 2.6 * np.exp(-((x - np.quantile(x, 0.7)) / 9) ** 2)
-            brows[at, 2] = fit + 0.85 * (brows[at, 2] - fit) + arch
-        main, main_faces = long_hair(sex)
-    else:
-        main, main_faces = weld(warp(raw(named('set of head hairs')[0]).reshape(-1, 3)).reshape(-1, 3, 3))
+    for side in (1, -1):
+        at = brows[:, 0] * side > 0
+        x = np.abs(brows[at, 0])
+        fit = np.polyval(np.polyfit(x, brows[at, 2], 2), x)
+        arch = 2.6 * np.exp(-((x - np.quantile(x, 0.7)) / 9) ** 2)
+        brows[at, 2] = fit + 0.85 * (brows[at, 2] - fit) + arch
+    main, main_faces = long_hair(sex)
     lash, lash_faces = eyelashes(sex)
     small = np.concatenate([brows, lash]), np.concatenate([brow_faces, lash_faces + len(brows)])
     return (main, main_faces), small
@@ -238,7 +231,7 @@ def paint(sex, points, uv):
     color = blend(blush, np.array([152, 80, 62.0]))
     rough = scalp(sex, points) + 2.5 * noise(points, (2.5, 2.5, 5), 17)
     color = blend(0.93 * smoothstep(-2, 9, rough) * (points[:, 2] > top(sex) - 190) * (sample('ears', uv) < 0.3), HAIR * 1.2)
-    color = blend(smoothstep(0.25, 0.75, sample('lips', uv)), LIPS[sex])
+    color = blend(smoothstep(0.25, 0.75, sample('lips', uv)), LIPS)
     color = blend(smoothstep(0.4, 0.9, sample('inside-mouth', uv)), MOUTH)
     color = blend(0.8 * smoothstep(0.1, 0.8, sample('aureolae', uv)), DARK)
     color = blend(0.55 * smoothstep(0.2, 0.9, sample('genitals', uv)), DARK)

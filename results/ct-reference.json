@@ -1,6 +1,6 @@
 {
  "reference": "scikit-image iradon after independent fan-to-parallel rebinning",
- "pixels": 2026,
- "meanDifferenceHu": -0.12,
- "rmsDifferenceHu": 5.02
+ "pixels": 2946,
+ "meanDifferenceHu": 0.01,
+ "rmsDifferenceHu": 5.18
 }

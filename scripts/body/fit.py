@@ -73,20 +73,6 @@ def old_skin(body):
     return points[keep], normals[keep]
 
 
-def lump(body):
-    part = private()
-    low, high = part.min(0) - 14, part.max(0) + 14
-    a = np.maximum(0, ((low - LOW) / STEP).astype(int))
-    b = np.minimum(SHAPE, ((high - LOW) / STEP).astype(int))
-    seed = np.zeros(b - a, bool)
-    seed[tuple(((part - LOW) / STEP - a).astype(int).T)] = True
-    near = ndi.distance_transform_edt(~seed, sampling=STEP) < 11
-    mask = body[tuple(slice(i, j) for i, j in zip(a, b))] & near
-    field = ndi.gaussian_filter(np.pad(mask, 3).astype(np.float32), (1.1, 1.1, 0.6))
-    points, faces, _, _ = measure.marching_cubes(field, 0.5)
-    return LOW + (points + a - 3 + 0.5) * STEP, faces
-
-
 def surface_fit(body):
     quads = base()[2][base()[4] == 'body']
     used = np.unique(quads)
@@ -201,5 +187,4 @@ def relax(values, inside):
 
 if __name__ == '__main__':
     body = original_body()
-    points, faces = lump(body)
-    np.savez(FILE, points=surface_fit(body), lump=points, lumpFaces=faces)
+    np.savez(FILE, points=surface_fit(body))

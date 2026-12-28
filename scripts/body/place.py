@@ -8,8 +8,8 @@ from human import base, person, smooth_mesh, split
 from parts import SEX
 
 FREE = ('testes', 'reproductive', 'urethra', 'skin', 'hair', 'omit')
-SLIM = {'male': 0.0, 'female': 2.0}
-ROOM = {'male': 0.0, 'female': 5.0}
+SLIM = 2.0
+ROOM = 5.0
 INNER = ('ribs', 'cartilage', 'lungs', 'trachea', 'bronchi', 'heart', 'liver', 'gallbladder', 'stomach', 'spleen', 'pancreas', 'kidneys', 'ureters',
          'glands', 'bowel', 'esophagus', 'arteries', 'veins')
 CELL = 3.0
@@ -69,12 +69,12 @@ def eyeball():
 
 
 def place(name, kind, corners):
+    if SEX == 'male':
+        return corners
     if name == 'eyeball':
         return eyeball()
     points = warp()(corners.reshape(-1, 3))
     if kind not in FREE:
-        points = settle(points, SLIM[SEX] if kind in ('muscle', 'tendons') else 0, ROOM[SEX] if kind in INNER else 0)
-    if SEX == 'female':
-        import female
-        points = female.arrange(kind, points)
-    return points.reshape(corners.shape)
+        points = settle(points, SLIM if kind in ('muscle', 'tendons') else 0, ROOM if kind in INNER else 0)
+    import female
+    return female.arrange(kind, points).reshape(corners.shape)
