@@ -88,8 +88,8 @@ Both engines calculate absolute dose, so nothing is scaled to make them match.
 | --- | --- | --- | --- | --- |
 | Lung | Photons | 95.6% | 3.75% | 2.12% |
 | Lung | Protons | 94.1% | 12.1% | 1.2% |
-| Brain | Photons | 99.1% | 1.33% | 1.76% |
-| Brain | Protons | 97.5% | 4.1% | 1.05% |
+| Brain | Photons | 99.1% | 1.33% | 1.78% |
+| Brain | Protons | 97.5% | 4.09% | 0.976% |
 | Prostate | Photons | 97% | 0.761% | 1.84% |
 | Prostate | Protons | 99.4% | 3.21% | 1.08% |
 | Water tank | Photons | 79.7% | 1.79% | 3.94% |

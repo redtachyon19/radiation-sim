@@ -80,17 +80,17 @@
    "case": "brain",
    "modality": "photon",
    "passingPercent": 99.1,
-   "noisePercent": 1.76,
+   "noisePercent": 1.78,
    "engineDifferencePercent": 1.33,
-   "targetMeanRatio": 1.021
+   "targetMeanRatio": 1.022
   },
   {
    "case": "brain",
    "modality": "proton",
    "passingPercent": 97.5,
-   "noisePercent": 1.05,
-   "engineDifferencePercent": 4.1,
-   "targetMeanRatio": 1
+   "noisePercent": 0.976,
+   "engineDifferencePercent": 4.09,
+   "targetMeanRatio": 0.9994
   },
   {
    "case": "prostate",

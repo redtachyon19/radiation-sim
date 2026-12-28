@@ -138,7 +138,7 @@ def compact(points, faces, color):
 
 
 def skin_file(tissue, head):
-    from face import SKIN, noise, paint_skin
+    from face import HAIR, LIPS, SKIN, noise, paint_eyes, paint_skin
     body = tissue['body']
     below = ndi.gaussian_filter(body[:, :, :layer(1412)].astype(np.float32), (1.0, 1.0, 0.6))
     points, faces = contour(np.pad(below, ((0, 0), (0, 0), (1, 0))))
@@ -147,21 +147,18 @@ def skin_file(tissue, head):
     points, faces = simplify(points, faces, 90_000)
     faces = outward(points, faces)
     color = np.tile(SKIN, (len(points), 1)) * (1 + 0.02 * noise(points, (8, 8, 8), 11))[:, None]
-    top, top_faces = head['skin'], head['skinFaces'].astype(np.int64)
-    top_faces = top_faces[(top[top_faces, 2] > 1396).all(1)]
-    front = (top[top_faces, 1] < -118).all(1) & (top[top_faces, 2] > 1418).all(1)
+    shades = dict(skin=paint_skin, lips=lambda p: np.tile(LIPS, (len(p), 1)), eyes=paint_eyes,
+                  hair=lambda p: HAIR * (0.95 + 0.25 * noise(p, (1.3, 7, 6), 21))[:, None])
     pieces = []
-    for keep, count, title in ((front, 100_000, 'Face'), (~front, 45_000, 'Head')):
-        p, f = simplify(top, top_faces[keep], count)
-        pieces.append(('skin', title, p, outward(p, f), paint_skin(p)))
-    eyes = ('eyes', 'Eyes', head['eyes'], outward(head['eyes'], head['eyesFaces']), head['eyesColors'])
+    for name, organ, title in (('skin', 'skin', 'Head'), ('lips', 'skin', 'Lips'), ('eyes', 'eyes', 'Eyes')):
+        pieces.append((organ, title, head[name], outward(head[name], head[name + 'Faces']), shades[name](head[name])))
     hair, hair_faces = simplify(head['hair'], head['hairFaces'].astype(np.int64), 70_000)
-    shade = np.array([27, 20, 18.0]) * (0.95 + 0.25 * noise(hair, (1.3, 7, 6), 21))[:, None]
+    pieces.append(('hair', 'Hair', hair, outward(hair, hair_faces), shades['hair'](hair)))
     middle = points[faces].mean(1)
     cell = np.clip(((middle - LOW) / STEP).astype(int), 0, np.array(SHAPE) - 1)
     hidden = (middle[:, 2] > 598) & (middle[:, 2] < 955) & (np.abs(middle[:, 0]) < 190) & ~tissue['arm'][tuple(cell.T)]
     trunk = [('skin', title, *compact(points, faces[keep], color)) for keep, title in ((~hidden, 'Skin'), (hidden, 'Under the shorts'))]
-    save_layer('skin', [*trunk, *pieces, eyes, ('hair', 'Hair', hair, outward(hair, hair_faces), shade)])
+    save_layer('skin', [*trunk, *pieces])
 
 
 def shorts_file(tissue):

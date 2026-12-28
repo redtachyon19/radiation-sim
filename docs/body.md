@@ -26,7 +26,7 @@ A tumor can be added to the brain or to the right lung. A titanium hip can repla
 | | Surfaces | Tissue grid |
 |---|---|---|
 | Used by | The 3D view | Both simulators and all cross-sections |
-| Made of | About a million triangles | 157 million cells of 1 × 1 × 2 mm |
+| Made of | About 900,000 triangles | 157 million cells of 1 × 1 × 2 mm |
 | Each piece knows | Its name | Its organ and its material |
 
 Surfaces look smooth but are hollow. Physics needs to know what is at every point inside, and that is what the grid is for. Both come from the same source, and a test checks that they line up.
@@ -45,8 +45,8 @@ The code is in `scripts/body/`. The browser reads the result with `src/body/mode
 
 BodyParts3D contains surfaces of one man. This project added or altered the following:
 
-- **Face and head:** reshaped nose, brow, cheeks, lips and chin, new eye openings, brown eyes, beard, eyebrows and hair. The aim was a South Asian man who is clearly not the person in the source.
-- **Skin:** a brown skin tone, and a real thickness.
+- **Coloring:** brown skin, black hair and eyebrows, brown eyes and natural lips. The source has no colors. The shape of the face and hair is unchanged.
+- **Skin thickness:** a real 2 mm layer.
 - **Added tissue:** fat, marrow, blood, brain and spinal fluid, spinal cord, air in the airway and gas in the bowel.
 - **Repairs:** five slices near the knees where the source skin did not close, and gaps between neighboring organs.
 - **Simplification:** fewer triangles, so that the page loads quickly.

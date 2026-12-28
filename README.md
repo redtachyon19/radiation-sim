@@ -53,7 +53,7 @@ The arms are part of the body, but they are left out of scans and treatments. In
 |---|---|
 | Body | More than 900 separate parts, 34 labelled organs and tissues, 14 materials |
 | Tissue grid | 157 million cells of 1 × 1 × 2 mm, packed into 2 MB |
-| 3D surfaces | About one million triangles |
+| 3D surfaces | About 900,000 triangles |
 | One CT scan | 720 angles × 640 detectors = 460,800 measurements, in a few seconds |
 | One treatment plan | Up to half a million 4 mm cubes of tissue, in about a second |
 | One Monte Carlo check | Millions of particles followed one by one, usually within a minute |
@@ -78,7 +78,7 @@ Open the address it prints.
 
 ![The digital man, one half with skin and one half showing the anatomy](docs/images/body.png)
 
-The anatomy comes from [BodyParts3D](https://github.com/Kevin-Mattheus-Moerman/BodyParts3D), an open anatomical model. This project turns its surfaces into solid tissue with real densities and chemical makeup. It also adds what the source lacks, such as fat, marrow, blood and spinal fluid, and gives the man a new South Asian face, hair and skin tone. Both simulators read this same body, so what you see in the scanner is what you treat.
+The anatomy comes from [BodyParts3D](https://github.com/Kevin-Mattheus-Moerman/BodyParts3D), an open anatomical model. This project turns its surfaces into solid tissue with real densities and chemical makeup. It also adds what the source lacks, such as fat, marrow, blood and spinal fluid, and gives the man brown skin, black hair and brown eyes. Both simulators read this same body, so what you see in the scanner is what you treat.
 
 ![The muscles](docs/images/muscles.png)
 

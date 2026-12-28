@@ -213,7 +213,7 @@ if __name__ == '__main__':
         else:
             body[box] |= mask
     neck = layer(1400)
-    first, mask = solid(head['skin'][head['skinFaces']])
+    first, mask = solid(head['solid'][head['solidFaces']])
     box = tuple(slice(a, a + n) for a, n in zip(first, mask.shape))
     new = np.zeros_like(body)
     new[box] = mask
