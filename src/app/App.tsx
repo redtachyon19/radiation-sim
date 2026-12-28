@@ -52,7 +52,7 @@ export function App() {
           {route.tab === 'therapy' && (route.page === 'methods' ? <PlannerMethods /> : <Planner key={sex} sex={sex} />)}
         </Suspense>
       </main>
-      <footer className="model-card">Educational models, not for medical use. Body adapted from BodyParts3D, © The Database Center for Life Science, <a href="https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en">CC BY-SA 2.1 JP</a>. Female organs from the <a href="https://humanatlas.io">Human Reference Atlas</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</footer>
+      <footer className="model-card">Educational models, not for medical use. Body adapted from BodyParts3D, © The Database Center for Life Science, <a href="https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en">CC BY-SA 2.1 JP</a>. Skin from <a href="https://github.com/makehumancommunity/makehuman">MakeHuman</a>, CC0. Female organs from the <a href="https://humanatlas.io">Human Reference Atlas</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</footer>
     </div>
   );
 }

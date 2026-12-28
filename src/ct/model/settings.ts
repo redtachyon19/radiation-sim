@@ -18,8 +18,8 @@ export interface ScanSettings {
 }
 
 const LEVELS: Record<Sex, { chest: number; head: number; shoulders: number; hip: number }> = {
-  male: { chest: 123.5, head: 158, shoulders: 135, hip: 84 },
-  female: { chest: 119.8, head: 153.3, shoulders: 131, hip: 81.6 },
+  male: { chest: 130.5, head: 165.3, shoulders: 139.7, hip: 93.2 },
+  female: { chest: 120.2, head: 152.7, shoulders: 129.9, hip: 82.5 },
 };
 export const hipHeight = (sex: Sex) => LEVELS[sex].hip;
 

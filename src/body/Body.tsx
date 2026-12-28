@@ -39,7 +39,7 @@ export default function Body({ sex }: { sex: Sex }) {
   const [view, setView] = useState<View>('half');
   const [visible, setVisible] = useState<ReadonlySet<OrganId>>(() => new Set(VIEWS.half.show));
   const [selected, setSelected] = useState<Picked | null>(null);
-  const [z, setZ] = useState(sex === 'male' ? 123.5 : 119.5);
+  const [z, setZ] = useState(sex === 'male' ? 130.5 : 120.2);
   const contents = useMemo(() => anatomy && measure(anatomy), [anatomy]);
   const image = useMemo(() => anatomy && anatomyImage(cutPlane({ anatomy, arms: true }, BOX, 'axial', z)), [anatomy, z]);
   const toggle = (ids: OrganId[], on: boolean) => setVisible((s) => { const n = new Set(s); ids.forEach((i) => (on ? n.add(i) : n.delete(i))); return n; });

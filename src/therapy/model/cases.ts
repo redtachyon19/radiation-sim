@@ -43,7 +43,7 @@ export const CASES: Record<Sex, TreatmentCase[]> = {
     ...shared('male'),
     {
       id: 'prostate', name: 'Prostate', note: 'A deep target between the bladder and the rectum.',
-      prescription: 78, target: 'prostate', isocenter: [-0.1, 1.6, 79.6], halfHeight: 9.6,
+      prescription: 78, target: 'prostate', isocenter: [0.1, 0, 90], halfHeight: 9.6,
       watch: ['rectum', 'bladder', 'femurs', 'testes'], beams: { photon: at(90, 270, 0, 180), proton: at(90, 270) },
     },
     TANK,
@@ -53,11 +53,11 @@ export const CASES: Record<Sex, TreatmentCase[]> = {
     {
       id: 'breast', name: 'Breast', note: 'A shallow tumor in the left breast. The beams skim past the lung and heart.',
       prescription: 50, target: 'tumor', isocenter: [...tumorOf('female', 'breast').center], halfHeight: 8,
-      watch: ['breasts', 'lungs', 'heart', 'ribs'], beams: { photon: at(310, 130), proton: at(10, 50) },
+      watch: ['breasts', 'lungs', 'heart', 'ribs'], beams: { photon: at(310, 130), proton: at(20, 60) },
     },
     {
       id: 'cervix', name: 'Cervix', note: 'A deep target with the bladder in front and the rectum behind.',
-      prescription: 50, target: 'cervix', isocenter: [0, 1.3, 82.2], halfHeight: 9.6,
+      prescription: 50, target: 'cervix', isocenter: [0, 0.6, 82.4], halfHeight: 9.6,
       watch: ['rectum', 'bladder', 'bowel', 'ovaries'], beams: { photon: at(90, 270, 0, 180), proton: at(90, 270) },
     },
     TANK,
@@ -92,7 +92,7 @@ export function buildPatient(anatomy: Anatomy, id: CaseId, d = VOXEL): Patient {
       if (Math.abs(x) < 2.5 && Math.abs(y) < 2.5 && Math.abs(z) < 2.5) organ[v] = organIndex('tumor');
     }
   } else {
-    const front = anatomy.sex === 'male' ? -14 : -16;
+    const front = -16;
     const nz = Math.round((2 * c.halfHeight) / d);
     const grid: Grid = {
       nx: Math.round(48 / d), ny: Math.round((14 - front) / d), nz, d, x0: -24, y0: front, z0: c.isocenter[2] - c.halfHeight,

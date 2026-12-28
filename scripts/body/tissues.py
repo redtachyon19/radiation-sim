@@ -1,11 +1,14 @@
 import json
 import pickle
+from functools import lru_cache
 from multiprocessing import Pool
 
 import numpy as np
 from scipy import ndimage as ndi
 
+from fit import FILE, fill
 from parts import CACHE, SEX
+from place import eyeball, skin, warp
 from solids import LOW, SHAPE, STEP, solid
 
 ORGANS = ['skin', 'fat', 'muscle', 'skull', 'spine', 'ribs', 'pelvis', 'femurs', 'legs', 'arms', 'brain', 'brainstem', 'csf', 'eyes', 'cord',
@@ -31,9 +34,8 @@ PAINT = [
 ]
 LONG = ('femur', 'humerus', 'tibia', 'fibula', 'radius', 'ulna', 'metacarpal', 'metatarsal')
 BONES = {'skull': 2.0, 'ribs': 1.5, 'spine': 1.0, 'pelvis': 1.5, 'arms': 1.5, 'legs': 1.5, 'femurs': 1.5}
-SEALED = {'muscle': 'muscle', 'lungs': 'lung', 'liver': 'liver', 'heart': 'muscle', 'brain': 'brain', 'bowel': 'soft', 'stomach': 'soft'}
 UPPER_ARM = ('humerus', 'biceps brachii', 'triceps brachii', 'brachialis', 'coracobrachialis', 'deltoid')
-LEAN = 1 if SEX == 'male' else 0.9
+SEALED = {'muscle': 'muscle', 'lungs': 'lung', 'liver': 'liver', 'heart': 'muscle', 'brain': 'brain', 'bowel': 'soft', 'stomach': 'soft'}
 
 organ = None
 material = None
@@ -59,12 +61,25 @@ def layer(z):
     return int((z - LOW[2]) / STEP[2])
 
 
+@lru_cache
+def back_map():
+    from place import warp
+    xs, ys = np.arange(0, SHAPE[0] + 8, 8.0), np.arange(0, SHAPE[1] + 8, 8.0)
+    ks = np.arange(0, SHAPE[2] + 4, 4.0)
+    grid = np.stack(np.meshgrid(xs, ys, ks, indexing='ij'), -1)
+    points = warp().back((LOW + (grid + 0.5) * STEP).reshape(-1, 3))
+    return points.reshape(*grid.shape).astype(np.float32)
+
+
+@lru_cache(4)
 def source_place(k):
-    if SEX == 'female':
-        import female
-        return female.source_place(k)
-    x, y = (LOW[i] + np.arange(SHAPE[i]) + 0.5 for i in (0, 1))
-    return x[:, None], y[None, :], height(k)
+    found = back_map()
+    i = min(int(k // 4), found.shape[2] - 2)
+    t = k / 4 - i
+    flat = (1 - t) * found[:, :, i] + t * found[:, :, i + 1]
+    at = np.meshgrid(np.arange(SHAPE[0]) / 8, np.arange(SHAPE[1]) / 8, indexing='ij')
+    x, y = (ndi.map_coordinates(flat[..., c], at, order=1) for c in (0, 1))
+    return x, y, float(flat[flat.shape[0] // 2, int((-85 - LOW[1]) / 8), 2])
 
 
 def source_layer(z):
@@ -105,15 +120,19 @@ def canal_centers(spine):
 
 
 def paint_layer(k):
-    o, m, a = organ[:, :, k].copy(), material[:, :, k].copy(), arm[:, :, k].copy()
-    inside = body[:, :, k]
-    if not inside.any():
-        return o, m, a
+    full = np.zeros(SHAPE[:2], np.uint8), np.zeros(SHAPE[:2], np.uint8), np.zeros(SHAPE[:2], bool)
+    if not body[:, :, k].any():
+        return full
+    spans = [np.flatnonzero(body[:, :, k].any(axis)) for axis in (1, 0)]
+    box = tuple(slice(max(0, s[0] - 25), s[-1] + 26) for s in spans)
+    o, m, inside = organ[:, :, k][box].copy(), material[:, :, k][box].copy(), body[:, :, k][box]
     x, y, z = source_place(k)
-    at_x = (LOW[0] + np.arange(SHAPE[0]) + 0.5)[:, None]
-    at_y = (LOW[1] + np.arange(SHAPE[1]) + 0.5)[None, :]
+    x, y = x[box], y[box]
+    at_x = (LOW[0] + np.arange(SHAPE[0]) + 0.5)[box[0], None]
+    at_y = (LOW[1] + np.arange(SHAPE[1]) + 0.5)[None, box[1]]
     is_ = lambda *ids: np.isin(o, [ORGAN[i] for i in ids])
     gap = lambda: inside & (o == 0)
+    ear = gap() & ears[:, :, k][box]
 
     def put(where, organ_name, material_name):
         o[where] = ORGAN[organ_name]
@@ -163,98 +182,74 @@ def paint_layer(k):
             put(seal & (neighbor == ORGAN[organ_name]), organ_name, material_name)
     put(gap(), 'fat', 'fat')
     rim = ndi.distance_transform_edt(np.pad(inside, 1))[1:-1, 1:-1] <= 2
-    put((rim & (o != ORGAN['eyes'])) | (inside & ears[:, :, k]), 'skin', 'skin')
+    put((rim & (o != ORGAN['eyes'])) | ear, 'skin', 'skin')
     o[~inside] = 0
     m[~inside] = 0
 
+    a = np.zeros_like(inside)
+    parts = reach[:, :, k][box]
+    if z <= 1000:
+        a = inside & arm[:, :, k][box]
+    elif z < 1335 and (parts == 1).any():
+        index = ndi.distance_transform_edt(parts == 0, return_distances=False, return_indices=True)
+        a = ndi.binary_opening(inside & (parts[index[0], index[1]] == 1) & ~leg[:, :, k][box], iterations=2)
     marks, n = ndi.label(inside)
     for i in range(1, n + 1):
-        blob = marks == i
-        bones = set(np.unique(o[blob]))
-        if z < 1000 and abs(LOW[0] + np.nonzero(blob)[0].mean()) > 195 * LEAN:
-            a |= blob
-        elif ORGAN['arms'] in bones and not bones & {ORGAN[b] for b in ('ribs', 'spine', 'pelvis', 'femurs')}:
-            a |= blob
-    if 700 < z < 1335 and not a.any():
-        limb = reach[:, :, k] == 1
-        if limb.any():
-            index = ndi.distance_transform_edt(reach[:, :, k] == 0, return_distances=False, return_indices=True)
-            cut = inside & (reach[:, :, k][index[0], index[1]] == 1)
-            a |= ndi.binary_opening(cut, iterations=2)
-    return o, m, a
+        if arm[:, :, k][box][marks == i].mean() > 0.7:
+            a |= marks == i
+    for whole, part in zip(full, (o, m, a)):
+        whole[box] = part
+    return full
 
 
-def leaks(body):
-    tall = ndi.binary_closing(np.pad(body, ((0, 0), (0, 0), (8, 8)), mode='edge'), np.ones((1, 1, 15), bool))[:, :, 8:-8]
-    found = np.zeros_like(body)
-    middle = SHAPE[0] // 2
-    for side in (slice(0, middle), slice(middle, None)):
-        hollow = tall[side].sum((0, 1)) > 1.2 * body[side].sum((0, 1))
-        hollow[:layer(100)] = False
-        found[side] = tall[side] & hollow
-    print('repaired', [round(float(height(k) + 14) / 10, 1) for k in np.flatnonzero(found.any((0, 1)))])
-    return found
+def nearest_skin():
+    from scipy.spatial import cKDTree
 
-
-def whole_arms(arm, body):
-    arm[:, :, 1:-1] |= arm[:, :, :-2] & arm[:, :, 2:] & body[:, :, 1:-1]
-    for k in range(source_layer(700), source_layer(1380)):
-        marks, n = ndi.label(body[:, :, k] & ~arm[:, :, k])
-        sizes = np.bincount(marks.ravel())
-        sizes[0] = 0
-        for i in np.flatnonzero((sizes > 0) & (sizes < 0.2 * sizes.max())):
-            blob = marks == i
-            if abs(LOW[0] + np.nonzero(blob)[0].mean()) > 100 * LEAN:
-                arm[:, :, k] |= blob
-    return arm
+    from human import base, person, sample, skeleton, smooth_mesh
+    points, _, uv = smooth_mesh(person(SEX), 'body', 0)
+    _, order, weights = skeleton()
+    limb = [i for i, n in enumerate(order) if n.startswith(('upperarm', 'lowerarm', 'wrist', 'finger', 'metacarpal'))]
+    used = np.unique(base()[2][base()[4] == 'body'])
+    low = [i for i, n in enumerate(order) if n.startswith(('pelvis', 'upperleg', 'lowerleg', 'foot', 'toe'))]
+    on_arm, on_leg, on_ear = weights[used][:, limb].sum(1) > 0.5, weights[used][:, low].sum(1) > 0.5, sample('ears', uv) > 0.5
+    small = np.stack(np.meshgrid(*[np.arange(0, n, s) for n, s in zip(SHAPE, (4, 4, 2))], indexing='ij'), -1)
+    far, near = cKDTree(points).query((LOW + (small + [2, 2, 1]) * STEP).reshape(-1, 3), distance_upper_bound=140, workers=4)
+    near = np.where(np.isfinite(far), near, 0)
+    grow = lambda flags: np.repeat(np.repeat(np.repeat(flags.reshape(small.shape[:3]), 4, 0), 4, 1), 2, 2)[:SHAPE[0], :SHAPE[1], :SHAPE[2]]
+    return grow(on_arm[near] & np.isfinite(far)), grow(on_leg[near] & np.isfinite(far)), grow(on_ear[near] & (far < 8))
 
 
 if __name__ == '__main__':
     parts = [unpack(p) for p in pickle.load(open(CACHE / 'solids.pkl', 'rb'))]
     organ = np.zeros(SHAPE, np.uint8)
     material = np.zeros(SHAPE, np.uint8)
-    arm = np.zeros(SHAPE, bool)
-    ears = np.zeros(SHAPE, bool)
-    eyes = np.zeros(SHAPE, bool)
     body = np.zeros(SHAPE, bool)
+
+    def stamp(corners):
+        first, mask = solid(corners)
+        body[tuple(slice(a, a + n) for a, n in zip(first, mask.shape))] |= mask
+
+    points, faces, _ = skin()
+    stamp(points[faces])
+    stamp(eyeball())
+    if SEX == 'male':
+        saved = np.load(FILE)
+        stamp(warp()(saved['lump'])[saved['lumpFaces']])
+    fill(body)
+    low, high = source_layer(740), source_layer(900)
+    body[:, :, low:high] = ndi.gaussian_filter(body[:, :, low:high].astype(np.float32), (1.2, 1.2, 0.6)) > 0.5
+    arm, leg, ears = nearest_skin()
     reach = np.zeros(SHAPE, np.uint8)
-    head = np.load(CACHE / 'head.npz')
-    for name, kind, box, mask in parts:
-        if kind == 'eyes' and name == 'eyeball':
-            eyes[box] |= mask
-            body[box] |= mask
-        if kind != 'skin':
-            continue
-        if name == 'ear':
-            ears[box] |= mask
-        else:
-            body[box] |= mask
-    neck = source_layer(1400)
-    first, mask = solid(head['solid'][head['solidFaces']])
-    box = tuple(slice(a, a + n) for a, n in zip(first, mask.shape))
-    new = np.zeros_like(body)
-    new[box] = mask
-    body[:, :, neck:] = new[:, :, neck:] | (body[:, :, neck:] & eyes[:, :, neck:])
-    ears &= ~ndi.binary_opening(ndi.binary_fill_holes(body), iterations=6)
-    body = ndi.binary_fill_holes(body)
-    for k in range(SHAPE[2]):
-        body[:, :, k] = ndi.binary_fill_holes(body[:, :, k])
-    body |= leaks(body)
-    if SEX == 'female':
-        import female
-        body = female.sculpt(body)
     order = {kind: i for i, (kind, _, _) in enumerate(PAINT)}
     paint = {kind: (ORGAN[o], MATERIAL[m]) for kind, o, m in PAINT}
     for name, kind, box, mask in sorted((p for p in parts if p[1] in order), key=lambda p: order[p[1]]):
-        if name == 'wall of heart':
-            mask = mask.copy()
         organ[box][mask] = paint[kind][0]
         value = np.full(mask.shape, paint[kind][1], np.uint8)
         if kind in BONES:
             value = bone_interior(name, kind, mask)
         elif kind in ('stomach', 'bladder', 'gallbladder'):
             d = depth(mask)
-            front = np.stack([source_place(k)[1][:, box[1]] - 0.5 for k in range(box[2].start, box[2].stop)], -1)
+            front = np.stack([source_place(k)[1][box[0], box[1]] - 0.5 for k in range(box[2].start, box[2].stop)], -1)
             if kind == 'stomach':
                 value[(d > 3) & (front < -172)] = MATERIAL['air']
             value[d <= (3 if kind != 'gallbladder' else 1)] = MATERIAL['soft']
@@ -263,12 +258,13 @@ if __name__ == '__main__':
         elif kind in ('trachea', 'bronchi'):
             value[depth(mask) <= 1] = MATERIAL['soft']
         material[box][mask] = value[mask]
-        reach[box][mask] = 1 if any(word in name for word in UPPER_ARM) else 2
+        limb = kind == 'arms' or any(word in name for word in UPPER_ARM) or (kind in ('muscle', 'tendons') and arm[box][mask].mean() > 0.6)
+        reach[box][mask] = 1 if limb else 2
+    back_map()
     centers = canal_centers(organ == ORGAN['spine'])
-    with Pool(4) as pool:
+    with Pool(2) as pool:
         for k, (o, m, a) in enumerate(pool.imap(paint_layer, range(SHAPE[2]), chunksize=8)):
             organ[:, :, k], material[:, :, k], arm[:, :, k] = o, m, a
-    arm = whole_arms(arm, organ > 0)
     np.savez(CACHE / 'tissues.npz', organ=organ, material=material, arm=arm, body=body)
     density = json.load(open(CACHE.parents[2] / 'src/body/model/materials.json'))['materials']
     density = np.array([density.get(name, {'density': 1})['density'] for name in MATERIALS])

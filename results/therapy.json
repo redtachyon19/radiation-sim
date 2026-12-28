@@ -64,55 +64,55 @@
    "sex": "male",
    "case": "lung",
    "modality": "photon",
-   "passingPercent": 95.6,
-   "noisePercent": 2.12,
-   "engineDifferencePercent": 3.75,
-   "targetMeanRatio": 1.01
+   "passingPercent": 96.2,
+   "noisePercent": 2.18,
+   "engineDifferencePercent": 4.26,
+   "targetMeanRatio": 1.013
   },
   {
    "sex": "male",
    "case": "lung",
    "modality": "proton",
-   "passingPercent": 94.1,
-   "noisePercent": 1.2,
-   "engineDifferencePercent": 12.1,
-   "targetMeanRatio": 1.025
+   "passingPercent": 91.9,
+   "noisePercent": 1.29,
+   "engineDifferencePercent": 13.3,
+   "targetMeanRatio": 1.027
   },
   {
    "sex": "male",
    "case": "brain",
    "modality": "photon",
    "passingPercent": 99.1,
-   "noisePercent": 1.78,
-   "engineDifferencePercent": 1.33,
-   "targetMeanRatio": 1.022
+   "noisePercent": 1.71,
+   "engineDifferencePercent": 1.4,
+   "targetMeanRatio": 1.021
   },
   {
    "sex": "male",
    "case": "brain",
    "modality": "proton",
-   "passingPercent": 97.5,
-   "noisePercent": 0.976,
-   "engineDifferencePercent": 4.09,
-   "targetMeanRatio": 0.9994
+   "passingPercent": 97.8,
+   "noisePercent": 0.979,
+   "engineDifferencePercent": 3.56,
+   "targetMeanRatio": 1.003
   },
   {
    "sex": "male",
    "case": "prostate",
    "modality": "photon",
-   "passingPercent": 97,
-   "noisePercent": 1.84,
-   "engineDifferencePercent": 0.761,
-   "targetMeanRatio": 0.9938
+   "passingPercent": 96.2,
+   "noisePercent": 2.1,
+   "engineDifferencePercent": 0.602,
+   "targetMeanRatio": 0.9995
   },
   {
    "sex": "male",
    "case": "prostate",
    "modality": "proton",
-   "passingPercent": 99.4,
-   "noisePercent": 1.08,
-   "engineDifferencePercent": 3.21,
-   "targetMeanRatio": 1.004
+   "passingPercent": 99.5,
+   "noisePercent": 1.15,
+   "engineDifferencePercent": 3.86,
+   "targetMeanRatio": 1.005
   },
   {
    "sex": "male",
@@ -136,37 +136,37 @@
    "sex": "female",
    "case": "breast",
    "modality": "photon",
-   "passingPercent": 97.9,
-   "noisePercent": 1.55,
-   "engineDifferencePercent": 1.63,
-   "targetMeanRatio": 1.012
+   "passingPercent": 98.3,
+   "noisePercent": 1.52,
+   "engineDifferencePercent": 1.33,
+   "targetMeanRatio": 1.015
   },
   {
    "sex": "female",
    "case": "breast",
    "modality": "proton",
-   "passingPercent": 98.6,
-   "noisePercent": 0.821,
-   "engineDifferencePercent": 4.21,
-   "targetMeanRatio": 1.008
+   "passingPercent": 98.2,
+   "noisePercent": 0.757,
+   "engineDifferencePercent": 3.7,
+   "targetMeanRatio": 0.9973
   },
   {
    "sex": "female",
    "case": "cervix",
    "modality": "photon",
-   "passingPercent": 97.7,
-   "noisePercent": 1.73,
-   "engineDifferencePercent": 0.867,
-   "targetMeanRatio": 0.9952
+   "passingPercent": 97.4,
+   "noisePercent": 1.72,
+   "engineDifferencePercent": 0.901,
+   "targetMeanRatio": 0.993
   },
   {
    "sex": "female",
    "case": "cervix",
    "modality": "proton",
-   "passingPercent": 99.6,
-   "noisePercent": 0.898,
-   "engineDifferencePercent": 3.23,
-   "targetMeanRatio": 1.007
+   "passingPercent": 99.4,
+   "noisePercent": 0.942,
+   "engineDifferencePercent": 3.12,
+   "targetMeanRatio": 1.01
   }
  ]
 }

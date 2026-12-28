@@ -151,10 +151,10 @@ describe('surfaces', () => {
   it.each([man, woman])('line up with the $sex tissue grid', (anatomy) => {
     const liver = pieces(anatomy.sex, 'organs').find((p) => p.title === 'Liver')!;
     let [match, n] = [0, 0];
-    for (let i = 0; i < liver.positions.length; i += 60) {
+    for (let i = 0; i < liver.positions.length; i += 15) {
       const [x, y, z] = liver.positions.subarray(i, i + 3);
       const l = cutLayer({ anatomy }, z);
-      const near = [-2, 0, 2].flatMap((a) => [-2, 0, 2].map((b) => l.organ[at(l, x, y) + a + b * l.nx]));
+      const near = [-2, -1, 0, 1, 2].flatMap((a) => [-2, -1, 0, 1, 2].map((b) => l.organ[at(l, x, y) + a + b * l.nx]));
       if (near.some((o) => ['veins', 'gallbladder', 'arteries'].includes(ORGAN_IDS[o]))) continue;
       n++;
       if (near.includes(organIndex('liver'))) match++;

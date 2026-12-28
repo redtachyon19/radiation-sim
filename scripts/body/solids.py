@@ -6,9 +6,9 @@ import numpy as np
 
 from parts import CACHE, load_parts, triangles
 
-LOW = np.array([-340.0, -266.0, -18.0])
+LOW = np.array([-340.0, -274.0, -18.0])
 STEP = np.array([1.0, 1.0, 2.0])
-SHAPE = (680, 320, 852)
+SHAPE = (680, 328, 880)
 
 
 @nb.njit(cache=True)
@@ -50,7 +50,10 @@ def convert(part):
 
 
 if __name__ == '__main__':
-    with Pool(4) as pool:
+    import place
+    place.warp()
+    place.depth()
+    with Pool(2) as pool:
         solids = pool.map(convert, [p for p in load_parts() if p[2] not in ('hair', 'omit')], chunksize=8)
     pickle.dump(solids, open(CACHE / 'solids.pkl', 'wb'))
     volume = {}

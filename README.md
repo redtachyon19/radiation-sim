@@ -80,18 +80,18 @@ Open the address it prints.
 
 ![The digital man without his skin: skeleton, organs and vessels](docs/images/body.png)
 
-The anatomy comes from [BodyParts3D](https://github.com/Kevin-Mattheus-Moerman/BodyParts3D), an open anatomical model. This project turns its surfaces into solid tissue with real densities and chemical makeup. It also adds what the source lacks, such as fat, marrow, blood and spinal fluid, and gives the man brown skin, black hair and brown eyes. Both simulators read this same body, so what you see in the scanner is what you treat.
+The bodies combine two open models. The inside comes from [BodyParts3D](https://github.com/Kevin-Mattheus-Moerman/BodyParts3D), with about 900 named bones, muscles, organs and vessels. The outside, meaning the skin, face, hands and feet, comes from [MakeHuman](https://github.com/makehumancommunity/makehuman). This project fits the two together and turns them into solid tissue with real densities and chemical makeup. It also adds what the sources lack, such as fat, marrow, blood and spinal fluid. Both simulators read this same body, so what you see in the scanner is what you treat.
 
-The woman is built from the same source. She is not the man with a few organs swapped: every one of the 900 parts is reshaped, with narrower shoulders, a wider pelvis, smaller organs, less muscle and more fat. Her uterus, cervix, ovaries, fallopian tubes and milk glands come from the [Human Reference Atlas](https://humanatlas.io), and she has her own face and hair.
+The woman is not the man with a few organs swapped. She has her own skin, face and proportions, and every inner part is reshaped to fit them, with less muscle and more fat. Her uterus, cervix, ovaries, fallopian tubes and milk glands come from the [Human Reference Atlas](https://humanatlas.io).
 
 ![The digital woman without her skin: skeleton, organs and vessels](docs/images/body-female.png)
 
 | | Man | Woman |
 |---|---|---|
-| Height | 166 cm | 161 cm |
-| Weight | 67 kg | 58 kg |
-| Muscle | 25 kg | 18 kg |
-| Fat | 34% | 41% |
+| Height | 173 cm (5 ft 8) | 160 cm (5 ft 3) |
+| Weight | 68 kg | 55 kg |
+| Muscle | 26 kg | 19 kg |
+| Fat | 32% | 36% |
 
 ![The muscles](docs/images/muscles.png)
 
@@ -142,11 +142,11 @@ Each part is compared with something it did not produce: an exact formula, publi
 | Part | Compared with | Result |
 | --- | --- | --- |
 | X-ray measurement | Exact formula for a water disc | Same to 1 × 10⁻⁷ |
-| CT image | A second reconstruction by scikit-image in Python | Average difference 0 HU, spread 4.81 HU |
+| CT image | A second reconstruction by scikit-image in Python | Average difference 0.12 HU, spread 5.02 HU |
 | CT image | Water, which must read 0 HU | 0.0841 HU |
 | Proton range | NIST PSTAR tables, 70 to 230 MeV | Within 0.15% |
 | Photon dose with depth | This project's Monte Carlo | Within 1.8 percentage points down to 25 cm |
-| Fast dose in patients | This project's Monte Carlo | 94.1% to 99.6% of points agree |
+| Fast dose in patients | This project's Monte Carlo | 91.9% to 99.5% of points agree |
 
 Points agree when the two engines are within 3% of the prescribed dose or 3 mm. The weakest case is protons in lung, where the fast engine is known to struggle.
 
@@ -202,10 +202,12 @@ The build is a folder of static files, so any static host works. `wrangler.jsonc
 
 ## Credits and license
 
-Both bodies are adapted from BodyParts3D:
+The insides of both bodies are adapted from BodyParts3D:
 
 > BodyParts3D, (c) The Database Center for Life Science licensed under CC Attribution-Share Alike 2.1 Japan
 
 The files in `src/body/data/` are therefore shared under the same [CC BY-SA 2.1 JP](https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en) license. The woman's reproductive organs and milk glands are adapted from the [HuBMAP Human Reference Atlas](https://humanatlas.io) 3D reference organs, used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+The skin of both bodies is made with the [MakeHuman](https://github.com/makehumancommunity/makehuman) base mesh, shape targets and masks, which its authors released into the public domain under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 What was changed is listed in [docs/body.md](docs/body.md#what-was-changed).

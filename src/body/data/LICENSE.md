@@ -12,4 +12,8 @@ The files in `female/` also contain adapted 3D reference organs (uterus, cervix,
 
 - Source: HuBMAP Consortium, CCF 3D Reference Object Library v1.3, <https://github.com/hubmapconsortium/ccf-releases>, based on the Visible Human Female of the U.S. National Library of Medicine
 
+The skin, eyes, eyelashes and the outline of both bodies are made from the MakeHuman base mesh, shape targets, skeleton and masks, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+- Source: <https://github.com/makehumancommunity/makehuman> and <https://github.com/makehumancommunity/mpfb2>
+
 What was changed is listed in [docs/body.md](../../../docs/body.md#what-was-changed).

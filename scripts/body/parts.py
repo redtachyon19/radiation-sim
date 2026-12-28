@@ -110,19 +110,23 @@ def load_parts():
     return [p for p in parts if p[2] not in female.KEEP_OUT and 'pubic' not in p[1]] + [(Path(key), title.lower(), kind) for key, (_, _, kind, title) in female.ADDED.items()]
 
 
+@lru_cache
+def lookup():
+    return {file: (name, kind) for file, name, kind in source_parts()}
+
+
 def raw(file):
     record = np.dtype([('normal', '<f4', 3), ('corner', '<f4', (3, 3)), ('flags', '<u2')])
     return np.fromfile(file, record, offset=84)['corner'].copy()
 
 
 def triangles(file):
-    if SEX == 'male':
-        return raw(file)
-    import female
-    if str(file) in female.ADDED:
-        return female.added(str(file))
-    name, kind = next((n, k) for f, n, k in source_parts() if f == file)
-    return female.place(name, kind, raw(file).astype(np.float64))
+    import place
+    if SEX == 'female':
+        import female
+        if str(file) in female.ADDED:
+            return female.added(str(file))
+    return place.place(*lookup()[file], raw(file).astype(np.float64))
 
 
 def weld(corners):

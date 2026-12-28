@@ -5,3 +5,4 @@ nist-calculators
 numba
 fast-simplification
 trimesh
+pillow

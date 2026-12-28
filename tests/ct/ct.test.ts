@@ -24,7 +24,7 @@ function reconstruct(rows: Float32Array[], size: number, name: 'hann' | 'none') 
 }
 
 describe('ray tracing', () => {
-  it.each([[anatomy, 123.5], [female, 119.8]] as const)('agrees with small steps through the chest', (body, z) => {
+  it.each([[anatomy, 130.5], [female, 120.2]] as const)('agrees with small steps through the chest', (body, z) => {
     const slice = bodySlice({ anatomy: body, tumor: 'lung' }, z);
     for (const [ox, oy, angle] of [[-40, 1, 0.05], [-30, -20, 0.7], [3, -40, 1.5], [30, 2, Math.PI], [2, 40, -Math.PI / 2]]) {
       const [dx, dy] = [Math.cos(angle), Math.sin(angle)];

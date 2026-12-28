@@ -63,7 +63,7 @@ test('the woman has her own body, scan and treatment cases', async ({ page }) =>
   await expect(page.locator('.scene')).toHaveAttribute('data-layers', '4', { timeout: 30_000 });
   await expect(page.getByRole('checkbox', { name: 'Show Uterus' })).toBeChecked();
   await expect(page.getByRole('checkbox', { name: 'Show Prostate' })).toHaveCount(0);
-  await expect(page.getByText('161')).toBeVisible();
+  await expect(page.getByText('160')).toBeVisible();
   await page.getByRole('link', { name: 'CT scanner' }).click();
   await expect(page.getByRole('radio', { name: 'Woman' })).toBeChecked();
   await expect(page.getByText('Scan complete')).toBeVisible({ timeout: 40_000 });
