@@ -8,4 +8,8 @@ Everything in this folder is adapted from BodyParts3D and is shared under the sa
 - Source: BodyParts3D 3.0 (20110915), as converted to STL by <https://github.com/Kevin-Mattheus-Moerman/BodyParts3D>
 - Paper: Mitsuhashi N, Fujieda K, Tamura T, Kawamoto S, Takagi T, Okubo K. BodyParts3D: 3D structure database for anatomical concepts. Nucleic Acids Res. 2009;37:D782-5. <https://doi.org/10.1093/nar/gkn613>
 
+The files in `female/` also contain adapted 3D reference organs (uterus, cervix, fallopian tubes, ovaries and mammary glands) from the Human Reference Atlas, used under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+- Source: HuBMAP Consortium, CCF 3D Reference Object Library v1.3, <https://github.com/hubmapconsortium/ccf-releases>, based on the Visible Human Female of the U.S. National Library of Medicine
+
 What was changed is listed in [docs/body.md](../../../docs/body.md#what-was-changed).

@@ -5,11 +5,13 @@ import { beamFrame, squareAperture, type Modality } from '../../src/therapy/mode
 import { CASES, buildPatient, isInside, type CaseId, type Patient } from '../../src/therapy/model/cases.ts';
 import * as P from '../../src/therapy/model/plan.ts';
 import { rangeFromEnergy, massStopping } from '../../src/therapy/model/proton.ts';
-import { anatomy } from '../body/read.ts';
+import type { Sex } from '../../src/body/model/anatomy.ts';
+import { anatomy, female } from '../body/read.ts';
 import { WATER } from '../../src/body/model/materials.ts';
 import pstar from '../../tests/therapy/fixtures/pstar_water.json' with { type: 'json' };
 
-interface Job { kind: 'tank' | 'case'; id: CaseId; modality: Modality; histories: number; seed: number }
+const BODIES = { male: anatomy, female };
+interface Job { kind: 'tank' | 'case'; sex: Sex; id: CaseId; modality: Modality; histories: number; seed: number }
 
 const TANK = 'tank';
 const prepare = (p: Patient, job: Job): P.PreparedBeam[] => (job.kind === TANK
@@ -24,7 +26,7 @@ function factors(p: Patient, job: Job, beams: P.PreparedBeam[]) {
 
 if (!isMainThread) {
   const job = workerData as Job;
-  const p = buildPatient(anatomy, job.id);
+  const p = buildPatient(BODIES[job.sex], job.id);
   const beams = prepare(p, job);
   const { f } = factors(p, job, beams);
   const doses = beams.map((b, i) => P.monteCarloDose(p.volume, b, job.histories, 1000 * job.seed + i));
@@ -46,7 +48,7 @@ if (!isMainThread) {
   const round = (x: number, n = 3) => +x.toPrecision(n);
 
   const tank = async () => {
-    const job: Job = { kind: 'tank', id: 'water', modality: 'photon', histories: 3_000_000, seed: 0 };
+    const job: Job = { kind: 'tank', sex: 'male', id: 'water', modality: 'photon', histories: 3_000_000, seed: 0 };
     const p = buildPatient(anatomy, 'water');
     const { fast } = factors(p, job, prepare(p, job));
     const [a, b] = await halves(job);
@@ -67,10 +69,10 @@ if (!isMainThread) {
     return [1.5, 5, 10, 15, 20, 25].map((depth) => ({ depthCm: depth, fast: round(at(fast, depth)), monteCarlo: round(at(mc, depth)) }));
   };
 
-  const compare = async (id: CaseId, modality: Modality) => {
-    const p = buildPatient(anatomy, id);
+  const compare = async (sex: Sex, id: CaseId, modality: Modality) => {
+    const p = buildPatient(BODIES[sex], id);
     const count = p.case.beams[modality].length;
-    const job = { kind: 'case' as const, id, modality, histories: Math.round((modality === 'photon' ? 5_600_000 : 560_000) / count) };
+    const job = { kind: 'case' as const, sex, id, modality, histories: Math.round((modality === 'photon' ? 5_600_000 : 560_000) / count) };
     const beams = prepare(p, { ...job, seed: 0 });
     const { fast } = factors(p, { ...job, seed: 0 }, beams);
     const [a, b] = await halves(job);
@@ -85,13 +87,14 @@ if (!isMainThread) {
     });
     const agreement = P.compareDoses(p.volume, mc, fast, prescription);
     return {
-      case: id, modality, passingPercent: round(agreement.passing), noisePercent: round((100 * Math.sqrt(noise / n)) / prescription),
+      sex, case: id, modality, passingPercent: round(agreement.passing), noisePercent: round((100 * Math.sqrt(noise / n)) / prescription),
       engineDifferencePercent: round((100 * Math.sqrt(Math.max(0, total - noise) / n)) / prescription),
       targetMeanRatio: round(P.meanOver(fast, p.target) / P.meanOver(mc, p.target), 4),
     };
   };
 
-  const tasks = CASES.flatMap((c) => (['photon', 'proton'] as const).map((m) => compare(c.id, m)));
+  const tasks = [...CASES.male.map((c) => ['male', c.id] as const), ['female', 'breast'] as const, ['female', 'cervix'] as const]
+    .flatMap(([sex, id]) => (['photon', 'proton'] as const).map((m) => compare(sex, id, m)));
   const [depthDose, ...cases] = await Promise.all([tank(), ...tasks]);
   const ranges = [70, 100, 150, 200, 230].map((mev) => {
     const i = pstar.mev.findIndex((e) => e >= mev);

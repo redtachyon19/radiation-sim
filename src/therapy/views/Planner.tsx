@@ -2,7 +2,7 @@ import { lazy, Suspense, useMemo, useState } from 'react';
 import { AIR } from '../../body/model/materials.ts';
 import type { OrganId } from '../../body/model/organs.ts';
 import { surface } from '../../body/model/mesh.ts';
-import type { Anatomy } from '../../body/model/anatomy.ts';
+import type { Anatomy, Sex } from '../../body/model/anatomy.ts';
 import type { Extra } from '../../body/rendering/BodyScene.tsx';
 import { useAnatomy } from '../../body/useAnatomy.ts';
 import { gradient } from '../../shared/colorMaps.ts';
@@ -23,7 +23,7 @@ const MAX_BEAMS = 6;
 const other = (m: Modality): Modality => (m === 'photon' ? 'proton' : 'photon');
 const PLURAL: Record<Modality, string> = { photon: 'Photons', proton: 'Protons' };
 
-const initial = (id: CaseId): Omit<PlanRequest, 'id'> => ({ case: id, modality: 'photon', beams: caseById(id).beams, margins: DEFAULT_MARGIN });
+const initial = (sex: Sex, id: CaseId): Omit<PlanRequest, 'id'> => ({ sex, case: id, modality: 'photon', beams: caseById(sex, id).beams, margins: DEFAULT_MARGIN });
 
 function beamSurfaces(patient: Patient, beams: Beam[], margin: number): Extra[] {
   const half = 2 + margin;
@@ -41,15 +41,16 @@ function beamSurfaces(patient: Patient, beams: Beam[], margin: number): Extra[] 
   });
 }
 
-export function Planner() {
-  const { anatomy, failed } = useAnatomy();
+export function Planner({ sex }: { sex: Sex }) {
+  const { anatomy, failed } = useAnatomy(sex);
   if (failed) return <p className="loading">The body could not be loaded. Reload the page to try again.</p>;
   return anatomy ? <Workspace anatomy={anatomy} /> : <p className="loading">Loading the body…</p>;
 }
 
 function Workspace({ anatomy }: { anatomy: Anatomy }) {
-  const [request, setRequest] = useState(() => initial('lung'));
-  const [position, setPosition] = useState<Vec3>(caseById('lung').isocenter);
+  const { sex } = anatomy;
+  const [request, setRequest] = useState(() => initial(sex, 'lung'));
+  const [position, setPosition] = useState<Vec3>(caseById(sex, 'lung').isocenter);
   const [view, setView] = useState<'slices' | 'solid'>('slices');
   const [source, setSource] = useState<Source>('fast');
   const [active, setActive] = useState<number | null>(null);
@@ -114,7 +115,7 @@ function Workspace({ anatomy }: { anatomy: Anatomy }) {
       <aside className="panel left" aria-label="Treatment plan">
         <section>
           <h2>Patient</h2>
-          <PresetList items={CASES} value={request.case} onPick={(id) => { setRequest({ ...initial(id), modality }); setPosition(caseById(id).isocenter); setSource('fast'); if (id === 'water') setView('slices'); }} />
+          <PresetList items={CASES[sex]} value={request.case} onPick={(id) => { setRequest({ ...initial(sex, id), modality }); setPosition(caseById(sex, id).isocenter); setSource('fast'); if (id === 'water') setView('slices'); }} />
         </section>
         <section>
           <h2>Radiation</h2>
@@ -151,7 +152,7 @@ function Workspace({ anatomy }: { anatomy: Anatomy }) {
           </>
         ) : (
           <Suspense fallback={<p className="loading">Loading 3D…</p>}>
-            <BodyScene key={request.case} selected={goal} tumor={site} visible={visible} colors={colors} extras={extras} focus={[0, 0, patient.case.isocenter[2], 95]} />
+            <BodyScene sex={sex} key={request.case} selected={goal} tumor={site} visible={visible} colors={colors} extras={extras} focus={[0, 0, patient.case.isocenter[2], 95]} />
           </Suspense>
         )}
         <div className="under key-row">

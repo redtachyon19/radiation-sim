@@ -82,6 +82,7 @@ Dose along the middle of a 10 × 10 cm beam, as a percentage of the highest Mont
 Both engines calculate absolute dose, so nothing is scaled to make them match.
 
 - **Points that agree** counts points within 3% of the prescription or 3 mm. Monte Carlo noise lowers it.
+- The breast and cervix cases use the woman. The others use the man.
 - **Engine difference** is the typical gap where the dose is high, with the noise taken out.
 
 | Case | Radiation | Points that agree | Engine difference | Monte Carlo noise |
@@ -94,6 +95,10 @@ Both engines calculate absolute dose, so nothing is scaled to make them match.
 | Prostate | Protons | 99.4% | 3.21% | 1.08% |
 | Water tank | Photons | 79.7% | 1.79% | 3.94% |
 | Water tank | Protons | 93.2% | 0.752% | 2.21% |
+| Breast | Photons | 97.9% | 1.63% | 1.55% |
+| Breast | Protons | 98.6% | 4.21% | 0.821% |
+| Cervix | Photons | 97.7% | 0.867% | 1.73% |
+| Cervix | Protons | 99.6% | 3.23% | 0.898% |
 
 The largest gap is protons in lung, at 12.1%. A proton that clips a rib or blood vessel stops earlier than its neighbor, and the fast engine cannot follow each path. Monte Carlo can, which is why the app offers it.
 

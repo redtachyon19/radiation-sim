@@ -1,3 +1,5 @@
+import type { Sex } from './anatomy.ts';
+
 export type OrganGroup = 'outside' | 'skeleton' | 'organ' | 'vessel' | 'target' | 'filling';
 
 export interface Organ { name: string; group: OrganGroup; color: string; note: string }
@@ -33,11 +35,16 @@ export const ORGANS = {
   kidneys: { name: 'Kidneys and ureters', group: 'organ', color: '#b5603c', note: 'Either side of the spine, each with a tube down to the bladder.' },
   glands: { name: 'Glands', group: 'organ', color: '#c9b36a', note: 'The thymus, the adrenal glands and the small glands in the head.' },
   bowel: { name: 'Bowel', group: 'organ', color: '#c79a78', note: 'Small and large intestine, with pockets of gas.' },
-  bladder: { name: 'Bladder', group: 'organ', color: '#e2c35c', note: 'Sits directly above the prostate.' },
-  rectum: { name: 'Rectum', group: 'organ', color: '#a9745a', note: 'Touches the back of the prostate, which makes that case hard.' },
+  bladder: { name: 'Bladder', group: 'organ', color: '#e2c35c', note: 'Filled with water here. In real patients it fills and empties, so it moves between treatments.' },
+  rectum: { name: 'Rectum', group: 'organ', color: '#a9745a', note: 'Lies just behind the prostate in the man and the cervix in the woman, so those tumors are hard to treat.' },
   prostate: { name: 'Prostate', group: 'target', color: '#ff7a59', note: 'The target of the prostate case.' },
   testes: { name: 'Testes', group: 'organ', color: '#c9a0b4', note: 'Very sensitive to radiation, so even scattered dose is checked.' },
   reproductive: { name: 'Penis and seminal vesicles', group: 'organ', color: '#c08a86', note: 'The seminal vesicles lie against the prostate and are often treated with it.' },
+  uterus: { name: 'Uterus', group: 'organ', color: '#d9668f', note: 'Leans forward over the bladder and rests on the cervix.' },
+  cervix: { name: 'Cervix', group: 'target', color: '#ff7a59', note: 'The target of the cervix case. It sits between the bladder and the rectum.' },
+  ovaries: { name: 'Ovaries and tubes', group: 'organ', color: '#e8b86a', note: 'Very sensitive to radiation. A few gray can stop them working.' },
+  vagina: { name: 'Vagina', group: 'organ', color: '#c08a86', note: 'Runs from the cervix down between the urethra and the rectum.' },
+  breasts: { name: 'Milk glands', group: 'organ', color: '#e2a0ae', note: 'The glands and ducts inside the breasts. The rest of the breast is fat.' },
   arteries: { name: 'Arteries', group: 'vessel', color: '#d8352f', note: 'The aorta and the main vessels that carry blood away from the heart.' },
   veins: { name: 'Veins', group: 'vessel', color: '#4c6fd0', note: 'The main vessels that carry blood back to the heart.' },
   tumor: { name: 'Tumor', group: 'target', color: '#ff7a59', note: 'The target of the chosen treatment case.' },
@@ -45,5 +52,9 @@ export const ORGANS = {
 } as const satisfies Record<string, Organ>;
 
 export type OrganId = keyof typeof ORGANS;
+const ONLY: Partial<Record<OrganId, Sex>> = {
+  prostate: 'male', testes: 'male', reproductive: 'male', uterus: 'female', cervix: 'female', ovaries: 'female', vagina: 'female', breasts: 'female',
+};
+export const belongsTo = (id: OrganId, sex: Sex) => (ONLY[id] ?? sex) === sex;
 export const ORGAN_IDS = Object.keys(ORGANS) as OrganId[];
 export const organIndex = (id: OrganId) => ORGAN_IDS.indexOf(id);

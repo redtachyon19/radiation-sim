@@ -9,23 +9,28 @@ import numpy as np
 from scipy import ndimage as ndi
 from skimage import measure
 
-from parts import CACHE, load_parts, triangles, weld
+from parts import CACHE, SEX, load_parts, triangles, weld
 from solids import LOW, SHAPE, STEP, solid
-from tissues import MATERIALS, ORGAN, ORGANS, PAINT, layer
+from tissues import MATERIALS, ORGAN, ORGANS, PAINT, layer, source_layer
 
-SEX = sys.argv[1] if len(sys.argv) > 1 else 'male'
 OUT = Path(__file__).resolve().parents[2] / 'src/body/data' / SEX
 CENTER = np.array([0.0, -98.0, -14.0])
 LAYERS = {
     'muscles': (('muscle', 'tendons'), 240_000),
     'skeleton': (('skull', 'teeth', 'larynx', 'cartilage', 'discs', 'spine', 'ribs', 'pelvis', 'femurs', 'legs', 'arms'), 190_000),
     'organs': (('brain', 'brainstem', 'eyes', 'trachea', 'bronchi', 'esophagus', 'lungs', 'heart', 'liver', 'gallbladder', 'stomach', 'spleen',
-                'pancreas', 'kidneys', 'ureters', 'glands', 'bowel', 'bladder', 'rectum', 'prostate', 'testes', 'reproductive', 'urethra'), 170_000),
+                'pancreas', 'kidneys', 'ureters', 'glands', 'bowel', 'bladder', 'rectum', 'prostate', 'testes', 'reproductive', 'urethra', 'uterus',
+                'cervix', 'tubes', 'ovaries', 'vagina', 'glandular'), 170_000 if SEX == 'male' else 200_000),
     'vessels': (('arteries', 'veins'), 60_000),
 }
 STRUCTURE = {kind: organ for kind, organ, _ in PAINT}
 
-NIPPLES = np.array([[107.0, -214.0, 1226.5], [-107.0, -214.0, 1226.5]])
+if SEX == 'male':
+    NIPPLES = np.array([[107.0, -214.0, 1226.5], [-107.0, -214.0, 1226.5]])
+else:
+    import female
+    NIPPLES = female.NIPPLES + [0, female.breast_tip(), 0]
+
 
 def simplify(points, faces, count):
     if len(faces) <= count:
@@ -159,6 +164,9 @@ def pigment(points, color, tissue):
     for center in NIPPLES:
         r = np.linalg.norm(points - center, axis=1) + 0.5 * noise(points, (3, 3, 3), 31)
         amount = np.maximum(amount, 0.75 * smoothstep(13, 10, r) + 0.25 * smoothstep(5.5, 4, r))
+    if SEX == 'female':
+        amount = np.maximum(amount, female.vulva(points))
+        return color + amount[:, None] * (dark - color)
     low, high = layer(660), layer(840)
     front = int(-120 - LOW[1])
     organ = tissue['organ'][:, :front, low:high]
@@ -171,12 +179,13 @@ def pigment(points, color, tissue):
 
 
 def skin_file(tissue, head):
-    from face import HAIR, LIPS, SKIN, noise, paint_eyes, paint_skin
+    from face import HAIR, SKIN, noise, paint_skin
     body = tissue['body']
-    below = ndi.gaussian_filter(body[:, :, :layer(1412)].astype(np.float32), (1.0, 1.0, 0.6))
+    seam = 1398 if SEX == 'male' else female.tall(1398)
+    below = ndi.gaussian_filter(body[:, :, :source_layer(1412)].astype(np.float32), (1.0, 1.0, 0.6))
     points, faces = contour(np.pad(below, ((0, 0), (0, 0), (1, 0))))
     points[:, 2] -= STEP[2]
-    faces = faces[(points[faces, 2] < 1398).all(1)]
+    faces = faces[(points[faces, 2] < seam).all(1)]
     points, faces = simplify(points, faces, 90_000)
     for center in NIPPLES:
         for radius in (18, 16):
@@ -184,15 +193,17 @@ def skin_file(tissue, head):
     faces = outward(points, faces)
     color = np.tile(SKIN, (len(points), 1)) * (1 + 0.02 * noise(points, (8, 8, 8), 11))[:, None]
     color = pigment(points, color, tissue)
-    shades = dict(skin=paint_skin, lips=lambda p: np.tile(LIPS, (len(p), 1)), eyes=paint_eyes,
+    shades = dict(skin=paint_skin, lips=lambda p: head['lipsColors'], eyes=lambda p: head['eyesColors'],
                   hair=lambda p: HAIR * (0.95 + 0.25 * noise(p, (1.3, 7, 6), 21))[:, None])
     pieces = []
     for name, organ, title in (('skin', 'skin', 'Head'), ('lips', 'skin', 'Lips'), ('eyes', 'eyes', 'Eyes')):
         pieces.append((organ, title, head[name], outward(head[name], head[name + 'Faces']), shades[name](head[name])))
     hair, hair_faces = simplify(head['hair'], head['hairFaces'].astype(np.int64), 70_000)
     pieces.append(('hair', 'Hair', hair, outward(hair, hair_faces), shades['hair'](hair)))
-    file = next(f for f, name, _ in load_parts() if name == 'set of pubic hairs')
-    curls, curl_faces = weld(triangles(file))
+    if SEX == 'male':
+        curls, curl_faces = weld(triangles(next(f for f, name, _ in load_parts() if name == 'set of pubic hairs')))
+    else:
+        curls, curl_faces = simplify(*female.tuft(body, noise), 24_000)
     pieces.append(('hair', 'Pubic hair', curls, outward(curls, curl_faces), shades['hair'](curls)))
     save_layer('skin', [('skin', 'Skin', points, faces, color), *pieces])
 
@@ -220,7 +231,7 @@ def anatomy(tissue):
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
     tissue = dict(np.load(CACHE / 'tissues.npz'))
-    stages = sys.argv[2:] or ['grid', 'skin', 'anatomy']
+    stages = sys.argv[1:] or ['grid', 'skin', 'anatomy']
     if 'grid' in stages:
         grid_file(tissue)
     if 'skin' in stages:

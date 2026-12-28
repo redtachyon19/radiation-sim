@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { anatomy, pieces } from '../../scripts/body/read.ts';
-import { BODY, OUTSIDE, TUMORS, cutLayer, measure, type Layer } from '../../src/body/model/anatomy.ts';
+import { anatomy as man, female as woman, pieces } from '../../scripts/body/read.ts';
+import { HALF_WIDTH, HEIGHT, OUTSIDE, cutLayer, measure, tumorOf, type Layer } from '../../src/body/model/anatomy.ts';
 import { AIR, MATERIALS, WATER, linearAttenuationKev, materialIndex } from '../../src/body/model/materials.ts';
 import { surface } from '../../src/body/model/mesh.ts';
-import { ORGANS, ORGAN_IDS, organIndex, type OrganId } from '../../src/body/model/organs.ts';
+import { ORGANS, ORGAN_IDS, belongsTo, organIndex, type OrganId } from '../../src/body/model/organs.ts';
 import { voxelize } from '../../src/body/model/voxels.ts';
-import { GEOMETRY } from '../../src/ct/model/settings.ts';
+import { GEOMETRY, hipHeight } from '../../src/ct/model/settings.ts';
 
-const { volume, mass } = measure(anatomy);
 const at = (l: Layer, x: number, y: number) => Math.floor((y - l.y0) / l.d) * l.nx + Math.floor((x - l.x0) / l.d);
 const count = (l: Layer, id: OrganId) => l.organ.reduce((n, o) => n + (o === organIndex(id) ? 1 : 0), 0);
 
@@ -18,22 +17,37 @@ describe('materials', () => {
   });
 });
 
-describe('tissue grid', () => {
-  it('contains every organ', () => {
-    for (const id of ORGAN_IDS) if (!['tumor', 'tank', 'hair'].includes(id)) expect(volume[organIndex(id)], id).toBeGreaterThan(5);
+describe.each([man, woman])('$sex tissue grid', (anatomy) => {
+  const { sex } = anatomy;
+  const top = HEIGHT[sex];
+  const { volume, mass } = measure(anatomy);
+  it('contains every organ of its own sex and none of the other', () => {
+    for (const id of ORGAN_IDS) {
+      if (['tumor', 'tank', 'hair'].includes(id)) continue;
+      if (belongsTo(id, sex)) expect(volume[organIndex(id)], id).toBeGreaterThan(3);
+      else expect(volume[organIndex(id)], id).toBe(0);
+    }
   });
-  it('weighs as much as a grown man', () => {
+  it('has a plausible height and weight', () => {
     const total = mass.reduce((a, b) => a + b, 0) / 1000;
-    expect(total).toBeGreaterThan(60);
-    expect(total).toBeLessThan(75);
+    const [low, high] = sex === 'male' ? [60, 75] : [50, 65];
+    expect(total).toBeGreaterThan(low);
+    expect(total).toBeLessThan(high);
+    expect(anatomy.z0 + anatomy.nz * anatomy.dz - anatomy.dz).toBeCloseTo(top, 0);
   });
-  it.each([['brain', 1100, 1500], ['lungs', 2500, 4500], ['liver', 1200, 2000], ['kidneys', 180, 400], ['heart', 450, 900], ['bladder', 80, 400], ['prostate', 10, 40], ['muscle', 18000, 32000], ['cord', 20, 80]] as const)(
+  type Range = [OrganId, number, number];
+  const own: Range[] = sex === 'male' ? [['prostate', 10, 40]] : [['uterus', 25, 100], ['cervix', 5, 30], ['ovaries', 3, 20], ['breasts', 60, 300]];
+  const expected: Range[] = [
+    ['brain', 1050, 1500], ['lungs', 2300, 4500], ['liver', 1100, 2000], ['kidneys', 180, 400], ['heart', 400, 900], ['bladder', 40, 400], ['muscle', 16000, 32000], ['cord', 20, 80],
+    ...own,
+  ];
+  it.each(expected)(
     'gives the %s a plausible adult volume', (id, low, high) => {
       expect(volume[organIndex(id)]).toBeGreaterThan(low);
       expect(volume[organIndex(id)]).toBeLessThan(high);
     });
   it('puts skin around every slice and leaves no hole inside', () => {
-    for (let z = 2; z < BODY.top - 1; z += 6.3) {
+    for (let z = 2; z < top - 1; z += 6.3) {
       const l = cutLayer({ anatomy, arms: true }, z);
       const reached = new Uint8Array(l.organ.length);
       const queue = [0];
@@ -77,7 +91,7 @@ describe('tissue grid', () => {
     expect(count(raised, 'spine')).toBe(count(down, 'spine'));
   });
   it('fits inside the scanner at every height', () => {
-    for (let z = 1; z < BODY.top; z += 1) {
+    for (let z = 1; z < top; z += 1) {
       const l = cutLayer({ anatomy }, z);
       l.organ.forEach((o, v) => {
         if (o === OUTSIDE) return;
@@ -87,8 +101,8 @@ describe('tissue grid', () => {
     }
   });
   it('places each tumor inside its organ', () => {
-    for (const [site, home] of [['brain', 'brain'], ['lung', 'lungs']] as const) {
-      const [x, y, z] = TUMORS[site].center;
+    for (const [site, home] of [['brain', 'brain'], ['lung', 'lungs'], ...(sex === 'female' ? [['breast', 'breasts']] as const : [])] as const) {
+      const [x, y, z] = tumorOf(sex, site).center;
       const before = cutLayer({ anatomy }, z);
       const after = cutLayer({ anatomy, tumor: site }, z);
       expect(ORGAN_IDS[before.organ[at(before, x, y)]]).toBe(home);
@@ -97,8 +111,8 @@ describe('tissue grid', () => {
   });
   it('puts the titanium hip in the left thigh bone', () => {
     const metal = materialIndex('titanium');
-    const before = cutLayer({ anatomy }, 84.3);
-    const after = cutLayer({ anatomy, implant: true }, 84.3);
+    const before = cutLayer({ anatomy }, hipHeight(sex));
+    const after = cutLayer({ anatomy, implant: true }, hipHeight(sex));
     const changed = [...after.material.keys()].filter((v) => after.material[v] === metal);
     expect(changed.length).toBeGreaterThan(500);
     const inBone = changed.filter((v) => ['femurs', 'pelvis'].includes(ORGAN_IDS[before.organ[v]])).length;
@@ -107,6 +121,7 @@ describe('tissue grid', () => {
 });
 
 describe('coarse grid', () => {
+  const anatomy = man;
   const grid = { nx: 120, ny: 70, nz: 40, d: 0.4, x0: -24, y0: -14, z0: 115.5 };
   const coarse = voxelize({ anatomy }, grid);
   it('keeps the size of an organ', () => {
@@ -122,18 +137,19 @@ describe('coarse grid', () => {
 });
 
 describe('surfaces', () => {
-  it.each(['skin', 'muscles', 'skeleton', 'organs', 'vessels'] as const)('%s belong to known organs and fit the body', (name) => {
-    const all = pieces(name);
+  it.each((['male', 'female'] as const).flatMap((sex) => (['skin', 'muscles', 'skeleton', 'organs', 'vessels'] as const).map((name) => [sex, name] as const)))('of the %s %s belong to known organs and fit the body', (sex, name) => {
+    const all = pieces(sex, name);
     expect(all.length).toBeGreaterThan(0);
     for (const p of all) {
       expect(ORGANS[p.organ], p.organ).toBeDefined();
+      expect(belongsTo(p.organ, sex), p.title).toBe(true);
       expect(p.indices.length % 3).toBe(0);
       expect(p.indices.reduce((a, b) => Math.max(a, b), 0)).toBeLessThan(p.positions.length / 3);
-      expect(p.positions.every((q, i) => (i % 3 === 2 ? q > -1 && q < BODY.top + 3 : Math.abs(q) < BODY.halfWidth + 1))).toBe(true);
+      expect(p.positions.every((q, i) => (i % 3 === 2 ? q > -1 && q < HEIGHT[sex] + 3 : Math.abs(q) < HALF_WIDTH + 1))).toBe(true);
     }
   });
-  it('line up with the tissue grid', () => {
-    const liver = pieces('organs').find((p) => p.title === 'Liver')!;
+  it.each([man, woman])('line up with the $sex tissue grid', (anatomy) => {
+    const liver = pieces(anatomy.sex, 'organs').find((p) => p.title === 'Liver')!;
     let [match, n] = [0, 0];
     for (let i = 0; i < liver.positions.length; i += 60) {
       const [x, y, z] = liver.positions.subarray(i, i + 3);

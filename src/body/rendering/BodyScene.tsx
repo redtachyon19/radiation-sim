@@ -6,7 +6,7 @@ import {
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { ACCENT } from '../../shared/theme.ts';
 import { loadLayer } from '../load.ts';
-import { TUMORS, type TumorSite } from '../model/anatomy.ts';
+import { tumorOf, type Sex, type TumorSite } from '../model/anatomy.ts';
 import type { LayerName, Piece } from '../model/layers.ts';
 import type { Mesh as Surface } from '../model/mesh.ts';
 import { ORGANS, type OrganId } from '../model/organs.ts';
@@ -52,8 +52,8 @@ function pieceMesh(piece: Piece): Mesh {
   return mesh;
 }
 
-export function BodyScene({ tumor = null, visible, selected = null, colors, extras = [], cut = null, focus, skin = 'faint', onPick }: {
-  tumor?: TumorSite | null; visible: ReadonlySet<OrganId>; selected?: Picked | null; colors?: Partial<Record<OrganId, string>>;
+export function BodyScene({ sex, tumor = null, visible, selected = null, colors, extras = [], cut = null, focus, skin = 'faint', onPick }: {
+  sex: Sex; tumor?: TumorSite | null; visible: ReadonlySet<OrganId>; selected?: Picked | null; colors?: Partial<Record<OrganId, string>>;
   extras?: Extra[]; cut?: number | null; focus: [number, number, number, number]; skin?: SkinStyle; onPick?: (p: Picked | null) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -140,7 +140,7 @@ export function BodyScene({ tumor = null, visible, selected = null, colors, extr
     for (const name of wanted) {
       if (asked.current.has(name)) continue;
       asked.current.add(name);
-      loadLayer(name).then((pieces) => {
+      loadLayer(sex, name).then((pieces) => {
         if (stage.current !== s) return;
         for (const piece of pieces) s.body.add(pieceMesh(piece));
         setReady((n) => n + 1);
@@ -151,7 +151,7 @@ export function BodyScene({ tumor = null, visible, selected = null, colors, extr
   useEffect(() => {
     const s = stage.current;
     if (!s || !tumor) return;
-    const { center, radii } = TUMORS[tumor];
+    const { center, radii } = tumorOf(sex, tumor);
     const mesh = new Mesh(new SphereGeometry(1, 40, 24), new MeshStandardMaterial({ roughness: 0.6 }));
     mesh.position.set(...center);
     mesh.scale.set(...radii);

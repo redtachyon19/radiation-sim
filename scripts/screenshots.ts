@@ -35,6 +35,20 @@ const body = async () => {
   await p.waitForTimeout(8000);
   await p.locator('.scene').screenshot({ path: `${root}docs/images/muscles.png` });
 };
+const woman = async () => {
+  const p = await open('body');
+  await p.getByRole('radio', { name: 'Woman' }).check();
+  await p.locator('.scene[data-layers="4"]').waitFor({ timeout: 60_000 });
+  await p.getByRole('checkbox', { name: 'Show Skin' }).uncheck();
+  await p.getByRole('checkbox', { name: 'Show Hair' }).uncheck();
+  await p.waitForTimeout(6000);
+  await save(p, 'body-female');
+  await p.goto(`${base}/#/therapy`);
+  await p.getByRole('button', { name: 'Breast' }).click();
+  await p.getByRole('row', { name: /^Milk glands/ }).waitFor({ timeout: 60_000 });
+  await p.getByText(/Fast dose ready/).waitFor({ timeout: 60_000 });
+  await save(p, 'therapy-breast');
+};
 const ct = async () => {
   const p = await open('ct');
   await p.getByText('Scan complete').waitFor({ timeout: 60_000 });
@@ -50,7 +64,7 @@ const therapy = async () => {
   await p.waitForTimeout(12_000);
   await save(p, 'therapy-3d');
 };
-await Promise.all([body(), ct().then(therapy)]);
+await Promise.all([body().then(woman), ct().then(therapy)]);
 const home = await open('');
 await home.waitForTimeout(1000);
 await save(home, 'home');

@@ -4,3 +4,4 @@ scikit-image
 nist-calculators
 numba
 fast-simplification
+trimesh

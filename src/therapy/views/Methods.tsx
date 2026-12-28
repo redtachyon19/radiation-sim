@@ -1,5 +1,6 @@
 import { Eq, M, MethodsPage, Table } from '../../shared/prose.tsx';
 import results from '../../../results/therapy.json' with { type: 'json' };
+import type { Sex } from '../../body/model/anatomy.ts';
 import { caseById, type CaseId } from '../model/cases.ts';
 
 export function Methods() {
@@ -29,7 +30,7 @@ export function Methods() {
       <h2 id="check">Accuracy</h2>
       <p>Points agree when the two engines are within 3% of the prescription or 3 mm. Noise is that of the Monte Carlo result.</p>
       <Table head={['Case', 'Points that agree', 'Engine difference', 'Noise']} rows={results.cases.map((c) => [
-        `${caseById(c.case as CaseId).name}, ${c.modality}s`, `${c.passingPercent}%`, `${c.engineDifferencePercent}%`, `${c.noisePercent}%`,
+        `${caseById(c.sex as Sex, c.case as CaseId).name}, ${c.modality}s`, `${c.passingPercent}%`, `${c.engineDifferencePercent}%`, `${c.noisePercent}%`,
       ])} />
       <p>Protons in lung differ most. Each proton meets a different mix of air and solid tissue and stops at a different depth, which the fast method cannot follow.</p>
       <h2 id="limits">Limits</h2>

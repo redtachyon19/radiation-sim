@@ -2,9 +2,9 @@ import { useMemo, useState } from 'react';
 import { Canvas, fit } from '../shared/Canvas.tsx';
 import { NumberField, Readouts, Segmented } from '../shared/controls.tsx';
 import { anatomyImage, cutPlane } from '../shared/planes.ts';
-import { BODY, measure } from './model/anatomy.ts';
+import { HALF_WIDTH, HEIGHT, measure, type Sex } from './model/anatomy.ts';
 import { MATERIALS, WATER, linearAttenuationKev, materialIndex, type MaterialName } from './model/materials.ts';
-import { ORGANS, ORGAN_IDS, organIndex, type OrganGroup, type OrganId } from './model/organs.ts';
+import { ORGANS, ORGAN_IDS, belongsTo, organIndex, type OrganGroup, type OrganId } from './model/organs.ts';
 import { BodyScene, type Picked, type SkinStyle } from './rendering/BodyScene.tsx';
 import { useAnatomy } from './useAnatomy.ts';
 
@@ -17,7 +17,7 @@ const MAIN: Partial<Record<OrganId, MaterialName>> = {
   eyes: 'water', cord: 'brain', airway: 'air', lungs: 'lung', heart: 'blood', liver: 'liver', gallbladder: 'water', stomach: 'water', spleen: 'liver',
   kidneys: 'muscle', bladder: 'water', arteries: 'blood', veins: 'blood', muscle: 'muscle',
 };
-const BOX = { nx: 660, ny: 290, nz: 1, d: 0.1, x0: -BODY.halfWidth, y0: -14.5, z0: 0 };
+const BOX = { nx: 660, ny: 330, nz: 1, d: 0.1, x0: -HALF_WIDTH, y0: -16.5, z0: 0 };
 
 type View = 'half' | 'skin' | 'muscles' | 'skeleton' | 'organs';
 const COVER: OrganId[] = ['skin', 'hair'];
@@ -29,12 +29,17 @@ const VIEWS: Record<View, { name: string; skin: SkinStyle; show: OrganId[] }> = 
   organs: { name: 'Organs', skin: 'faint', show: ['skin', ...inGroup('organ', 'vessel')] },
 };
 
-export default function Body() {
-  const { anatomy, failed } = useAnatomy();
+const ABOUT: Record<Sex, string> = {
+  male: 'An adult man built from more than 900 separate parts. Click one, or a name in the list.',
+  female: 'An adult woman, reshaped from the man part by part and given her own organs. Click a part, or a name in the list.',
+};
+
+export default function Body({ sex }: { sex: Sex }) {
+  const { anatomy, failed } = useAnatomy(sex);
   const [view, setView] = useState<View>('half');
   const [visible, setVisible] = useState<ReadonlySet<OrganId>>(() => new Set(VIEWS.half.show));
   const [selected, setSelected] = useState<Picked | null>(null);
-  const [z, setZ] = useState(123.5);
+  const [z, setZ] = useState(sex === 'male' ? 123.5 : 119.5);
   const contents = useMemo(() => anatomy && measure(anatomy), [anatomy]);
   const image = useMemo(() => anatomy && anatomyImage(cutPlane({ anatomy, arms: true }, BOX, 'axial', z)), [anatomy, z]);
   const toggle = (ids: OrganId[], on: boolean) => setVisible((s) => { const n = new Set(s); ids.forEach((i) => (on ? n.add(i) : n.delete(i))); return n; });
@@ -49,7 +54,7 @@ export default function Body() {
     <div className="lab">
       <aside className="panel left" aria-label="Layers">
         {GROUPS.map(([title, group]) => {
-          const ids = inGroup(group);
+          const ids = inGroup(group).filter((id) => belongsTo(id, sex));
           const all = ids.every((i) => visible.has(i));
           return (
             <section key={group}>
@@ -72,17 +77,17 @@ export default function Body() {
           <Segmented<View> label="View" value={view} options={(Object.keys(VIEWS) as View[]).map((v) => [v, VIEWS[v].name] as const)}
             onChange={(v) => { setView(v); setVisible(new Set(VIEWS[v].show)); setSelected(null); }} />
         </div>
-        <BodyScene visible={visible} selected={selected} skin={VIEWS[view].skin} cut={z} focus={[0, 0, 84, 385]} onPick={setSelected} />
+        <BodyScene sex={sex} visible={visible} selected={selected} skin={VIEWS[view].skin} cut={z} focus={[0, 0, 84, 385]} onPick={setSelected} />
         <p className="under hint">Drag to rotate, scroll to zoom, right-drag to move. Click a part to read about it.</p>
       </div>
       <aside className="panel right" aria-label="Details">
         <section className="plot organ">
           <h2>{heading}</h2>
-          <p>{organ ? ORGANS[organ].note : 'An adult man built from more than 900 separate parts. Click one, or a name in the list.'}</p>
+          <p>{organ ? ORGANS[organ].note : ABOUT[sex]}</p>
         </section>
         {contents && !organ && (
           <Readouts items={[
-            ['Height', BODY.top.toFixed(0), 'cm'], ['Weight', (total / 1000).toFixed(0), 'kg'], ['Muscle', share('muscle'), '%'],
+            ['Height', HEIGHT[sex].toFixed(0), 'cm'], ['Weight', (total / 1000).toFixed(0), 'kg'], ['Muscle', share('muscle'), '%'],
           ]} />
         )}
         {contents && organ && material && (
@@ -99,7 +104,7 @@ export default function Body() {
             const f = fit(w, h, image.width, image.height);
             ctx.drawImage(image, f.x, f.y, image.width * f.scale, image.height * f.scale);
           }}>{failed && <p className="notice">The body could not be loaded. Reload the page to try again.</p>}</Canvas>
-          <NumberField label="Height, cm" value={z} min={1} max={165} step={0.5} onChange={setZ} hint="Measured from the soles of the feet. Seen from the feet, so the patient's left is on your right." />
+          <NumberField label="Height, cm" value={z} min={1} max={Math.floor(HEIGHT[sex])} step={0.5} onChange={setZ} hint="Measured from the soles of the feet. Seen from the feet, so the patient's left is on your right." />
         </section>
       </aside>
     </div>

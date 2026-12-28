@@ -4,7 +4,7 @@ import reference from '../results/ct-reference.json' with { type: 'json' };
 import therapy from '../results/therapy.json' with { type: 'json' };
 
 const table = (head: string[], rows: (string | number)[][]) => [head, head.map(() => '---'), ...rows].map((r) => `| ${r.join(' | ')} |`).join('\n');
-const name = (id: string) => ({ lung: 'Lung', brain: 'Brain', prostate: 'Prostate', water: 'Water tank' })[id] ?? id;
+const name = (id: string) => ({ lung: 'Lung', brain: 'Brain', prostate: 'Prostate', breast: 'Breast', cervix: 'Cervix', water: 'Water tank' })[id] ?? id;
 const plural = (m: string) => (m === 'photon' ? 'Photons' : 'Protons');
 const worstRange = Math.max(...therapy.ranges.map((r) => Math.abs(r.rangeCm / r.nistCm - 1) * 100));
 const worstDepth = Math.max(...therapy.depthDose.map((d) => Math.abs(d.fast - d.monteCarlo)));
@@ -86,6 +86,7 @@ ${table(['Depth, cm', 'Fast engine', 'Monte Carlo'], therapy.depthDose.map((d) =
 Both engines calculate absolute dose, so nothing is scaled to make them match.
 
 - **Points that agree** counts points within 3% of the prescription or 3 mm. Monte Carlo noise lowers it.
+- The breast and cervix cases use the woman. The others use the man.
 - **Engine difference** is the typical gap where the dose is high, with the noise taken out.
 
 ${table(['Case', 'Radiation', 'Points that agree', 'Engine difference', 'Monte Carlo noise'], therapy.cases.map((c) => [name(c.case), plural(c.modality), `${c.passingPercent}%`, `${c.engineDifferencePercent}%`, `${c.noisePercent}%`]))}

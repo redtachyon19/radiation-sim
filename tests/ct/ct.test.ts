@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WATER, linearAttenuationKev, materialIndex } from '../../src/body/model/materials.ts';
-import { anatomy } from '../../scripts/body/read.ts';
+import { anatomy, female } from '../../scripts/body/read.ts';
 import { backproject, createFilter } from '../../src/ct/model/fbp.ts';
 import { toHounsfield } from '../../src/ct/model/image.ts';
 import { createIterative } from '../../src/ct/model/iterative.ts';
@@ -24,8 +24,8 @@ function reconstruct(rows: Float32Array[], size: number, name: 'hann' | 'none') 
 }
 
 describe('ray tracing', () => {
-  it('agrees with small steps through the chest', () => {
-    const slice = bodySlice({ anatomy, tumor: 'lung' }, 123.5);
+  it.each([[anatomy, 123.5], [female, 119.8]] as const)('agrees with small steps through the chest', (body, z) => {
+    const slice = bodySlice({ anatomy: body, tumor: 'lung' }, z);
     for (const [ox, oy, angle] of [[-40, 1, 0.05], [-30, -20, 0.7], [3, -40, 1.5], [30, 2, Math.PI], [2, 40, -Math.PI / 2]]) {
       const [dx, dy] = [Math.cos(angle), Math.sin(angle)];
       const exact = slice.trace(ox, oy, dx, dy).slice();

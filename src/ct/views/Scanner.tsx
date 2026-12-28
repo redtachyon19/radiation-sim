@@ -1,19 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MATERIAL_NAMES } from '../../body/model/materials.ts';
+import { HEIGHT, type Sex } from '../../body/model/anatomy.ts';
 import { useAnatomy } from '../../body/useAnatomy.ts';
 import { BodyMap } from '../../shared/BodyMap.tsx';
 import { Canvas, bitmap, fit } from '../../shared/Canvas.tsx';
 import { Check, NumberField, PresetList, Readouts, Segmented } from '../../shared/controls.tsx';
 import { LineChart } from '../../shared/LineChart.tsx';
 import { ACCENT, INK_2, SANS, SERIES } from '../../shared/theme.ts';
-import { DEFAULT_SCAN, GEOMETRY, IMPLANT_HEIGHT, PRESETS, WINDOWS, presetSettings, type FilterName, type Method, type ScanSettings, type WindowName } from '../model/settings.ts';
-import type { ScanMessage } from '../worker/worker.ts';
+import { GEOMETRY, PRESETS, WINDOWS, hipHeight, presetSettings, type FilterName, type Method, type ScanSettings, type WindowName } from '../model/settings.ts';
+import type { ScanMessage, ScanRequest } from '../worker/worker.ts';
 
 type Display = 'measured' | 'truth' | 'error';
 const FIELD = GEOMETRY.fieldOfView;
 const ERROR_RANGE = 200;
 
-function useScan(settings: ScanSettings): { scan: ScanMessage | null; again: () => void } {
+function useScan(sex: Sex, settings: ScanSettings): { scan: ScanMessage | null; again: () => void } {
   const worker = useRef<Worker | null>(null);
   const id = useRef(0);
   const [scan, setScan] = useState<ScanMessage | null>(null);
@@ -25,21 +26,21 @@ function useScan(settings: ScanSettings): { scan: ScanMessage | null; again: () 
     return () => w.terminate();
   }, []);
   useEffect(() => {
-    const timer = setTimeout(() => worker.current?.postMessage({ id: ++id.current, settings }), 200);
+    const timer = setTimeout(() => worker.current?.postMessage({ id: ++id.current, sex, settings } satisfies ScanRequest), 200);
     return () => clearTimeout(timer);
-  }, [settings, run]);
+  }, [sex, settings, run]);
   return { scan, again: () => setRun((n) => n + 1) };
 }
 
-export function Scanner() {
+export function Scanner({ sex }: { sex: Sex }) {
   const [preset, setPreset] = useState<string | null>('chest');
-  const [settings, setSettings] = useState<ScanSettings>(DEFAULT_SCAN);
+  const [settings, setSettings] = useState<ScanSettings>(() => presetSettings(PRESETS[0], sex));
   const [windowName, setWindow] = useState<WindowName>('soft');
   const [display, setDisplay] = useState<Display>('measured');
   const [row, setRow] = useState(0);
   const [hover, setHover] = useState<[number, number] | null>(null);
-  const { scan, again } = useScan(settings);
-  const { anatomy, failed } = useAnatomy();
+  const { scan, again } = useScan(sex, settings);
+  const { anatomy, failed } = useAnatomy(sex);
   const change = (s: Partial<ScanSettings>) => { setSettings((old) => ({ ...old, ...s })); setPreset(null); };
   const result = scan?.result ?? null;
   const shown: Display = result ? display : 'measured';
@@ -106,7 +107,7 @@ export function Scanner() {
           <h2>Experiment</h2>
           <PresetList items={PRESETS} value={preset} onPick={(id) => {
             const p = PRESETS.find((q) => q.id === id)!;
-            setPreset(id); setSettings(presetSettings(p)); setWindow(p.window); setDisplay('measured');
+            setPreset(id); setSettings(presetSettings(p, sex)); setWindow(p.window); setDisplay('measured');
           }} />
         </section>
         <section>
@@ -138,7 +139,7 @@ export function Scanner() {
           <h2>Physics</h2>
           <Check label="Random photon noise" checked={settings.noise} onChange={(noise) => change({ noise })} />
           <Check label="Beam hardening correction" checked={settings.waterCorrection} onChange={(waterCorrection) => change({ waterCorrection })} />
-          <Check label="Titanium hip" checked={settings.implant} onChange={(implant) => change({ implant, ...(implant ? { z: IMPLANT_HEIGHT } : {}) })} />
+          <Check label="Titanium hip" checked={settings.implant} onChange={(implant) => change({ implant, ...(implant ? { z: hipHeight(sex) } : {}) })} />
         </section>
       </aside>
       <div className="stage">
@@ -218,8 +219,8 @@ export function Scanner() {
         ]} />
         <section className="plot">
           <h2>Where to scan</h2>
-          <BodyMap anatomy={anatomy} z={settings.z} onChange={(z) => change({ z })} />
-          <NumberField label="Height, cm" value={settings.z} min={1} max={165} step={0.5} onChange={(z) => change({ z })} />
+          <BodyMap sex={sex} anatomy={anatomy} z={settings.z} onChange={(z) => change({ z })} />
+          <NumberField label="Height, cm" value={settings.z} min={1} max={Math.floor(HEIGHT[sex])} step={0.5} onChange={(z) => change({ z })} />
         </section>
         <section className="plot grow">
           <header><h2>Along the dashed line</h2>

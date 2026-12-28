@@ -4,11 +4,11 @@
 
 ## The main idea
 
-One body feeds two simulators. The physics never depends on the interface.
+The same two bodies feed both simulators. The physics never depends on the interface.
 
 ```mermaid
 flowchart LR
-  body[body<br>tissue grid and materials] --> ct[ct<br>measure and reconstruct]
+  body[body<br>man and woman, materials] --> ct[ct<br>measure and reconstruct]
   body --> therapy[therapy<br>dose engines]
   body --> view3d[3D view]
   ct --> workers[background workers]
@@ -33,7 +33,7 @@ Monte Carlo batches are independent. Their spread gives the noise figure on scre
 
 ## Loading the body
 
-The body is stored as small compressed files in `src/body/data/`. The tissue grid (2 MB) is kept packed in memory, and only the slices that are needed are unpacked. The 3D surfaces are split by layer, and a layer is downloaded the first time it is shown.
+Each body is stored as small compressed files in `src/body/data/`. Only the chosen one is downloaded. The tissue grid (2 MB) is kept packed in memory, and only the slices that are needed are unpacked. The 3D surfaces are split by layer, and a layer is downloaded the first time it is shown.
 
 ## One set of coordinates
 

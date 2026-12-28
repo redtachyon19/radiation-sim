@@ -59,10 +59,10 @@ export function useTreatment(request: Omit<PlanRequest, 'id'>) {
     let batches = 0;
     let seed = 0;
     const lit = plan.factors.filter((f) => f > 0).length;
-    const high = Uint32Array.from([...plan.dose.keys()].filter((v) => plan.dose[v] > 0.5 * caseById(plan.request.case).prescription));
+    const high = Uint32Array.from([...plan.dose.keys()].filter((v) => plan.dose[v] > 0.5 * caseById(plan.request.sex, plan.request.case).prescription));
     setMonteCarlo({ ...IDLE, running: true });
     const next = (w: Worker) => w.postMessage({
-      run: mine, case: plan.request.case, modality, beams: beams[modality], margin: margins[modality], factors: plan.factors, histories: HISTORIES[modality], seed: ++seed,
+      run: mine, sex: plan.request.sex, case: plan.request.case, modality, beams: beams[modality], margin: margins[modality], factors: plan.factors, histories: HISTORIES[modality], seed: ++seed,
     } satisfies BatchRequest);
     pool.current = Array.from({ length: Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 1)) }, () => {
       const w = new Worker(new URL('./montecarlo.ts', import.meta.url), { type: 'module' });
@@ -86,7 +86,7 @@ export function useTreatment(request: Omit<PlanRequest, 'id'>) {
         if (finished) {
           pool.current.forEach((p) => p.terminate());
           pool.current = [];
-          worker.current?.postMessage({ kind: 'assess', id: mine, monteCarlo: mean, fast: plan.dose, case: plan.request.case } satisfies AssessRequest);
+          worker.current?.postMessage({ kind: 'assess', id: mine, monteCarlo: mean, fast: plan.dose, sex: plan.request.sex, case: plan.request.case } satisfies AssessRequest);
         } else next(w);
       };
       next(w);

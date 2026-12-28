@@ -5,22 +5,24 @@ from multiprocessing import Pool
 import numpy as np
 from scipy import ndimage as ndi
 
-from parts import CACHE
+from parts import CACHE, SEX
 from solids import LOW, SHAPE, STEP, solid
 
 ORGANS = ['skin', 'fat', 'muscle', 'skull', 'spine', 'ribs', 'pelvis', 'femurs', 'legs', 'arms', 'brain', 'brainstem', 'csf', 'eyes', 'cord',
           'airway', 'esophagus', 'lungs', 'heart', 'liver', 'gallbladder', 'stomach', 'spleen', 'pancreas', 'kidneys', 'glands', 'bowel',
-          'bladder', 'rectum', 'prostate', 'testes', 'reproductive', 'arteries', 'veins', 'tumor']
+          'bladder', 'rectum', 'prostate', 'testes', 'reproductive', 'arteries', 'veins', 'tumor', 'uterus', 'cervix', 'ovaries', 'vagina', 'breasts']
 MATERIALS = ['air', 'lung', 'fat', 'water', 'soft', 'muscle', 'brain', 'blood', 'liver', 'cartilage', 'spongiosa', 'bone', 'titanium', 'skin', 'marrow']
 ORGAN = {name: i + 1 for i, name in enumerate(ORGANS)}
 MATERIAL = {name: i for i, name in enumerate(MATERIALS)}
 
 PAINT = [
+    ('glandular', 'breasts', 'soft'),
     ('tendons', 'muscle', 'soft'), ('muscle', 'muscle', 'muscle'), ('glands', 'glands', 'soft'), ('gums', 'skull', 'soft'),
     ('lungs', 'lungs', 'lung'), ('liver', 'liver', 'liver'), ('gallbladder', 'gallbladder', 'water'), ('spleen', 'spleen', 'liver'),
     ('pancreas', 'pancreas', 'soft'), ('kidneys', 'kidneys', 'muscle'), ('ureters', 'kidneys', 'soft'), ('bowel', 'bowel', 'soft'),
     ('stomach', 'stomach', 'water'), ('esophagus', 'esophagus', 'soft'), ('bladder', 'bladder', 'water'), ('rectum', 'rectum', 'soft'),
-    ('reproductive', 'reproductive', 'soft'), ('testes', 'testes', 'soft'), ('prostate', 'prostate', 'soft'), ('urethra', 'reproductive', 'soft'),
+    ('reproductive', 'reproductive', 'soft'), ('testes', 'testes', 'soft'), ('prostate', 'prostate', 'soft'), ('urethra', 'reproductive' if SEX == 'male' else 'bladder', 'soft'),
+    ('uterus', 'uterus', 'muscle'), ('cervix', 'cervix', 'soft'), ('vagina', 'vagina', 'soft'), ('tubes', 'ovaries', 'soft'), ('ovaries', 'ovaries', 'soft'),
     ('heart', 'heart', 'muscle'), ('arteries', 'arteries', 'blood'), ('veins', 'veins', 'blood'), ('bronchi', 'airway', 'air'),
     ('trachea', 'airway', 'air'), ('larynx', 'airway', 'cartilage'), ('cartilage', 'ribs', 'cartilage'), ('discs', 'spine', 'cartilage'),
     ('ribs', 'ribs', 'bone'), ('spine', 'spine', 'bone'), ('pelvis', 'pelvis', 'bone'), ('arms', 'arms', 'bone'), ('legs', 'legs', 'bone'),
@@ -31,6 +33,7 @@ LONG = ('femur', 'humerus', 'tibia', 'fibula', 'radius', 'ulna', 'metacarpal', '
 BONES = {'skull': 2.0, 'ribs': 1.5, 'spine': 1.0, 'pelvis': 1.5, 'arms': 1.5, 'legs': 1.5, 'femurs': 1.5}
 SEALED = {'muscle': 'muscle', 'lungs': 'lung', 'liver': 'liver', 'heart': 'muscle', 'brain': 'brain', 'bowel': 'soft', 'stomach': 'soft'}
 UPPER_ARM = ('humerus', 'biceps brachii', 'triceps brachii', 'brachialis', 'coracobrachialis', 'deltoid')
+LEAN = 1 if SEX == 'male' else 0.9
 
 organ = None
 material = None
@@ -56,6 +59,18 @@ def layer(z):
     return int((z - LOW[2]) / STEP[2])
 
 
+def source_place(k):
+    if SEX == 'female':
+        import female
+        return female.source_place(k)
+    x, y = (LOW[i] + np.arange(SHAPE[i]) + 0.5 for i in (0, 1))
+    return x[:, None], y[None, :], height(k)
+
+
+def source_layer(z):
+    return next(k for k in range(SHAPE[2]) if source_place(k)[2] + STEP[2] / 2 > z)
+
+
 def closing(mask, radius):
     reach = int(radius) + 1
     grown = ndi.distance_transform_edt(~np.pad(mask, reach)) <= radius
@@ -78,7 +93,7 @@ def bone_interior(name, kind, mask):
 
 def canal_centers(spine):
     found = []
-    for k in range(layer(850), layer(1492)):
+    for k in range(source_layer(850), source_layer(1492)):
         holes = ndi.binary_fill_holes(spine[:, :, k]) & ~spine[:, :, k]
         marks, n = ndi.label(holes)
         for m in range(1, n + 1):
@@ -94,9 +109,9 @@ def paint_layer(k):
     inside = body[:, :, k]
     if not inside.any():
         return o, m, a
-    z = height(k)
-    x = (LOW[0] + np.arange(SHAPE[0]) + 0.5)[:, None]
-    y = (LOW[1] + np.arange(SHAPE[1]) + 0.5)[None, :]
+    x, y, z = source_place(k)
+    at_x = (LOW[0] + np.arange(SHAPE[0]) + 0.5)[:, None]
+    at_y = (LOW[1] + np.arange(SHAPE[1]) + 0.5)[None, :]
     is_ = lambda *ids: np.isin(o, [ORGAN[i] for i in ids])
     gap = lambda: inside & (o == 0)
 
@@ -125,9 +140,9 @@ def paint_layer(k):
         cx = np.interp(k, centers[:, 0], centers[:, 1])
         cy = np.interp(k, centers[:, 0], centers[:, 2])
         free = inside & (is_('fat', 'muscle') | (o == 0))
-        put(free & ((x - cx) ** 2 + (y - cy) ** 2 < 81), 'csf', 'water')
+        put(free & ((at_x - cx) ** 2 + (at_y - cy) ** 2 < 81), 'csf', 'water')
         if z > 1085:
-            put(is_('csf') & (((x - cx) / 6.5) ** 2 + ((y - cy) / 5) ** 2 < 1), 'cord', 'brain')
+            put(is_('csf') & (((at_x - cx) / 6.5) ** 2 + ((at_y - cy) / 5) ** 2 < 1), 'cord', 'brain')
 
     heart = is_('heart')
     if heart.sum() > 50:
@@ -137,6 +152,8 @@ def paint_layer(k):
     if bowel.any():
         put(ndi.binary_fill_holes(closing(bowel, 4)) & gap(), 'bowel', 'soft')
 
+    if is_('breasts').any():
+        put(closing(is_('breasts'), 13) & gap(), 'breasts', 'soft')
     put(closing(is_('muscle', 'ribs', 'spine', 'pelvis', 'arms', 'legs', 'femurs'), 4) & gap(), 'muscle', 'muscle')
     if gap().any() and (o > 0).any():
         seal = closing(o > 0, 2.5) & gap()
@@ -154,7 +171,7 @@ def paint_layer(k):
     for i in range(1, n + 1):
         blob = marks == i
         bones = set(np.unique(o[blob]))
-        if z < 1000 and abs(LOW[0] + np.nonzero(blob)[0].mean()) > 195:
+        if z < 1000 and abs(LOW[0] + np.nonzero(blob)[0].mean()) > 195 * LEAN:
             a |= blob
         elif ORGAN['arms'] in bones and not bones & {ORGAN[b] for b in ('ribs', 'spine', 'pelvis', 'femurs')}:
             a |= blob
@@ -181,13 +198,13 @@ def leaks(body):
 
 def whole_arms(arm, body):
     arm[:, :, 1:-1] |= arm[:, :, :-2] & arm[:, :, 2:] & body[:, :, 1:-1]
-    for k in range(layer(700), layer(1380)):
+    for k in range(source_layer(700), source_layer(1380)):
         marks, n = ndi.label(body[:, :, k] & ~arm[:, :, k])
         sizes = np.bincount(marks.ravel())
         sizes[0] = 0
         for i in np.flatnonzero((sizes > 0) & (sizes < 0.2 * sizes.max())):
             blob = marks == i
-            if abs(LOW[0] + np.nonzero(blob)[0].mean()) > 100:
+            if abs(LOW[0] + np.nonzero(blob)[0].mean()) > 100 * LEAN:
                 arm[:, :, k] |= blob
     return arm
 
@@ -212,7 +229,7 @@ if __name__ == '__main__':
             ears[box] |= mask
         else:
             body[box] |= mask
-    neck = layer(1400)
+    neck = source_layer(1400)
     first, mask = solid(head['solid'][head['solidFaces']])
     box = tuple(slice(a, a + n) for a, n in zip(first, mask.shape))
     new = np.zeros_like(body)
@@ -223,6 +240,9 @@ if __name__ == '__main__':
     for k in range(SHAPE[2]):
         body[:, :, k] = ndi.binary_fill_holes(body[:, :, k])
     body |= leaks(body)
+    if SEX == 'female':
+        import female
+        body = female.sculpt(body)
     order = {kind: i for i, (kind, _, _) in enumerate(PAINT)}
     paint = {kind: (ORGAN[o], MATERIAL[m]) for kind, o, m in PAINT}
     for name, kind, box, mask in sorted((p for p in parts if p[1] in order), key=lambda p: order[p[1]]):
@@ -234,7 +254,7 @@ if __name__ == '__main__':
             value = bone_interior(name, kind, mask)
         elif kind in ('stomach', 'bladder', 'gallbladder'):
             d = depth(mask)
-            front = LOW[1] + np.arange(box[1].start, box[1].stop)[None, :, None]
+            front = np.stack([source_place(k)[1][:, box[1]] - 0.5 for k in range(box[2].start, box[2].stop)], -1)
             if kind == 'stomach':
                 value[(d > 3) & (front < -172)] = MATERIAL['air']
             value[d <= (3 if kind != 'gallbladder' else 1)] = MATERIAL['soft']
@@ -250,9 +270,9 @@ if __name__ == '__main__':
             organ[:, :, k], material[:, :, k], arm[:, :, k] = o, m, a
     arm = whole_arms(arm, organ > 0)
     np.savez(CACHE / 'tissues.npz', organ=organ, material=material, arm=arm, body=body)
-    density = json.load(open(CACHE.parents[1] / 'src/body/model/materials.json'))['materials']
+    density = json.load(open(CACHE.parents[2] / 'src/body/model/materials.json'))['materials']
     density = np.array([density.get(name, {'density': 1})['density'] for name in MATERIALS])
     cell = 2e-3
-    mass = np.bincount((organ.astype(np.uint16) * 16 + material).ravel(), minlength=16 * 40).reshape(-1, 16)[:, :15] * density * cell
+    mass = np.bincount((organ.astype(np.uint16) * 16 + material).ravel(), minlength=16 * (len(ORGANS) + 1)).reshape(-1, 16)[:, :15] * density * cell
     print('mass kg', round(mass[1:].sum() / 1000, 1), {name: round(float(mass[i].sum())) for name, i in ORGAN.items()})
     print({name: round(float(mass[1:, i].sum())) for name, i in MATERIAL.items()})

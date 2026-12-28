@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { anatomy } from '../../scripts/body/read.ts';
+import { anatomy, female } from '../../scripts/body/read.ts';
 import { WATER, materialIndex } from '../../src/body/model/materials.ts';
 import { mulberry32 } from '../../src/shared/random.ts';
 import { SPECTRUM_6MV, beamFrame, squareAperture, waterAttenuation } from '../../src/therapy/model/beam.ts';
@@ -87,8 +87,8 @@ describe('proton physics', () => {
 });
 
 describe('treatment plans', () => {
-  it.each(CASES.flatMap((c) => (['photon', 'proton'] as const).map((m) => [c.id, m] as const)))('%s with %ss reaches the prescription', (id, modality) => {
-    const p = buildPatient(anatomy, id, 0.6);
+  it.each([anatomy, female].flatMap((a) => CASES[a.sex].flatMap((c) => (['photon', 'proton'] as const).map((m) => [a.sex, c.id, m] as const))))('%s %s with %ss reaches the prescription', (sex, id, modality) => {
+    const p = buildPatient(sex === 'male' ? anatomy : female, id, 0.6);
     const beams = p.case.beams[modality];
     const doses = beams.map((b) => fastDose(p.volume, prepareBeam(p, modality, b.angle, DEFAULT_MARGIN[modality])));
     const dose = combine(doses, beamFactors(p, doses, beams, p.case.prescription), p.volume.material.length);

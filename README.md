@@ -1,12 +1,12 @@
 # Radiation Sim
 
-A virtual CT scanner and a radiation therapy simulator that share one digital body, running live in your browser.
+A virtual CT scanner and a radiation therapy simulator that share the same digital bodies, a man and a woman, running live in your browser.
 
 Hospitals use radiation twice: first to **find** a tumor, then to **destroy** it. This project simulates both.
 
 ![The treatment planner with a lung tumor](docs/images/therapy.png)
 
-> This is an educational project about a digital body. It is not a medical tool.
+> This is an educational project about digital bodies. It is not a medical tool.
 
 This README is the main reference for the project. It covers what exists, what does not, and how far to trust it. The [docs](docs/README.md) go deeper on each part.
 
@@ -37,13 +37,15 @@ Nothing on screen is a recording. Every image, curve and number is calculated in
 
 ## Scope
 
-| Included | Work in progress | Not planned |
-|---|---|---|
-| A complete male body: skin, fat, muscles, skeleton, organs, vessels | A matching female body | Real patient scans |
-| CT of any single slice, with two reconstruction methods | | Scanning the whole body in one run |
-| Photon and proton treatment, up to six beams | | Beams that change shape or strength as they turn |
-| A fast dose engine, and Monte Carlo to check it | | Predicting cure or side effects |
-| Lung, brain and prostate cases, and a water tank | | Any clinical use |
+| Included | Not planned |
+|---|---|
+| A complete man and woman: skin, fat, muscles, skeleton, organs, vessels | Real patient scans |
+| CT of any single slice, with two reconstruction methods | Scanning the whole body in one run |
+| Photon and proton treatment, up to six beams | Beams that change shape or strength as they turn |
+| A fast dose engine, and Monte Carlo to check it | Predicting cure or side effects |
+| Lung and brain cases for both, prostate for the man, breast and cervix for the woman, and a water tank | Any clinical use |
+
+Use the **Man / Woman** switch at the top of any simulator to change patient.
 
 The arms are part of the body, but they are left out of scans and treatments. In a hospital the patient raises them out of the way.
 
@@ -51,9 +53,9 @@ The arms are part of the body, but they are left out of scans and treatments. In
 
 | | |
 |---|---|
-| Body | More than 900 separate parts, 34 labelled organs and tissues, 14 materials |
-| Tissue grid | 157 million cells of 1 × 1 × 2 mm, packed into 2 MB |
-| 3D surfaces | About 900,000 triangles |
+| Two bodies | More than 900 separate parts each, 39 labelled organs and tissues between them, 14 materials |
+| Tissue grid | About 150 million cells of 1 × 1 × 2 mm per body, packed into 2 MB |
+| 3D surfaces | About 900,000 triangles per body |
 | One CT scan | 720 angles × 640 detectors = 460,800 measurements, in a few seconds |
 | One treatment plan | Up to half a million 4 mm cubes of tissue, in about a second |
 | One Monte Carlo check | Millions of particles followed one by one, usually within a minute |
@@ -79,6 +81,17 @@ Open the address it prints.
 ![The digital man without his skin: skeleton, organs and vessels](docs/images/body.png)
 
 The anatomy comes from [BodyParts3D](https://github.com/Kevin-Mattheus-Moerman/BodyParts3D), an open anatomical model. This project turns its surfaces into solid tissue with real densities and chemical makeup. It also adds what the source lacks, such as fat, marrow, blood and spinal fluid, and gives the man brown skin, black hair and brown eyes. Both simulators read this same body, so what you see in the scanner is what you treat.
+
+The woman is built from the same source. She is not the man with a few organs swapped: every one of the 900 parts is reshaped, with narrower shoulders, a wider pelvis, smaller organs, less muscle and more fat. Her uterus, cervix, ovaries, fallopian tubes and milk glands come from the [Human Reference Atlas](https://humanatlas.io), and she has her own face and hair.
+
+![The digital woman without her skin: skeleton, organs and vessels](docs/images/body-female.png)
+
+| | Man | Woman |
+|---|---|---|
+| Height | 166 cm | 161 cm |
+| Weight | 67 kg | 58 kg |
+| Muscle | 25 kg | 18 kg |
+| Fat | 34% | 41% |
 
 ![The muscles](docs/images/muscles.png)
 
@@ -118,7 +131,7 @@ You aim beams at a tumor and see the dose everywhere else.
 - Switch between photons and protons, and compare the dose to each organ.
 - Check the fast result with Monte Carlo, which follows millions of particles.
 
-**Try this first:** open *Prostate*, note the dose to the rectum, then switch to *Protons*.
+**Try this first:** open *Prostate*, note the dose to the rectum, then switch to *Protons*. For the woman, open *Breast* and see how the beams skim past the heart.
 
 Full explanation: [docs/therapy.md](docs/therapy.md)
 
@@ -133,7 +146,7 @@ Each part is compared with something it did not produce: an exact formula, publi
 | CT image | Water, which must read 0 HU | 0.0841 HU |
 | Proton range | NIST PSTAR tables, 70 to 230 MeV | Within 0.15% |
 | Photon dose with depth | This project's Monte Carlo | Within 1.8 percentage points down to 25 cm |
-| Fast dose in patients | This project's Monte Carlo | 94.1% to 99.4% of points agree |
+| Fast dose in patients | This project's Monte Carlo | 94.1% to 99.6% of points agree |
 
 Points agree when the two engines are within 3% of the prescribed dose or 3 mm. The weakest case is protons in lung, where the fast engine is known to struggle.
 
@@ -171,7 +184,7 @@ More detail: [docs/architecture.md](docs/architecture.md)
 | `npm run validate:therapy` | Repeat the dose accuracy study, several minutes on all cores |
 | `npm run reference:ct` | Reconstruct a slice with scikit-image and compare |
 | `npm run report` | Rewrite the accuracy page and the table above from `results/` |
-| `npm run data:body` | Rebuild the body from BodyParts3D (see [docs/body.md](docs/body.md#rebuild-it)) |
+| `npm run data:body` | Rebuild both bodies from their sources (see [docs/body.md](docs/body.md#rebuild-them)) |
 | `npm run data:materials` | Rebuild tissue data from NIST tables |
 | `npm run data:kernel` | Rebuild the photon scatter data with Monte Carlo |
 | `npm run screenshots` | Retake the pictures (needs `npm run preview` running) |
@@ -189,8 +202,10 @@ The build is a folder of static files, so any static host works. `wrangler.jsonc
 
 ## Credits and license
 
-The body is adapted from BodyParts3D:
+Both bodies are adapted from BodyParts3D:
 
 > BodyParts3D, (c) The Database Center for Life Science licensed under CC Attribution-Share Alike 2.1 Japan
 
-The files in `src/body/data/` are therefore shared under the same [CC BY-SA 2.1 JP](https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en) license. What was changed is listed in [docs/body.md](docs/body.md#what-was-changed).
+The files in `src/body/data/` are therefore shared under the same [CC BY-SA 2.1 JP](https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en) license. The woman's reproductive organs and milk glands are adapted from the [HuBMAP Human Reference Atlas](https://humanatlas.io) 3D reference organs, used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+What was changed is listed in [docs/body.md](docs/body.md#what-was-changed).

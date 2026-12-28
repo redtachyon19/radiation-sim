@@ -1,13 +1,22 @@
-import muscles from './data/male/muscles.bin?url';
-import organs from './data/male/organs.bin?url';
-import skeleton from './data/male/skeleton.bin?url';
-import skin from './data/male/skin.bin?url';
-import tissues from './data/male/tissues.bin?url';
-import vessels from './data/male/vessels.bin?url';
-import { readAnatomy, type Anatomy } from './model/anatomy.ts';
+import femaleMuscles from './data/female/muscles.bin?url';
+import femaleOrgans from './data/female/organs.bin?url';
+import femaleSkeleton from './data/female/skeleton.bin?url';
+import femaleSkin from './data/female/skin.bin?url';
+import femaleTissues from './data/female/tissues.bin?url';
+import femaleVessels from './data/female/vessels.bin?url';
+import maleMuscles from './data/male/muscles.bin?url';
+import maleOrgans from './data/male/organs.bin?url';
+import maleSkeleton from './data/male/skeleton.bin?url';
+import maleSkin from './data/male/skin.bin?url';
+import maleTissues from './data/male/tissues.bin?url';
+import maleVessels from './data/male/vessels.bin?url';
+import { readAnatomy, type Anatomy, type Sex } from './model/anatomy.ts';
 import { readLayer, type LayerName, type Piece } from './model/layers.ts';
 
-const LAYERS: Record<LayerName, string> = { skin, muscles, skeleton, organs, vessels };
+const FILES: Record<Sex, Record<LayerName | 'tissues', string>> = {
+  male: { skin: maleSkin, muscles: maleMuscles, skeleton: maleSkeleton, organs: maleOrgans, vessels: maleVessels, tissues: maleTissues },
+  female: { skin: femaleSkin, muscles: femaleMuscles, skeleton: femaleSkeleton, organs: femaleOrgans, vessels: femaleVessels, tissues: femaleTissues },
+};
 
 async function unpack(url: string): Promise<ArrayBuffer> {
   const reply = await fetch(url);
@@ -15,19 +24,17 @@ async function unpack(url: string): Promise<ArrayBuffer> {
   return new Response(reply.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
 
-let anatomy: Promise<Anatomy> | null = null;
-const layers = new Map<LayerName, Promise<Piece[]>>();
-
-export function loadAnatomy(): Promise<Anatomy> {
-  anatomy ??= unpack(tissues).then(readAnatomy).catch((e) => { anatomy = null; throw e; });
-  return anatomy;
-}
-
-export function loadLayer(name: LayerName): Promise<Piece[]> {
-  let found = layers.get(name);
+function remember<T>(cache: Map<string, Promise<T>>, url: string, read: (b: ArrayBuffer) => T): Promise<T> {
+  let found = cache.get(url);
   if (!found) {
-    found = unpack(LAYERS[name]).then(readLayer).catch((e) => { layers.delete(name); throw e; });
-    layers.set(name, found);
+    found = unpack(url).then(read).catch((e) => { cache.delete(url); throw e; });
+    cache.set(url, found);
   }
   return found;
 }
+
+const bodies = new Map<string, Promise<Anatomy>>();
+const layers = new Map<string, Promise<Piece[]>>();
+
+export const loadAnatomy = (sex: Sex) => remember(bodies, FILES[sex].tissues, (b) => readAnatomy(b, sex));
+export const loadLayer = (sex: Sex, name: LayerName) => remember(layers, FILES[sex][name], readLayer);

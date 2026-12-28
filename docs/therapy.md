@@ -59,12 +59,18 @@ Early results are noisy. It stops when the typical noise falls below 3%, then re
 
 ## Cases
 
+Lung, brain and the water tank are available for both bodies. Prostate is for the man, breast and cervix for the woman.
+
 | Case | Prescription | What makes it hard |
 |---|---|---|
 | Lung | 60 Gy | The lung hardly slows the beam, so range is difficult to predict |
 | Brain | 54 Gy | The eyes and brainstem are close |
 | Prostate | 78 Gy | The rectum touches the target, and the testes are close below it |
+| Breast | 50 Gy | The lung and heart lie just behind the ribs, so the beams have to skim past |
+| Cervix | 50 Gy | The bladder is in front and the rectum behind |
 | Water tank | 2 Gy | Nothing. It shows a beam in its simplest form |
+
+![Two photon beams skimming past the lung and heart in the breast case](images/therapy-breast.png)
 
 Prescriptions are typical textbook values. They are there to give the numbers a sense of size.
 

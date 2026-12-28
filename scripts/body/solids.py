@@ -6,9 +6,9 @@ import numpy as np
 
 from parts import CACHE, load_parts, triangles
 
-LOW = np.array([-340.0, -246.0, -18.0])
+LOW = np.array([-340.0, -266.0, -18.0])
 STEP = np.array([1.0, 1.0, 2.0])
-SHAPE = (680, 300, 852)
+SHAPE = (680, 320, 852)
 
 
 @nb.njit(cache=True)

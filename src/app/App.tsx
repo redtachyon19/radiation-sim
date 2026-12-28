@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
+import type { Sex } from '../body/model/anatomy.ts';
 import { Home } from './Home.tsx';
+import { Segmented } from '../shared/controls.tsx';
 import { TABS, parseRoute } from './routes.ts';
 
 const Body = lazy(() => import('../body/Body.tsx'));
@@ -16,6 +18,7 @@ export function App() {
     return () => removeEventListener('hashchange', f);
   }, []);
   useEffect(() => { window.scrollTo(0, 0); }, [route.tab, route.page]);
+  const [sex, setSex] = useState<Sex>('male');
   const tab = TABS.find((t) => t.id === route.tab);
   const full = tab && route.page !== 'methods';
 
@@ -32,6 +35,9 @@ export function App() {
         <nav className="sims" aria-label="Sections">
           {TABS.map((t) => <a key={t.id} href={`#/${t.id}`} aria-current={route.tab === t.id ? 'true' : undefined}>{t.name}</a>)}
         </nav>
+        {full && (
+          <div className="who"><Segmented<Sex> label="Digital body" value={sex} options={[['male', 'Man'], ['female', 'Woman']]} onChange={setSex} /></div>
+        )}
         {tab && tab.pages.length > 0 && (
           <nav className="pages top-right" aria-label={`${tab.name} pages`}>
             {tab.pages.map(([id, label]) => <a key={id} href={`#/${tab.id}/${id}`} aria-current={route.page === id ? 'page' : undefined}>{label}</a>)}
@@ -41,12 +47,12 @@ export function App() {
       <main id="main" tabIndex={-1}>
         {route.tab === null && <Home />}
         <Suspense fallback={<p className="loading">Loading…</p>}>
-          {route.tab === 'body' && <Body />}
-          {route.tab === 'ct' && (route.page === 'methods' ? <ScannerMethods /> : <Scanner />)}
-          {route.tab === 'therapy' && (route.page === 'methods' ? <PlannerMethods /> : <Planner />)}
+          {route.tab === 'body' && <Body key={sex} sex={sex} />}
+          {route.tab === 'ct' && (route.page === 'methods' ? <ScannerMethods /> : <Scanner key={sex} sex={sex} />)}
+          {route.tab === 'therapy' && (route.page === 'methods' ? <PlannerMethods /> : <Planner key={sex} sex={sex} />)}
         </Suspense>
       </main>
-      <footer className="model-card">Educational models, not for medical use. Body adapted from BodyParts3D, © The Database Center for Life Science, <a href="https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en">CC BY-SA 2.1 JP</a>.</footer>
+      <footer className="model-card">Educational models, not for medical use. Body adapted from BodyParts3D, © The Database Center for Life Science, <a href="https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en">CC BY-SA 2.1 JP</a>. Female organs from the <a href="https://humanatlas.io">Human Reference Atlas</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</footer>
     </div>
   );
 }

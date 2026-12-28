@@ -3,7 +3,7 @@ from scipy import ndimage as ndi
 from skimage import measure
 
 import solids
-from parts import CACHE, load_parts, triangles, weld
+from parts import CACHE, SEX, raw, source_parts, weld
 
 STEP = 0.6
 LOW = np.array([-112.0, -222.0, 1384.0])
@@ -42,7 +42,7 @@ def fine_solid(corners):
 
 
 def head_mask():
-    layers = {name: fine_solid(triangles(file)) for file, name, _ in load_parts()
+    layers = {name: fine_solid(raw(file)) for file, name, _ in source_parts()
               if name in ('skin', 'ear', 'eyeball', 'labial part of mouth')}
     skin = layers['skin'] | layers['eyeball'] | layers['labial part of mouth']
     skin = ndi.binary_closing(np.pad(skin, 4), iterations=3)[4:-4, 4:-4, 4:-4]
@@ -100,9 +100,9 @@ def paint_eyes(points):
 if __name__ == '__main__':
     mask = head_mask()
     source = {}
-    for file, name, _ in load_parts():
+    for file, name, _ in source_parts():
         if name in ('skin', 'ear', 'eyeball', 'labial part of mouth', 'set of head hairs', 'set of eyebrows'):
-            corners = triangles(file)
+            corners = raw(file)
             source[name] = corners[(corners[:, :, 2] > 1397).any(1)]
     source['skin'] = outer(source['skin'], mask)
     ears = source['ear']
@@ -111,5 +111,21 @@ if __name__ == '__main__':
     out = dict(solid=solid, solidFaces=solid_faces)
     for name, parts in dict(skin=['skin', 'ear'], lips=['labial part of mouth'], hair=['set of head hairs', 'set of eyebrows'], eyes=['eyeball']).items():
         out[name], out[name + 'Faces'] = weld(np.concatenate([source[p] for p in parts]))
+    out['eyesColors'] = paint_eyes(out['eyes'])
+    if SEX == 'female':
+        import female
+        brows, brow_faces = weld(source['set of eyebrows'])
+        brows[:, 2] = 1549 + 0.9 * (brows[:, 2] - 1549) + 1.2
+        brows[:, 1] -= 1.3
+        hair, hair_faces = female.hair_shape(mask, LOW, STEP, noise)
+        for name in ('solid', 'skin', 'lips', 'eyes'):
+            out[name] = female.features(out[name])
+        out['hair'] = np.concatenate([hair, female.features(brows)])
+        out['hairFaces'] = np.concatenate([hair_faces, brow_faces + len(hair)])
+        out['lipsColors'] = np.tile([140.0, 62, 58], (len(out['lips']), 1))
+        for name in ('solid', 'skin', 'lips', 'eyes', 'hair'):
+            out[name] = female.warp(out[name], 'skin')
+    else:
+        out['lipsColors'] = np.tile(LIPS, (len(out['lips']), 1))
     np.savez(CACHE / 'head.npz', **out)
     print({name: len(value) for name, value in out.items()})

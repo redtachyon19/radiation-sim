@@ -1,12 +1,14 @@
 import csv
 import os
 import re
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 
 SOURCE = Path(os.environ.get('BODYPARTS3D', Path(__file__).resolve().parents[2] / '.cache/BodyParts3D-main')) / 'assets/BodyParts3D_data'
-CACHE = Path(__file__).resolve().parents[2] / '.cache/body'
+SEX = os.environ.get('SEX', 'male')
+CACHE = Path(__file__).resolve().parents[2] / '.cache/body' / SEX
 CACHE.mkdir(parents=True, exist_ok=True)
 
 RULES = [
@@ -81,7 +83,8 @@ def classify(name, ancestry):
     raise ValueError(f'{name} has no structure')
 
 
-def load_parts():
+@lru_cache
+def source_parts():
     found, labels = names()
     parts = []
     for file in sorted((SOURCE / 'stl').glob('*.stl')):
@@ -95,9 +98,31 @@ def load_parts():
     return parts
 
 
-def triangles(file):
+def named(name):
+    return [file for file, title, _ in source_parts() if title.endswith(name)]
+
+
+def load_parts():
+    parts = source_parts()
+    if SEX == 'male':
+        return parts
+    import female
+    return [p for p in parts if p[2] not in female.KEEP_OUT and 'pubic' not in p[1]] + [(Path(key), title.lower(), kind) for key, (_, _, kind, title) in female.ADDED.items()]
+
+
+def raw(file):
     record = np.dtype([('normal', '<f4', 3), ('corner', '<f4', (3, 3)), ('flags', '<u2')])
     return np.fromfile(file, record, offset=84)['corner'].copy()
+
+
+def triangles(file):
+    if SEX == 'male':
+        return raw(file)
+    import female
+    if str(file) in female.ADDED:
+        return female.added(str(file))
+    name, kind = next((n, k) for f, n, k in source_parts() if f == file)
+    return female.place(name, kind, raw(file).astype(np.float64))
 
 
 def weld(corners):

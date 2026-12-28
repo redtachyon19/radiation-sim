@@ -57,6 +57,25 @@ test('planner responds to beams, radiation type and patient', async ({ page }) =
   await expect(page.getByText(/Fast dose ready/)).toBeVisible({ timeout: 40_000 });
 });
 
+test('the woman has her own body, scan and treatment cases', async ({ page }) => {
+  await page.goto('/#/body');
+  await page.getByRole('radio', { name: 'Woman' }).check();
+  await expect(page.locator('.scene')).toHaveAttribute('data-layers', '4', { timeout: 30_000 });
+  await expect(page.getByRole('checkbox', { name: 'Show Uterus' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Show Prostate' })).toHaveCount(0);
+  await expect(page.getByText('161')).toBeVisible();
+  await page.getByRole('link', { name: 'CT scanner' }).click();
+  await expect(page.getByRole('radio', { name: 'Woman' })).toBeChecked();
+  await expect(page.getByText('Scan complete')).toBeVisible({ timeout: 40_000 });
+  await page.getByRole('link', { name: 'Radiation therapy' }).click();
+  await expect(page.getByRole('button', { name: 'Prostate' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Breast' }).click();
+  await expect(page.getByRole('row', { name: /^Milk glands/ })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Cervix' }).click();
+  await expect(page.getByRole('row', { name: /^Ovaries/ })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/Fast dose ready/)).toBeVisible({ timeout: 40_000 });
+});
+
 test('dragging a beam handle turns the beam', async ({ page }) => {
   await page.goto('/#/therapy');
   await page.getByRole('button', { name: 'Water tank' }).click();
