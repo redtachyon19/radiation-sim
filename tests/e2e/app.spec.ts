@@ -1,0 +1,95 @@
+import { expect, test as base } from '@playwright/test';
+
+const test = base.extend<{ noErrors: void }>({
+  noErrors: [async ({ page }, use) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    await use();
+    expect(errors).toEqual([]);
+  }, { auto: true }],
+});
+
+test('home links to every part', async ({ page }) => {
+  await page.goto('/');
+  for (const [name, hash] of [['Body', 'body'], ['CT scanner', 'ct'], ['Radiation therapy', 'therapy']]) {
+    await page.goto('/');
+    await page.getByRole('heading', { name, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`#/${hash}`));
+  }
+});
+
+test('body shows organs and marks the limbs as work in progress', async ({ page }) => {
+  await page.goto('/#/body');
+  await expect(page.getByText('Arm: work in progress')).toBeAttached();
+  await expect(page.getByText('Leg: work in progress')).toBeAttached();
+  await page.getByRole('button', { name: 'Liver' }).click();
+  await expect(page.getByRole('heading', { name: 'Liver' })).toBeVisible();
+  await expect(page.getByText('The largest solid organ')).toBeVisible();
+  await page.getByRole('checkbox', { name: 'Show Lungs' }).uncheck();
+  await expect(page.getByRole('checkbox', { name: 'Show Lungs' })).not.toBeChecked();
+});
+
+test('scanner finishes a scan and compares it with the true body', async ({ page }) => {
+  await page.goto('/#/ct');
+  await page.getByRole('button', { name: 'Too few angles' }).click();
+  await expect(page.getByText('Scan complete')).toBeVisible({ timeout: 40_000 });
+  await page.getByRole('radio', { name: 'Error' }).check();
+  await expect(page.getByText('full color at 200 HU')).toBeVisible();
+  await page.getByRole('button', { name: 'Few angles, iterative' }).click();
+  await expect(page.getByText(/Solving: round/)).toBeVisible({ timeout: 20_000 });
+});
+
+test('planner responds to beams, radiation type and patient', async ({ page }) => {
+  await page.goto('/#/therapy');
+  await expect(page.getByText(/Fast dose ready/)).toBeVisible({ timeout: 40_000 });
+  const lungs = page.getByRole('row', { name: /^Lungs/ }).getByRole('cell').first();
+  const before = await lungs.textContent();
+  await page.getByLabel('Angle 1, degrees, exact value').fill('90');
+  await expect(lungs).not.toHaveText(before!, { timeout: 20_000 });
+  await page.getByRole('radio', { name: 'Protons' }).check();
+  await expect(page.getByRole('columnheader', { name: 'Average, photons' })).toBeVisible();
+  await page.getByRole('button', { name: 'Prostate' }).click();
+  await expect(page.getByRole('row', { name: /^Rectum/ })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/Fast dose ready/)).toBeVisible({ timeout: 40_000 });
+});
+
+test('dragging a beam handle turns the beam', async ({ page }) => {
+  await page.goto('/#/therapy');
+  await page.getByRole('button', { name: 'Water tank' }).click();
+  await expect(page.getByText(/Fast dose ready/)).toBeVisible({ timeout: 40_000 });
+  const box = (await page.locator('.canvas.main').boundingBox())!;
+  const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+  const angle = page.getByLabel('Angle 1, degrees, exact value');
+  await expect(angle).toHaveValue('0');
+  await page.mouse.move(cx, box.y + 18);
+  await page.mouse.down();
+  await page.mouse.move(cx + 200, cy, { steps: 6 });
+  await page.mouse.up();
+  await expect(angle).toHaveValue('90');
+});
+
+test('Monte Carlo runs and can be stopped', async ({ page }) => {
+  await page.goto('/#/therapy');
+  await expect(page.getByText(/Fast dose ready/)).toBeVisible({ timeout: 40_000 });
+  await page.getByRole('button', { name: 'Check with Monte Carlo' }).click();
+  await expect(page.getByText(/million particles, noise \d/)).toBeVisible({ timeout: 60_000 });
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(page.getByRole('radio', { name: 'Difference' })).toBeVisible();
+});
+
+test('methods pages explain both simulators', async ({ page }) => {
+  await page.goto('/#/ct/methods');
+  await expect(page.getByRole('heading', { name: 'How the CT scanner works' })).toBeVisible();
+  await page.goto('/#/therapy/methods');
+  await expect(page.getByRole('heading', { name: 'How the treatment simulator works' })).toBeVisible();
+});
+
+test('fits a phone without sideways scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const path of ['', 'body', 'ct', 'therapy', 'ct/methods']) {
+    await page.goto(`/#/${path}`);
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), path).toBeLessThanOrEqual(0);
+  }
+});
