@@ -93,3 +93,18 @@ test('fits a phone without sideways scrolling', async ({ page }) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), path).toBeLessThanOrEqual(0);
   }
 });
+
+test('leaving a page as its chart appears causes no error', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    new MutationObserver(() => {
+      if (location.hash.length < 3 || !document.querySelector('.chart')) return;
+      history.replaceState(null, '', '#/');
+      dispatchEvent(new HashChangeEvent('hashchange'));
+      document.body.dataset.left = 'yes';
+    }).observe(document.body, { childList: true, subtree: true });
+    location.hash = '#/ct';
+  });
+  await expect(page.locator('body')).toHaveAttribute('data-left', 'yes');
+  await page.waitForTimeout(300);
+});

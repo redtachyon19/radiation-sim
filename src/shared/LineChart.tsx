@@ -40,7 +40,8 @@ export function LineChart(p: {
           c.ctx.restore();
         }],
         setCursor: [(c) => {
-          const box = tip.current!;
+          const box = tip.current;
+          if (!box) return;
           const i = c.cursor.idx;
           if (i == null || c.cursor.left == null || c.cursor.left < 0) { box.hidden = true; return; }
           const { series, digits = 0, xLabel, unit = '' } = latest.current;
