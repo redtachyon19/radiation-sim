@@ -1,0 +1,49 @@
+# Architecture
+
+[README](../README.md) / Architecture
+
+## The main idea
+
+One body feeds two simulators. The physics never depends on the interface.
+
+```mermaid
+flowchart LR
+  body[body<br>shapes and materials] --> ct[ct<br>measure and reconstruct]
+  body --> therapy[therapy<br>dose engines]
+  body --> view3d[3D view]
+  ct --> workers[background workers]
+  therapy --> workers
+  workers --> pages[pages]
+  shared[shared<br>charts, slices, controls] --> pages
+```
+
+Because `model/` folders contain no browser code, tests and accuracy studies run exactly the code that the app runs.
+
+## Staying responsive
+
+Heavy work runs in **web workers**, which are background threads.
+
+| Worker | Job | Behavior |
+|---|---|---|
+| `body/worker/meshes.ts` | Turn shapes into 3D surfaces | Sends each organ when ready |
+| `ct/worker/worker.ts` | Scan and reconstruct | Sends partial images. A new scan cancels the old one |
+| `therapy/worker/dose.ts` | Fast dose, organ statistics | Keeps the dose of each beam, so moving one recalculates only that one |
+| `therapy/worker/montecarlo.ts` | Follow particles | Up to six copies, each returning small batches |
+
+Monte Carlo batches are independent. Their spread gives the noise figure on screen.
+
+## One set of coordinates
+
+Everything is in centimeters. `x` points to the patient's left, `y` to the back and `z` to the head, with `z = 0` at the bottom of the pelvis. Slices are drawn as doctors view them, from the feet, so the patient's left is on your right.
+
+## Rules the code follows
+
+- Results are never adjusted to look better.
+- A value that cannot be calculated is shown as a dash, never as a guess.
+- Numbers on the accuracy page are read from `results/`, not typed by hand.
+- Random numbers start from a fixed seed, so a test gives the same answer every time.
+- The code has no comments. Names and these pages carry the explanation.
+
+## Tools
+
+TypeScript, React and Vite. Charts use uPlot, equations use KaTeX and the 3D view uses three.js. Slices are drawn with Canvas. Tests use Vitest and Playwright. Python, with SciPy and scikit-image, builds the data tables and the independent reference.
