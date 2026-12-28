@@ -46,7 +46,7 @@ export function App() {
           {route.tab === 'therapy' && (route.page === 'methods' ? <PlannerMethods /> : <Planner />)}
         </Suspense>
       </main>
-      <footer className="model-card">Educational models of an invented body. Not for medical use.</footer>
+      <footer className="model-card">Educational models, not for medical use. Body adapted from BodyParts3D, © The Database Center for Life Science, <a href="https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en">CC BY-SA 2.1 JP</a>.</footer>
     </div>
   );
 }

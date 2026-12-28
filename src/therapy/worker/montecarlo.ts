@@ -1,12 +1,14 @@
+import { loadAnatomy } from '../../body/load.ts';
 import { buildPatient, type Patient } from '../model/cases.ts';
 import { combine, monteCarloDose, prepareBeam } from '../model/plan.ts';
 import type { BatchReply, BatchRequest } from './protocol.ts';
 
 let patient: Patient | null = null;
 
-self.onmessage = (e: MessageEvent<BatchRequest>) => {
+self.onmessage = async (e: MessageEvent<BatchRequest>) => {
   const r = e.data;
-  if (patient?.case.id !== r.case) patient = buildPatient(r.case);
+  const anatomy = await loadAnatomy();
+  if (patient?.case.id !== r.case) patient = buildPatient(anatomy, r.case);
   const p = patient!;
   const doses = r.beams.map((b, i) => (r.factors[i] > 0
     ? monteCarloDose(p.volume, prepareBeam(p, r.modality, b.angle, r.margin), r.histories, r.seed * 31 + i)

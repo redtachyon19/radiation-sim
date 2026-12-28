@@ -5,6 +5,7 @@ import { beamFrame, squareAperture, type Modality } from '../../src/therapy/mode
 import { CASES, buildPatient, isInside, type CaseId, type Patient } from '../../src/therapy/model/cases.ts';
 import * as P from '../../src/therapy/model/plan.ts';
 import { rangeFromEnergy, massStopping } from '../../src/therapy/model/proton.ts';
+import { anatomy } from '../body/read.ts';
 import { WATER } from '../../src/body/model/materials.ts';
 import pstar from '../../tests/therapy/fixtures/pstar_water.json' with { type: 'json' };
 
@@ -23,7 +24,7 @@ function factors(p: Patient, job: Job, beams: P.PreparedBeam[]) {
 
 if (!isMainThread) {
   const job = workerData as Job;
-  const p = buildPatient(job.id);
+  const p = buildPatient(anatomy, job.id);
   const beams = prepare(p, job);
   const { f } = factors(p, job, beams);
   const doses = beams.map((b, i) => P.monteCarloDose(p.volume, b, job.histories, 1000 * job.seed + i));
@@ -46,7 +47,7 @@ if (!isMainThread) {
 
   const tank = async () => {
     const job: Job = { kind: 'tank', id: 'water', modality: 'photon', histories: 3_000_000, seed: 0 };
-    const p = buildPatient('water');
+    const p = buildPatient(anatomy, 'water');
     const { fast } = factors(p, job, prepare(p, job));
     const [a, b] = await halves(job);
     const { nx, ny } = p.volume.grid;
@@ -67,7 +68,7 @@ if (!isMainThread) {
   };
 
   const compare = async (id: CaseId, modality: Modality) => {
-    const p = buildPatient(id);
+    const p = buildPatient(anatomy, id);
     const count = p.case.beams[modality].length;
     const job = { kind: 'case' as const, id, modality, histories: Math.round((modality === 'photon' ? 5_600_000 : 560_000) / count) };
     const beams = prepare(p, { ...job, seed: 0 });

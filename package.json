@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test --trace off",
+    "data:body": "cd scripts/body && python3 solids.py && python3 face.py && python3 tissues.py && python3 export.py male",
     "data:materials": "python3 scripts/body/materials.py",
     "data:kernel": "node scripts/therapy/kernel.ts",
     "reference:ct": "node scripts/ct/export.ts && python3 scripts/ct/reference.py",

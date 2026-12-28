@@ -6,7 +6,7 @@ Hospitals use radiation twice: first to **find** a tumor, then to **destroy** it
 
 ![The treatment planner with a lung tumor](docs/images/therapy.png)
 
-> This is an educational project about an invented body. It is not a medical tool.
+> This is an educational project about a digital body. It is not a medical tool.
 
 This README is the main reference for the project. It covers what exists, what does not, and how far to trust it. The [docs](docs/README.md) go deeper on each part.
 
@@ -23,6 +23,7 @@ This README is the main reference for the project. It covers what exists, what d
 9. [How the code is organized](#how-the-code-is-organized)
 10. [Commands](#commands)
 11. [Deploy](#deploy)
+12. [Credits and license](#credits-and-license)
 
 ## What it does
 
@@ -38,19 +39,21 @@ Nothing on screen is a recording. Every image, curve and number is calculated in
 
 | Included | Work in progress | Not planned |
 |---|---|---|
-| A 3D body from head to pelvis | Arms and legs, shown in grey | Real patient scans |
+| A complete male body: skin, fat, muscles, skeleton, organs, vessels | A matching female body | Real patient scans |
 | CT of any single slice, with two reconstruction methods | | Scanning the whole body in one run |
 | Photon and proton treatment, up to six beams | | Beams that change shape or strength as they turn |
 | A fast dose engine, and Monte Carlo to check it | | Predicting cure or side effects |
 | Lung, brain and prostate cases, and a water tank | | Any clinical use |
 
-The arms and legs are outlines only. They contain no bone or tissue, and neither simulator can see them.
+The arms are part of the body, but they are left out of scans and treatments. In a hospital the patient raises them out of the way.
 
 ## Scale
 
 | | |
 |---|---|
-| Body | 22 labelled parts, built from about 400 shapes and 13 materials |
+| Body | More than 900 separate parts, 34 labelled organs and tissues, 14 materials |
+| Tissue grid | 157 million cells of 1 × 1 × 2 mm, packed into 2 MB |
+| 3D surfaces | About one million triangles |
 | One CT scan | 720 angles × 640 detectors = 460,800 measurements, in a few seconds |
 | One treatment plan | Up to half a million 4 mm cubes of tissue, in about a second |
 | One Monte Carlo check | Millions of particles followed one by one, usually within a minute |
@@ -73,11 +76,13 @@ Open the address it prints.
 
 ## The body
 
-![The 3D body, with arms and legs in grey](docs/images/body.png)
+![The digital man, one half with skin and one half showing the anatomy](docs/images/body.png)
 
-Each bone and organ is a smooth shape with a real density and chemical makeup. Both simulators read this same body, so what you see in the scanner is what you treat.
+The anatomy comes from [BodyParts3D](https://github.com/Kevin-Mattheus-Moerman/BodyParts3D), an open anatomical model. This project turns its surfaces into solid tissue with real densities and chemical makeup. It also adds what the source lacks, such as fat, marrow, blood and spinal fluid, and gives the man a new South Asian face, hair and skin tone. Both simulators read this same body, so what you see in the scanner is what you treat.
 
-**Try this first:** hide the body and the ribs, then click the organs behind them.
+![The muscles](docs/images/muscles.png)
+
+**Try this first:** switch to *Muscles* and click a few to see their names.
 
 Full explanation: [docs/body.md](docs/body.md)
 
@@ -89,7 +94,7 @@ X-rays pass through one slice of the body from hundreds of angles. The scanner o
 
 **What you can do**
 
-- Scan at any height from the pelvis to the top of the head.
+- Scan at any height from the feet to the top of the head.
 - Change the voltage, the exposure and the number of angles, and see what each costs in quality.
 - Reconstruct with a direct formula or by repeated correction.
 - Compare the scan with the true body, point by point.
@@ -124,11 +129,11 @@ Each part is compared with something it did not produce: an exact formula, publi
 | Part | Compared with | Result |
 | --- | --- | --- |
 | X-ray measurement | Exact formula for a water disc | Same to 1 × 10⁻⁷ |
-| CT image | A second reconstruction by scikit-image in Python | Average difference 0.07 HU, spread 3.25 HU |
-| CT image | Water, which must read 0 HU | 0.0839 HU |
+| CT image | A second reconstruction by scikit-image in Python | Average difference 0 HU, spread 4.81 HU |
+| CT image | Water, which must read 0 HU | 0.0841 HU |
 | Proton range | NIST PSTAR tables, 70 to 230 MeV | Within 0.15% |
 | Photon dose with depth | This project's Monte Carlo | Within 1.8 percentage points down to 25 cm |
-| Fast dose in patients | This project's Monte Carlo | 93.1% to 99% of points agree |
+| Fast dose in patients | This project's Monte Carlo | 94.1% to 99.4% of points agree |
 
 Points agree when the two engines are within 3% of the prescribed dose or 3 mm. The weakest case is protons in lung, where the fast engine is known to struggle.
 
@@ -142,7 +147,7 @@ This shows that the equations are solved correctly. It does not show that they d
 src/
   app/          header, home page, routing
   shared/       charts, controls, slices, colors
-  body/         model/ rendering/ worker/
+  body/         model/ rendering/ data/
   ct/           model/ worker/ views/
   therapy/      model/ rendering/ worker/ views/
 tests/          physics tests for each part, and e2e/ for the app in a real browser
@@ -166,11 +171,12 @@ More detail: [docs/architecture.md](docs/architecture.md)
 | `npm run validate:therapy` | Repeat the dose accuracy study, several minutes on all cores |
 | `npm run reference:ct` | Reconstruct a slice with scikit-image and compare |
 | `npm run report` | Rewrite the accuracy page and the table above from `results/` |
+| `npm run data:body` | Rebuild the body from BodyParts3D (see [docs/body.md](docs/body.md#rebuild-it)) |
 | `npm run data:materials` | Rebuild tissue data from NIST tables |
 | `npm run data:kernel` | Rebuild the photon scatter data with Monte Carlo |
 | `npm run screenshots` | Retake the pictures (needs `npm run preview` running) |
 
-`reference:ct` and `data:materials` need Python: `pip install -r scripts/requirements.txt`
+`reference:ct`, `data:body` and `data:materials` need Python: `pip install -r scripts/requirements.txt`
 
 ## Deploy
 
@@ -180,3 +186,11 @@ The build is a folder of static files, so any static host works. `wrangler.jsonc
 |---|---|
 | Build command | `npm run build` |
 | Deploy command | `npx wrangler deploy` |
+
+## Credits and license
+
+The body is adapted from BodyParts3D:
+
+> BodyParts3D, (c) The Database Center for Life Science licensed under CC Attribution-Share Alike 2.1 Japan
+
+The files in `src/body/data/` are therefore shared under the same [CC BY-SA 2.1 JP](https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en) license. What was changed is listed in [docs/body.md](docs/body.md#what-was-changed).

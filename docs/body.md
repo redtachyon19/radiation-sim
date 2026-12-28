@@ -4,38 +4,74 @@
 
 One digital body is used by the whole project. The scanner images it and the therapy simulator treats it.
 
-![The 3D body, with arms and legs in grey](images/body.png)
+![The digital man, one half with skin and one half showing the anatomy](images/body.png)
 
 ## What is in it
 
-| Region | Contents |
+An adult man, 166 cm tall and about 67 kg.
+
+| Layer | Contents |
 |---|---|
-| Head and neck | Skull, jaw, brain, brainstem, eyes, sinuses, airway |
-| Chest | Lungs with blood vessels, heart and aorta, esophagus, ten rib pairs, breastbone, collarbones, shoulder blades |
-| Abdomen | Liver, stomach, spleen, kidneys, bowel |
-| Pelvis | Hip bones, femoral heads, bladder, prostate, rectum |
-| Whole length | 24 vertebrae with discs, spinal cord, skin, fat, muscle |
-| Arms and legs | **Work in progress.** Grey outlines only |
+| Outside | Skin, hair, eyes and shorts |
+| Muscles | About 440 muscles and tendons, each with its own name |
+| Skeleton | Skull, spine with discs, ribs, pelvis, arms, hands, legs, feet |
+| Organs | Brain, eyes, airway, lungs, heart, digestive and urinary organs, glands, reproductive organs, spinal cord |
+| Vessels | The main arteries and veins |
+| Filling | Fat, bone marrow, blood, and the fluid around the brain and spinal cord |
 
 A tumor can be added to the brain or to the right lung. A titanium hip can replace the left one, for the scanner only.
 
-## How it is built
+## Two versions of the same body
 
-Think of the body as a stack of thin slices. In any slice, every part appears as an ellipse, sometimes hollow or cut off on one side. Each part is a rule that answers one question: *at this height, where is your ellipse?*
+| | Surfaces | Tissue grid |
+|---|---|---|
+| Used by | The 3D view | Both simulators and all cross-sections |
+| Made of | About a million triangles | 157 million cells of 1 × 1 × 2 mm |
+| Each piece knows | Its name | Its organ and its material |
 
-Parts are listed in order, and later ones cover earlier ones. The lungs are placed over the chest, then the heart over the lungs.
+Surfaces look smooth but are hollow. Physics needs to know what is at every point inside, and that is what the grid is for. Both come from the same source, and a test checks that they line up.
 
-This has three benefits:
+## How the grid is made
 
-- **No fixed resolution.** The scanner follows rays through exact shapes instead of blocks.
-- **One source.** The 3D view, the scanner and the dose grid all come from the same list.
-- **Small.** The whole body is a few hundred lines of text, not a large scan file.
+1. **Fill the surfaces.** Each of the 900 or so closed surfaces becomes a solid block of cells.
+2. **Stack them in order.** Where two parts overlap, the more specific one wins.
+3. **Add the insides.** Bones get a hard shell around spongy bone, and the long ones a marrow core. The heart gets blood, the stomach and bowel get gas.
+4. **Fill what is left.** Small gaps between muscles become muscle. The rest becomes fat, under 2 mm of skin.
+5. **Mark the arms.** They are left out of scans and treatments, as if raised.
 
-The code is in `src/body/model/phantom.ts`.
+The code is in `scripts/body/`. The browser reads the result with `src/body/model/anatomy.ts`.
+
+## What was changed
+
+BodyParts3D contains surfaces of one man. This project added or altered the following:
+
+- **Face and head:** reshaped nose, brow, cheeks, lips and chin, new eye openings, brown eyes, beard, eyebrows and hair. The aim was a South Asian man who is clearly not the person in the source.
+- **Skin:** a brown skin tone, and a real thickness.
+- **Added tissue:** fat, marrow, blood, brain and spinal fluid, spinal cord, air in the airway and gas in the bowel.
+- **Repairs:** five slices near the knees where the source skin did not close, and gaps between neighboring organs.
+- **Simplification:** fewer triangles, so that the page loads quickly.
+- **Shorts:** added for display. They can be switched off, and neither simulator sees them.
+
+## How it compares with a typical man
+
+The reference man of ICRP Publication 89 is 176 cm and 73 kg. This one is shorter, so slightly smaller organs are expected.
+
+| | Here | Reference man |
+|---|---|---|
+| Weight | 67 kg | 73 kg |
+| Muscle | 25.0 kg | 29 kg |
+| Skin | 3.1 kg | 3.3 kg |
+| Brain | 1.32 kg | 1.45 kg |
+| Liver | 1.67 kg | 1.8 kg |
+| Lungs | 0.81 kg | 1.2 kg |
+| Kidneys | 0.27 kg | 0.31 kg |
+| Spleen | 0.19 kg | 0.15 kg |
+
+Fat is a third of the weight, more than in a typical man. Every space the source leaves empty is filled with fat, including some that would hold small vessels, nerves and connective tissue.
 
 ## What the tissues are made of
 
-Each of the 13 materials has a density and a list of chemical elements, taken from ICRU reports 44 and 46. The way each element absorbs radiation comes from NIST tables:
+Each of the 14 materials has a density and a list of chemical elements, taken from ICRU reports 44 and 46. The way each element absorbs radiation comes from NIST tables:
 
 | Data | Source | Used by |
 |---|---|---|
@@ -47,6 +83,26 @@ Each of the 13 materials has a density and a list of chemical elements, taken fr
 
 ## What it leaves out
 
-- It is one invented adult male, not an average or a real person.
-- Organs are simplified. The bowel is a set of separate loops, and vessels outside the lungs are mostly missing.
+- It is one adult man, not an average.
+- Small vessels, nerves and lymph nodes are missing.
+- Each organ has one or two materials. Real organs vary inside.
+- Curved edges are made of 1 mm steps. [Accuracy](accuracy.md#measuring) shows how little this changes a ray.
 - Nothing moves. There is no breathing or heartbeat.
+
+## Rebuild it
+
+The finished files are already in `src/body/data/`, so you only need this to change the body.
+
+```bash
+git clone --depth 1 https://github.com/Kevin-Mattheus-Moerman/BodyParts3D .cache/BodyParts3D-main
+```
+
+```bash
+pip install -r scripts/requirements.txt
+```
+
+```bash
+npm run data:body
+```
+
+It takes about three minutes.

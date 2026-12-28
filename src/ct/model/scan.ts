@@ -1,11 +1,11 @@
-import { buildBody } from '../../body/model/phantom.ts';
+import type { Anatomy } from '../../body/model/anatomy.ts';
 import { backproject, createFilter } from './fbp.ts';
 import { measureQuality, toHounsfield, trueImage, type Quality, type Truth } from './image.ts';
 import { createIterative } from './iterative.ts';
 import { createScanner, viewAngle } from './scanner.ts';
 import { GEOMETRY, type ScanSettings } from './settings.ts';
 import { buildSpectrum } from './spectrum.ts';
-import { sliceShapes } from './trace.ts';
+import { bodySlice } from './trace.ts';
 
 export interface ScanProgress {
   phase: 'scanning' | 'solving' | 'done';
@@ -28,9 +28,9 @@ export interface ScanResult extends ScanProgress {
 export const FBP_SIZE = 512;
 export const ITERATIVE_SIZE = 256;
 
-export function* runScan(settings: ScanSettings, frames = 40): Generator<ScanProgress & { sinogram: Float32Array[] }, ScanResult> {
+export function* runScan(anatomy: Anatomy, settings: ScanSettings, frames = 40): Generator<ScanProgress & { sinogram: Float32Array[] }, ScanResult> {
   const { views } = settings;
-  const slice = sliceShapes(buildBody('lung', settings.implant), settings.z);
+  const slice = bodySlice({ anatomy, tumor: 'lung', implant: settings.implant }, settings.z);
   const spectrum = buildSpectrum(settings.kvp);
   const measure = createScanner(slice, spectrum, settings);
   const iterative = settings.method === 'iterative';
@@ -67,8 +67,8 @@ export function* runScan(settings: ScanSettings, frames = 40): Generator<ScanPro
   };
 }
 
-export function scanToEnd(settings: ScanSettings): ScanResult {
-  const run = runScan(settings, 1);
+export function scanToEnd(anatomy: Anatomy, settings: ScanSettings): ScanResult {
+  const run = runScan(anatomy, settings, 1);
   for (;;) {
     const step = run.next();
     if (step.done) return step.value;

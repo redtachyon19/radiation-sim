@@ -1,87 +1,105 @@
 import { useMemo, useState } from 'react';
 import { Canvas, fit } from '../shared/Canvas.tsx';
-import { NumberField, Readouts } from '../shared/controls.tsx';
+import { NumberField, Readouts, Segmented } from '../shared/controls.tsx';
 import { anatomyImage, cutPlane } from '../shared/planes.ts';
+import { BODY, measure } from './model/anatomy.ts';
 import { MATERIALS, WATER, linearAttenuationKev, materialIndex, type MaterialName } from './model/materials.ts';
-import { ORGANS, ORGAN_IDS, organIndex, type OrganId } from './model/organs.ts';
-import { BODY, buildBody } from './model/phantom.ts';
-import { voxelize } from './model/voxels.ts';
-import { BodyScene } from './rendering/BodyScene.tsx';
+import { ORGANS, ORGAN_IDS, organIndex, type OrganGroup, type OrganId } from './model/organs.ts';
+import { BodyScene, type Picked, type SkinStyle } from './rendering/BodyScene.tsx';
+import { useAnatomy } from './useAnatomy.ts';
 
-const LISTED = ORGAN_IDS.filter((id) => id !== 'tumor');
-const GROUPS = [['Outside', 'surface'], ['Skeleton', 'skeleton'], ['Organs', 'organ']] as const;
-const groupOf = (id: OrganId) => (ORGANS[id].group === 'target' ? 'organ' : ORGANS[id].group);
+const groupOf = (id: OrganId): OrganGroup => (ORGANS[id].group === 'target' ? 'organ' : ORGANS[id].group);
+const LISTED = ORGAN_IDS.filter((id) => id !== 'tumor' && groupOf(id) !== 'filling');
+const inGroup = (...groups: OrganGroup[]) => LISTED.filter((id) => groups.includes(groupOf(id)));
+const GROUPS = [['Outside', 'outside'], ['Skeleton', 'skeleton'], ['Organs', 'organ'], ['Vessels', 'vessel']] as const;
 const MAIN: Partial<Record<OrganId, MaterialName>> = {
-  body: 'muscle', skull: 'bone', spine: 'spongiosa', ribs: 'bone', pelvis: 'bone', femurs: 'spongiosa', brain: 'brain', brainstem: 'brain', eyes: 'water', cord: 'brain',
-  airway: 'air', esophagus: 'soft', lungs: 'lung', heart: 'blood', liver: 'liver', stomach: 'water', spleen: 'liver', kidneys: 'muscle', bowel: 'soft', bladder: 'water', prostate: 'soft', rectum: 'soft',
+  skin: 'skin', skull: 'bone', spine: 'spongiosa', ribs: 'bone', pelvis: 'spongiosa', femurs: 'bone', legs: 'bone', arms: 'bone', brain: 'brain', brainstem: 'brain',
+  eyes: 'water', cord: 'brain', airway: 'air', lungs: 'lung', heart: 'blood', liver: 'liver', gallbladder: 'water', stomach: 'water', spleen: 'liver',
+  kidneys: 'muscle', bladder: 'water', arteries: 'blood', veins: 'blood', muscle: 'muscle',
 };
-const BOX = { nx: 110, ny: 70, nz: BODY.top / 0.4, d: 0.4, x0: -22, y0: -14, z0: 0 };
+const BOX = { nx: 660, ny: 290, nz: 1, d: 0.1, x0: -BODY.halfWidth, y0: -14.5, z0: 0 };
+
+type View = 'half' | 'skin' | 'muscles' | 'skeleton' | 'organs';
+const COVER: OrganId[] = ['skin', 'hair', 'shorts'];
+const VIEWS: Record<View, { name: string; skin: SkinStyle; show: OrganId[] }> = {
+  half: { name: 'Half', skin: 'half', show: [...COVER, ...inGroup('skeleton', 'organ', 'vessel').filter((id) => id !== 'reproductive' && id !== 'testes')] },
+  skin: { name: 'Skin', skin: 'solid', show: COVER },
+  muscles: { name: 'Muscles', skin: 'solid', show: ['muscle', ...inGroup('skeleton'), 'eyes'] },
+  skeleton: { name: 'Skeleton', skin: 'faint', show: ['skin', 'shorts', ...inGroup('skeleton')] },
+  organs: { name: 'Organs', skin: 'faint', show: ['skin', 'shorts', ...inGroup('organ', 'vessel')] },
+};
 
 export default function Body() {
-  const [visible, setVisible] = useState<ReadonlySet<OrganId>>(() => new Set(LISTED));
-  const [selected, setSelected] = useState<string | null>(null);
-  const [z, setZ] = useState(47);
-  const shapes = useMemo(() => buildBody(), []);
-  const volumes = useMemo(() => {
-    const { organ } = voxelize(shapes, BOX);
-    const count = new Float64Array(256);
-    organ.forEach((o) => { count[o] += BOX.d ** 3; });
-    return count;
-  }, [shapes]);
-  const image = useMemo(() => anatomyImage(cutPlane(shapes, BOX, 'axial', z)), [shapes, z]);
+  const { anatomy, failed } = useAnatomy();
+  const [view, setView] = useState<View>('half');
+  const [visible, setVisible] = useState<ReadonlySet<OrganId>>(() => new Set(VIEWS.half.show));
+  const [selected, setSelected] = useState<Picked | null>(null);
+  const [z, setZ] = useState(123.5);
+  const contents = useMemo(() => anatomy && measure(anatomy), [anatomy]);
+  const image = useMemo(() => anatomy && anatomyImage(cutPlane({ anatomy, arms: true }, BOX, 'axial', z)), [anatomy, z]);
   const toggle = (ids: OrganId[], on: boolean) => setVisible((s) => { const n = new Set(s); ids.forEach((i) => (on ? n.add(i) : n.delete(i))); return n; });
-  const organ = selected && selected in ORGANS ? (selected as OrganId) : null;
-  const material = organ && MATERIALS[materialIndex(MAIN[organ] ?? 'soft')];
+  const choose = (id: OrganId) => setSelected(selected?.organ === id ? null : { organ: id, title: '' });
+  const organ = selected?.organ ?? null;
+  const material = organ && organ !== 'hair' && organ !== 'shorts' ? MATERIALS[materialIndex(MAIN[organ] ?? 'soft')] : null;
+  const total = contents ? contents.mass.reduce((a, b) => a + b, 0) : 0;
+  const share = (id: OrganId) => `${((100 * contents!.mass[organIndex(id)]) / total).toFixed(0)}`;
+  const heading = !selected ? 'The whole body' : selected.title && selected.organ !== 'skin' && selected.title !== ORGANS[selected.organ].name ? selected.title : ORGANS[selected.organ].name;
 
   return (
     <div className="lab">
       <aside className="panel left" aria-label="Layers">
         {GROUPS.map(([title, group]) => {
-          const ids = LISTED.filter((id) => groupOf(id) === group);
+          const ids = inGroup(group);
           const all = ids.every((i) => visible.has(i));
           return (
             <section key={group}>
-              <div className="section-head"><h2>{title}</h2>{ids.length > 1 && <button type="button" className="quiet" onClick={() => toggle(ids, !all)}>{all ? 'Hide all' : 'Show all'}</button>}</div>
+              <div className="section-head"><h2>{title}</h2><button type="button" className="quiet" aria-label={`${all ? 'Hide' : 'Show'} all: ${title}`} onClick={() => toggle(ids, !all)}>{all ? 'Hide all' : 'Show all'}</button></div>
               <ul className="layers">
                 {ids.map((id) => (
-                  <li key={id} className={selected === id ? 'on' : ''}>
+                  <li key={id} className={organ === id ? 'on' : ''}>
                     <input type="checkbox" aria-label={`Show ${ORGANS[id].name}`} checked={visible.has(id)} onChange={(e) => toggle([id], e.target.checked)} />
                     <i style={{ background: ORGANS[id].color }} />
-                    <button type="button" aria-pressed={selected === id} onClick={() => setSelected(selected === id ? null : id)}>{ORGANS[id].name}</button>
+                    <button type="button" aria-pressed={organ === id} onClick={() => choose(id)}>{ORGANS[id].name}</button>
                   </li>
                 ))}
               </ul>
             </section>
           );
         })}
-        <section className="wip">
-          <h2>Arms and legs</h2>
-          <p className="hint"><b>Work in progress.</b> Drawn in grey for shape only. They hold no bones or tissue, and neither simulator can see them.</p>
-        </section>
       </aside>
       <div className="stage">
-        <BodyScene visible={visible} selected={selected} cut={z} whole focus={[0, 0, 22, 300]} onPick={(id) => setSelected(id)} />
-        <p className="under hint">Drag to rotate, scroll to zoom, click a part to read about it.</p>
+        <div className="toolbar">
+          <Segmented<View> label="View" value={view} options={(Object.keys(VIEWS) as View[]).map((v) => [v, VIEWS[v].name] as const)}
+            onChange={(v) => { setView(v); setVisible(new Set(VIEWS[v].show)); setSelected(null); }} />
+        </div>
+        <BodyScene visible={visible} selected={selected} skin={VIEWS[view].skin} cut={z} focus={[0, 0, 84, 385]} onPick={setSelected} />
+        <p className="under hint">Drag to rotate, scroll to zoom, right-drag to move. Click a part to read about it.</p>
       </div>
       <aside className="panel right" aria-label="Details">
         <section className="plot organ">
-          <h2>{organ ? ORGANS[organ].name : selected ?? 'Nothing selected'}</h2>
-          <p>{organ ? ORGANS[organ].note : selected ? 'Work in progress. This part is only an outline for now.' : 'Click a part of the body, or a name in the list.'}</p>
+          <h2>{heading}</h2>
+          <p>{organ ? ORGANS[organ].note : 'An adult man built from more than 900 separate parts. Click one, or a name in the list.'}</p>
         </section>
-        {organ && material && (
+        {contents && !organ && (
           <Readouts items={[
-            ['Volume', volumes[organIndex(organ)].toFixed(0), 'cm³'],
+            ['Height', BODY.top.toFixed(0), 'cm'], ['Weight', (total / 1000).toFixed(0), 'kg'], ['Muscle', share('muscle'), '%'],
+          ]} />
+        )}
+        {contents && organ && material && (
+          <Readouts items={[
+            [organ === 'muscle' ? 'All muscles' : 'Volume', contents.volume[organIndex(organ)].toFixed(0), 'cm³'],
             ['Density', material.density < 0.01 ? material.density.toFixed(4) : material.density.toFixed(2), 'g/cm³'],
             ['CT number', (1000 * (linearAttenuationKev(material, 65) / linearAttenuationKev(WATER, 65) - 1)).toFixed(0), 'HU'],
           ]} />
         )}
         <section className="plot grow">
           <h2>Cross-section</h2>
-          <Canvas label={`Cross-section of the body at ${z} centimetres`} paint={(ctx, w, h) => {
+          <Canvas label={`Cross-section of the body at ${z} centimeters`} paint={(ctx, w, h) => {
+            if (!image) return;
             const f = fit(w, h, image.width, image.height);
             ctx.drawImage(image, f.x, f.y, image.width * f.scale, image.height * f.scale);
-          }} />
-          <NumberField label="Height, cm" value={z} min={1} max={91} step={0.5} onChange={setZ} hint="Measured from the bottom of the pelvis. Seen from the feet, so the patient's left is on your right." />
+          }}>{failed && <p className="notice">The body could not be loaded. Reload the page to try again.</p>}</Canvas>
+          <NumberField label="Height, cm" value={z} min={1} max={165} step={0.5} onChange={setZ} hint="Measured from the soles of the feet. Seen from the feet, so the patient's left is on your right." />
         </section>
       </aside>
     </div>

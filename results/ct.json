@@ -1,22 +1,23 @@
 {
  "projectionWorstError": 1.1919998454956726e-7,
+ "blockErrorMm": 0.38,
  "water": {
-  "meanHu": 0.0839,
-  "deviationHu": 0.0528,
-  "airMeanHu": -999.98
+  "meanHu": 0.0841,
+  "deviationHu": 0.0531,
+  "airMeanHu": -1000
  },
  "cupping": {
-  "uncorrectedHu": 30.2,
-  "correctedHu": 0.21
+  "uncorrectedHu": 30.1,
+  "correctedHu": 0.208
  },
  "noise": [
   {
    "mas": 50,
-   "noiseHu": 7.94
+   "noiseHu": 7.95
   },
   {
    "mas": 200,
-   "noiseHu": 3.92
+   "noiseHu": 3.93
   },
   {
    "mas": 800,
@@ -24,30 +25,30 @@
   }
  ],
  "residuals": [
-  1.84,
-  0.352,
-  0.197,
-  0.143,
-  0.113,
-  0.095,
-  0.0825,
-  0.0734,
-  0.0665,
-  0.0611
+  1.89,
+  0.404,
+  0.222,
+  0.161,
+  0.128,
+  0.107,
+  0.093,
+  0.0827,
+  0.075,
+  0.0689
  ],
  "sparse": [
   {
    "name": "Too few angles",
-   "softErrorHu": 173
+   "softErrorHu": 186
   },
   {
    "name": "Few angles, iterative",
-   "softErrorHu": 48.6
+   "softErrorHu": 46.9
   }
  ],
  "chestWithoutNoise": {
-  "errorHu": 14.7,
-  "biasHu": -0.451,
-  "oneEnergyErrorHu": 4.71
+  "errorHu": 7.26,
+  "biasHu": -1.81,
+  "oneEnergyErrorHu": 5.77
  }
 }

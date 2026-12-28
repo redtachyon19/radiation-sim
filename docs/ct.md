@@ -10,7 +10,7 @@ An X-ray picture flattens everything along each ray into one number. CT takes ma
 
 ## From body to image
 
-1. **Follow the rays.** For each of 640 detectors at each angle, the app calculates the exact length of every material along the ray.
+1. **Follow the rays.** For each of 640 detectors at each angle, the app calculates the length of every material along the ray, by stepping through the 1 mm cells it crosses.
 2. **Absorb the beam.** The beam is a mix of X-ray energies. Each is weakened by a different amount.
 3. **Count photons.** Arrivals are random, so each count is slightly off. Fewer photons means more grain.
 4. **Reconstruct.** The image is computed from the counts alone.
@@ -35,7 +35,7 @@ The code for each step is in `src/ct/model/`: `trace.ts`, `spectrum.ts`, `scanne
 | Head | Fluid and brain differ by so little that the contrast has to be stretched |
 | Too few angles | Streaks spread from every sharp edge |
 | Few angles, iterative | The same data with most streaks gone, and some fine detail too |
-| Low dose | Streaks run side to side, where rays cross both shoulders |
+| Low dose | Streaks run side to side, where rays cross the shoulders |
 | Metal hip | Almost nothing gets through the titanium |
 
 Then try your own:
@@ -46,6 +46,7 @@ Then try your own:
 
 ## What it leaves out
 
+- The arms are always out of the way, as if raised above the head.
 - It scans one flat slice at a time, not a spiral through the body.
 - X-rays that scatter in the body and still reach the detector are ignored.
 - The number of photons per mAs is a realistic choice, not a measurement of one scanner.

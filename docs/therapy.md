@@ -63,7 +63,7 @@ Early results are noisy. It stops when the typical noise falls below 3%, then re
 |---|---|---|
 | Lung | 60 Gy | The lung hardly slows the beam, so range is difficult to predict |
 | Brain | 54 Gy | The eyes and brainstem are close |
-| Prostate | 78 Gy | The rectum touches the target |
+| Prostate | 78 Gy | The rectum touches the target, and the testes are close below it |
 | Water tank | 2 Gy | Nothing. It shows a beam in its simplest form |
 
 Prescriptions are typical textbook values. They are there to give the numbers a sense of size.

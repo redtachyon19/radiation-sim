@@ -1,18 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { WATER, linearAttenuationKev, materialIndex } from '../../src/body/model/materials.ts';
-import { buildBody } from '../../src/body/model/phantom.ts';
-import { ellipsoid } from '../../src/body/model/shapes.ts';
+import { anatomy } from '../../scripts/body/read.ts';
 import { backproject, createFilter } from '../../src/ct/model/fbp.ts';
 import { toHounsfield } from '../../src/ct/model/image.ts';
 import { createIterative } from '../../src/ct/model/iterative.ts';
 import { createScanner, viewAngle } from '../../src/ct/model/scanner.ts';
 import { buildSpectrum, singleEnergy, waterCorrector } from '../../src/ct/model/spectrum.ts';
-import { RayTracer, materialAt, sliceShapes, type SliceShape } from '../../src/ct/model/trace.ts';
+import { bodySlice, discSlice, type Slice } from '../../src/ct/model/trace.ts';
 
-const disc = (r: number): SliceShape[] => [{ section: ellipsoid([0, 0, 0], [r, r, r]).section(0)!, material: materialIndex('water') }];
+const disc = (r: number) => discSlice(r, materialIndex('water'));
 const quiet = { mas: 200, noise: false, waterCorrection: false };
 
-function scan(slice: SliceShape[], views: number) {
+function scan(slice: Slice, views: number) {
   const measure = createScanner(slice, singleEnergy(65), { ...quiet, views });
   return Array.from({ length: views }, (_, v) => measure(v).line);
 }
@@ -26,14 +25,13 @@ function reconstruct(rows: Float32Array[], size: number, name: 'hann' | 'none') 
 
 describe('ray tracing', () => {
   it('agrees with small steps through the chest', () => {
-    const slice = sliceShapes(buildBody('lung'), 47);
-    const tracer = new RayTracer(slice);
-    for (const [ox, oy, angle] of [[-40, 1, 0.05], [-30, -20, 0.7], [3, -40, 1.5]]) {
+    const slice = bodySlice({ anatomy, tumor: 'lung' }, 123.5);
+    for (const [ox, oy, angle] of [[-40, 1, 0.05], [-30, -20, 0.7], [3, -40, 1.5], [30, 2, Math.PI], [2, 40, -Math.PI / 2]]) {
       const [dx, dy] = [Math.cos(angle), Math.sin(angle)];
-      const exact = tracer.trace(ox, oy, dx, dy);
+      const exact = slice.trace(ox, oy, dx, dy).slice();
       const stepped = new Float64Array(exact.length);
       const h = 0.002;
-      for (let t = h / 2; t < 90; t += h) stepped[materialAt(slice, ox + t * dx, oy + t * dy)] += h;
+      for (let t = h / 2; t < 90; t += h) stepped[slice.materialAt(ox + t * dx, oy + t * dy)] += h;
       for (let m = 1; m < exact.length; m++) expect(Math.abs(exact[m] - stepped[m])).toBeLessThan(0.03);
     }
   });

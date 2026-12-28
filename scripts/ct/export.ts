@@ -1,18 +1,18 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { GEOMETRY } from '../../src/ct/model/settings.ts';
-import { buildBody } from '../../src/body/model/phantom.ts';
+import { DEFAULT_SCAN, GEOMETRY } from '../../src/ct/model/settings.ts';
+import { anatomy } from '../body/read.ts';
 import { backproject, createFilter } from '../../src/ct/model/fbp.ts';
 import { createScanner, viewAngle } from '../../src/ct/model/scanner.ts';
 import { singleEnergy } from '../../src/ct/model/spectrum.ts';
 import { trueImage } from '../../src/ct/model/image.ts';
-import { sliceShapes } from '../../src/ct/model/trace.ts';
+import { bodySlice } from '../../src/ct/model/trace.ts';
 
 const VIEWS = 720;
 const SIZE = 256;
 const FINE = 3;
 const dir = new URL('../../.cache/ct/', import.meta.url);
 mkdirSync(dir, { recursive: true });
-const slice = sliceShapes(buildBody('lung'), 47);
+const slice = bodySlice({ anatomy, tumor: 'lung' }, DEFAULT_SCAN.z);
 const scan = createScanner(slice, singleEnergy(65), { views: VIEWS, mas: 200, noise: false, waterCorrection: false });
 const filter = createFilter('shepp-logan');
 const fine = new Float32Array((FINE * SIZE) ** 2);

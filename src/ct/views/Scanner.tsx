@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MATERIAL_NAMES } from '../../body/model/materials.ts';
+import { useAnatomy } from '../../body/useAnatomy.ts';
 import { BodyMap } from '../../shared/BodyMap.tsx';
 import { Canvas, bitmap, fit } from '../../shared/Canvas.tsx';
 import { Check, NumberField, PresetList, Readouts, Segmented } from '../../shared/controls.tsx';
 import { LineChart } from '../../shared/LineChart.tsx';
 import { ACCENT, INK_2, SANS, SERIES } from '../../shared/theme.ts';
-import { DEFAULT_SCAN, GEOMETRY, PRESETS, WINDOWS, presetSettings, type FilterName, type Method, type ScanSettings, type WindowName } from '../model/settings.ts';
+import { DEFAULT_SCAN, GEOMETRY, IMPLANT_HEIGHT, PRESETS, WINDOWS, presetSettings, type FilterName, type Method, type ScanSettings, type WindowName } from '../model/settings.ts';
 import type { ScanMessage } from '../worker/worker.ts';
 
 type Display = 'measured' | 'truth' | 'error';
@@ -38,6 +39,7 @@ export function Scanner() {
   const [row, setRow] = useState(0);
   const [hover, setHover] = useState<[number, number] | null>(null);
   const { scan, again } = useScan(settings);
+  const { anatomy, failed } = useAnatomy();
   const change = (s: Partial<ScanSettings>) => { setSettings((old) => ({ ...old, ...s })); setPreset(null); };
   const result = scan?.result ?? null;
   const shown: Display = result ? display : 'measured';
@@ -94,7 +96,7 @@ export function Scanner() {
     const f = place(w, h);
     return [(x - w / 2) / f.scale, (y - h / 2) / f.scale];
   };
-  const status = !scan ? 'Starting…' : scan.phase === 'scanning' ? `Scanning: ${scan.view} of ${settings.views} angles`
+  const status = failed ? 'The body could not be loaded. Reload the page.' : !scan ? 'Starting…' : scan.phase === 'scanning' ? `Scanning: ${scan.view} of ${settings.views} angles`
     : scan.phase === 'solving' ? `Solving: round ${scan.iteration} of ${settings.iterations}` : 'Scan complete';
 
   return (
@@ -136,7 +138,7 @@ export function Scanner() {
           <h2>Physics</h2>
           <Check label="Random photon noise" checked={settings.noise} onChange={(noise) => change({ noise })} />
           <Check label="Beam hardening correction" checked={settings.waterCorrection} onChange={(waterCorrection) => change({ waterCorrection })} />
-          <Check label="Titanium hip" checked={settings.implant} onChange={(implant) => change({ implant, ...(implant ? { z: 8 } : {}) })} />
+          <Check label="Titanium hip" checked={settings.implant} onChange={(implant) => change({ implant, ...(implant ? { z: IMPLANT_HEIGHT } : {}) })} />
         </section>
       </aside>
       <div className="stage">
@@ -216,8 +218,8 @@ export function Scanner() {
         ]} />
         <section className="plot">
           <h2>Where to scan</h2>
-          <BodyMap z={settings.z} onChange={(z) => change({ z })} />
-          <NumberField label="Height, cm" value={settings.z} min={1} max={91} step={0.5} onChange={(z) => change({ z })} />
+          <BodyMap anatomy={anatomy} z={settings.z} onChange={(z) => change({ z })} />
+          <NumberField label="Height, cm" value={settings.z} min={1} max={165} step={0.5} onChange={(z) => change({ z })} />
         </section>
         <section className="plot grow">
           <header><h2>Along the dashed line</h2>

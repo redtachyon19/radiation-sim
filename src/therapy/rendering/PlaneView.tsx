@@ -1,8 +1,7 @@
 import { AIR } from '../../body/model/materials.ts';
 import { useMemo, type PointerEvent } from 'react';
-import type { Shape } from '../../body/model/shapes.ts';
+import { OUTSIDE, type Patient as BodyPatient } from '../../body/model/anatomy.ts';
 import { ORGANS, organIndex } from '../../body/model/organs.ts';
-import { OUTSIDE } from '../../body/model/voxels.ts';
 import { Canvas, fit } from '../../shared/Canvas.tsx';
 import { PLANE_AXES, anatomyImage, cutPlane, type PlaneName } from '../../shared/planes.ts';
 import { ACCENT, INK, INK_2, PAGE, SANS } from '../../shared/theme.ts';
@@ -13,15 +12,15 @@ import { contourPath, differenceWash, doseWash, sampleDose } from './overlay.ts'
 const TITLES: Record<PlaneName, string> = { axial: 'From the feet', coronal: 'From the front', sagittal: 'From the side' };
 const RING = 25.5;
 
-export function PlaneView({ name, patient, shapes, position, onMove, dose, difference, colors, beams, active, onActive, onTurn, margin }: {
-  name: PlaneName; patient: Patient; shapes: Shape[] | null; position: Vec3; onMove: (p: Vec3) => void;
+export function PlaneView({ name, patient, source, position, onMove, dose, difference, colors, beams, active, onActive, onTurn, margin }: {
+  name: PlaneName; patient: Patient; source: BodyPatient | null; position: Vec3; onMove: (p: Vec3) => void;
   dose: Float32Array | null; difference: Float32Array | null; colors: Record<string, string>;
   beams?: Beam[]; active?: number | null; onActive?: (i: number | null) => void; onTurn?: (i: number, angle: number) => void; margin?: number;
 }) {
   const [a, b, c] = PLANE_AXES[name];
   const at = position[c];
   const { volume } = patient;
-  const plane = useMemo(() => cutPlane(shapes ?? volume, volume.grid, name, at), [shapes, volume, name, at]);
+  const plane = useMemo(() => cutPlane(source ?? volume, volume.grid, name, at), [source, volume, name, at]);
   const anatomy = useMemo(() => anatomyImage(plane), [plane]);
   const outlines = useMemo(() => patient.structures.map(({ id }) => {
     const index = organIndex(id);
@@ -142,4 +141,4 @@ export function PlaneView({ name, patient, shapes, position, onMove, dose, diffe
   );
 }
 
-export const structureName = (id: string) => (id === 'body' ? 'Rest of the water' : ORGANS[id as keyof typeof ORGANS].name);
+export const structureName = (id: string) => ORGANS[id as keyof typeof ORGANS].name;

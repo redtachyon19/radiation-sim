@@ -19,15 +19,18 @@ test('home links to every part', async ({ page }) => {
   }
 });
 
-test('body shows organs and marks the limbs as work in progress', async ({ page }) => {
+test('body shows its parts and switches views', async ({ page }) => {
   await page.goto('/#/body');
-  await expect(page.getByText('Arm: work in progress')).toBeAttached();
-  await expect(page.getByText('Leg: work in progress')).toBeAttached();
+  await expect(page.locator('.scene')).toHaveAttribute('data-layers', '5', { timeout: 30_000 });
+  await expect(page.getByRole('checkbox', { name: 'Show Shorts' })).toBeChecked();
   await page.getByRole('button', { name: 'Liver' }).click();
   await expect(page.getByRole('heading', { name: 'Liver' })).toBeVisible();
   await expect(page.getByText('The largest solid organ')).toBeVisible();
   await page.getByRole('checkbox', { name: 'Show Lungs' }).uncheck();
   await expect(page.getByRole('checkbox', { name: 'Show Lungs' })).not.toBeChecked();
+  await page.getByRole('radio', { name: 'Muscles' }).check();
+  await expect(page.getByRole('checkbox', { name: 'Show Muscles' })).toBeChecked();
+  await expect(page.locator('.scene')).toHaveAttribute('data-layers', '6', { timeout: 30_000 });
 });
 
 test('scanner finishes a scan and compares it with the true body', async ({ page }) => {

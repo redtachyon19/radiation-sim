@@ -8,7 +8,7 @@ One body feeds two simulators. The physics never depends on the interface.
 
 ```mermaid
 flowchart LR
-  body[body<br>shapes and materials] --> ct[ct<br>measure and reconstruct]
+  body[body<br>tissue grid and materials] --> ct[ct<br>measure and reconstruct]
   body --> therapy[therapy<br>dose engines]
   body --> view3d[3D view]
   ct --> workers[background workers]
@@ -25,16 +25,19 @@ Heavy work runs in **web workers**, which are background threads.
 
 | Worker | Job | Behavior |
 |---|---|---|
-| `body/worker/meshes.ts` | Turn shapes into 3D surfaces | Sends each organ when ready |
 | `ct/worker/worker.ts` | Scan and reconstruct | Sends partial images. A new scan cancels the old one |
 | `therapy/worker/dose.ts` | Fast dose, organ statistics | Keeps the dose of each beam, so moving one recalculates only that one |
 | `therapy/worker/montecarlo.ts` | Follow particles | Up to six copies, each returning small batches |
 
 Monte Carlo batches are independent. Their spread gives the noise figure on screen.
 
+## Loading the body
+
+The body is stored as small compressed files in `src/body/data/`. The tissue grid (2 MB) is kept packed in memory, and only the slices that are needed are unpacked. The 3D surfaces are split by layer, and a layer is downloaded the first time it is shown.
+
 ## One set of coordinates
 
-Everything is in centimeters. `x` points to the patient's left, `y` to the back and `z` to the head, with `z = 0` at the bottom of the pelvis. Slices are drawn as doctors view them, from the feet, so the patient's left is on your right.
+Everything is in centimeters. `x` points to the patient's left, `y` to the back and `z` to the head, with `z = 0` at the soles of the feet. Slices are drawn as doctors view them, from the feet, so the patient's left is on your right.
 
 ## Rules the code follows
 

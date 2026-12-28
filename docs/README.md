@@ -4,7 +4,7 @@ Start with the [main README](../README.md). It covers the scope, the scale and h
 
 | Page | Read it to learn |
 |---|---|
-| [Body](body.md) | How the digital body is built and where its data comes from |
+| [Body](body.md) | How the digital body is built, where it comes from and what was changed |
 | [CT scanner](ct.md) | How X-ray measurements become an image, and what spoils it |
 | [Radiation therapy](therapy.md) | How dose is calculated, and how to read a plan |
 | [Accuracy](accuracy.md) | Every measured check, with tables |

@@ -96,12 +96,12 @@ section > .hint { margin-top: 6px; }
 .status.error { color: var(--warn); min-width: 0; }
 
 .readouts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--line); flex: none; }
-.readouts div { padding: 8px 6px 8px 12px; }
+.readouts div { padding: 8px 4px 8px 12px; }
 .readouts dd small { font-size: 12px; color: var(--ink2); }
 .readouts div:not(:nth-child(3n + 1)) { border-left: 1px solid var(--line); }
 .readouts div:nth-child(n + 4) { border-top: 1px solid var(--line); }
 .readouts dt { color: var(--ink2); font-size: 12px; white-space: nowrap; }
-.readouts dd { font: 500 16px/1.4 var(--mono); white-space: nowrap; }
+.readouts dd { letter-spacing: -.03em; font: 500 15px/1.4 var(--mono); white-space: nowrap; }
 
 .plot { padding: 9px 12px 8px; }
 .right .plot { display: flex; flex-direction: column; }
@@ -182,8 +182,6 @@ table.data small { display: block; color: var(--ink2); font-size: 12px; }
 .scene canvas { cursor: grab; }
 .scene canvas:active { cursor: grabbing; }
 .scene { overflow: hidden; }
-.limb-label { position: absolute; left: 0; top: 0; pointer-events: none; }
-.limb-label b { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font-size: 12px; font-weight: 500; color: var(--ink2); background: rgba(18, 27, 39, .88); border: 1px dashed var(--line2); border-radius: 5px; padding: 3px 8px; }
 .notice { position: absolute; inset: 40% 20% auto; text-align: center; color: var(--ink2); }
 .under { padding: 2px 14px 10px; }
 .key-row { display: flex; align-items: center; gap: 6px 16px; flex-wrap: wrap; }
@@ -197,13 +195,11 @@ table.data small { display: block; color: var(--ink2); font-size: 12px; }
 .layers input { margin: 0; }
 .layers button { flex: 1; text-align: left; background: none; border: 0; padding: 3px 4px; min-height: 26px; }
 .layers button:hover:not(:disabled) { background: none; color: var(--accent); }
-.wip p { margin-top: 6px; }
-.wip { border-left: 3px solid var(--line2); }
 .organ p { margin-top: 4px; min-height: 42px; color: var(--ink2); }
 .right .plot { flex: none; }
 .right .plot.grow { flex: 1 0 auto; }
 .right .plot .canvas { flex: 1 0 200px; margin: 6px 0; }
-.right .plot .canvas.body-map { flex: none; height: 250px; }
+.right .plot .canvas.body-map { flex: none; height: 300px; }
 .chart-box { flex: 1 0 190px; }
 .tip { top: 10px; }
 .tip i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }

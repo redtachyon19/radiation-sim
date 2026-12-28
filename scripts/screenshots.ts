@@ -24,11 +24,14 @@ const card = async (p: Page, name: string, selector: string, trim = 0) => {
 
 const body = async () => {
   const p = await open('body');
-  await p.waitForTimeout(12_000);
+  await p.locator('.scene[data-layers="5"]').waitFor({ timeout: 60_000 });
+  await p.waitForTimeout(6000);
   await save(p, 'body');
-  await p.waitForTimeout(500);
-  await p.addStyleTag({ content: '.limb-label { display: none; }' });
   await card(p, 'body', '.scene');
+  await p.getByRole('radio', { name: 'Muscles' }).check();
+  await p.locator('.scene[data-layers="6"]').waitFor({ timeout: 60_000 });
+  await p.waitForTimeout(8000);
+  await p.locator('.scene').screenshot({ path: `${root}docs/images/muscles.png` });
 };
 const ct = async () => {
   const p = await open('ct');

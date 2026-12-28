@@ -1,3 +1,4 @@
+import { loadAnatomy } from '../../body/load.ts';
 import { AIR } from '../../body/model/materials.ts';
 import type { Modality } from '../model/beam.ts';
 import { buildPatient, type CaseId, type Patient } from '../model/cases.ts';
@@ -9,8 +10,9 @@ const cache = new Map<string, Float32Array>();
 let waiting: PlanRequest | null = null;
 let scheduled = false;
 
-const load = (id: CaseId): Patient => {
-  if (patient?.case.id !== id) { patient = buildPatient(id); cache.clear(); }
+const load = async (id: CaseId): Promise<Patient> => {
+  const anatomy = await loadAnatomy();
+  if (patient?.case.id !== id) { patient = buildPatient(anatomy, id); cache.clear(); }
   return patient!;
 };
 
@@ -50,9 +52,9 @@ function solve(p: Patient, r: PlanRequest, modality: Modality): PlanSide & { dos
   };
 }
 
-function plan(r: PlanRequest): void {
+async function plan(r: PlanRequest): Promise<void> {
+  const p = await load(r.case);
   const start = performance.now();
-  const p = load(r.case);
   const photon = solve(p, r, 'photon');
   const proton = solve(p, r, 'proton');
   const chosen = r.modality === 'photon' ? photon : proton;
@@ -64,10 +66,10 @@ function plan(r: PlanRequest): void {
   postMessage(reply);
 }
 
-self.onmessage = (e: MessageEvent<PlanRequest | AssessRequest>) => {
+self.onmessage = async (e: MessageEvent<PlanRequest | AssessRequest>) => {
   const m = e.data;
   if ('kind' in m) {
-    const p = load(m.case);
+    const p = await load(m.case);
     const reply: AssessReply = {
       kind: 'assess', id: m.id, agreement: compareDoses(p.volume, m.monteCarlo, m.fast, p.case.prescription), structures: summarize(p, m.monteCarlo, p.case.prescription),
     };

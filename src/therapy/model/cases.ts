@@ -1,7 +1,7 @@
+import { OUTSIDE, TUMORS, type Anatomy } from '../../body/model/anatomy.ts';
 import { AIR, materialIndex } from '../../body/model/materials.ts';
 import { ORGAN_IDS, organIndex, type OrganId } from '../../body/model/organs.ts';
-import { TUMORS, buildBody } from '../../body/model/phantom.ts';
-import { OUTSIDE, voxelize, type Grid, type Volume } from '../../body/model/voxels.ts';
+import { voxelize, type Grid, type Volume } from '../../body/model/voxels.ts';
 import type { Beam, Modality, Vec3 } from './beam.ts';
 
 export type CaseId = 'lung' | 'brain' | 'prostate' | 'water';
@@ -33,16 +33,18 @@ export const CASES: TreatmentCase[] = [
   },
   {
     id: 'prostate', name: 'Prostate', note: 'A deep target between the bladder and the rectum.',
-    prescription: 78, target: 'prostate', isocenter: [0, -0.6, 6.4], halfHeight: 6.4,
-    watch: ['rectum', 'bladder', 'femurs', 'pelvis'], beams: { photon: at(90, 270, 0, 180), proton: at(90, 270) },
+    prescription: 78, target: 'prostate', isocenter: [-0.1, 1.6, 79.6], halfHeight: 9.6,
+    watch: ['rectum', 'bladder', 'femurs', 'testes'], beams: { photon: at(90, 270, 0, 180), proton: at(90, 270) },
   },
   {
     id: 'water', name: 'Water tank', note: 'A cube of water, the standard way to measure a beam. The target is a block in the middle.',
     prescription: 2, target: 'tumor', isocenter: [0, 0, 0], halfHeight: 15,
-    watch: ['body'], beams: { photon: at(0), proton: at(0) },
+    watch: ['tank'], beams: { photon: at(0), proton: at(0) },
   },
 ];
 export const caseById = (id: CaseId) => CASES.find((c) => c.id === id)!;
+
+export const tumorSite = (id: CaseId) => (id === 'lung' || id === 'brain' ? id : null);
 
 export const VOXEL = 0.4;
 
@@ -51,14 +53,14 @@ export interface Patient { case: TreatmentCase; volume: Volume; target: Uint32Ar
 const select = (volume: Volume, organ: number) =>
   Uint32Array.from([...volume.organ.keys()].filter((v) => volume.organ[v] === organ && volume.material[v] !== AIR));
 
-export function buildPatient(id: CaseId, d = VOXEL): Patient {
+export function buildPatient(anatomy: Anatomy, id: CaseId, d = VOXEL): Patient {
   const c = caseById(id);
   let volume: Volume;
   if (id === 'water') {
     const n = Math.round(30 / d);
     const grid: Grid = { nx: n, ny: n, nz: n, d, x0: -15, y0: -15, z0: -15 };
     const material = new Uint8Array(n ** 3).fill(materialIndex('water'));
-    const organ = new Uint8Array(n ** 3).fill(organIndex('body'));
+    const organ = new Uint8Array(n ** 3).fill(organIndex('tank'));
     volume = { grid, material, organ };
     for (let v = 0; v < organ.length; v++) {
       const [x, y, z] = [v % n, Math.floor(v / n) % n, Math.floor(v / (n * n))].map((i) => (i + 0.5) * d - 15);
@@ -67,9 +69,9 @@ export function buildPatient(id: CaseId, d = VOXEL): Patient {
   } else {
     const nz = Math.round((2 * c.halfHeight) / d);
     const grid: Grid = {
-      nx: Math.round(44 / d), ny: Math.round(28 / d), nz, d, x0: -22, y0: -14, z0: Math.max(0, c.isocenter[2] - c.halfHeight),
+      nx: Math.round(48 / d), ny: Math.round(28 / d), nz, d, x0: -24, y0: -14, z0: c.isocenter[2] - c.halfHeight,
     };
-    volume = voxelize(buildBody(id === 'prostate' ? null : id), grid);
+    volume = voxelize({ anatomy, tumor: tumorSite(id) }, grid);
   }
   const structure = (organ: OrganId) => ({ id: organ, voxels: select(volume, organIndex(organ)) });
   return { case: c, volume, target: structure(c.target).voxels, structures: [structure(c.target), ...c.watch.map(structure)] };

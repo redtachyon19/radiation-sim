@@ -2,7 +2,7 @@ import { AIR } from '../../body/model/materials.ts';
 import { mulberry32 } from '../../shared/random.ts';
 import { GEOMETRY } from './settings.ts';
 import { transmission, waterCorrector, type Spectrum } from './spectrum.ts';
-import { RayTracer, type SliceShape } from './trace.ts';
+import type { Slice } from './trace.ts';
 
 export interface Measurement { line: Float32Array; fewestPhotons: number }
 
@@ -20,9 +20,8 @@ export function viewAngle(view: number, views: number): number {
 
 export const detectorOffset = (i: number) => (i - (GEOMETRY.detectors - 1) / 2) * GEOMETRY.pitch;
 
-export function createScanner(slice: SliceShape[], spectrum: Spectrum, options: ScannerOptions): (view: number) => Measurement {
+export function createScanner(slice: Slice, spectrum: Spectrum, options: ScannerOptions): (view: number) => Measurement {
   const { sourceDistance: D, detectors } = GEOMETRY;
-  const tracer = new RayTracer(slice);
   const correct = options.waterCorrection ? waterCorrector(spectrum) : (x: number) => x;
   const photons = photonsPerRay(options.mas, options.views);
   const random = mulberry32(options.seed ?? 1);
@@ -38,7 +37,7 @@ export function createScanner(slice: SliceShape[], spectrum: Spectrum, options: 
       for (const shift of SUB_RAYS) {
         const u = detectorOffset(i) + shift * GEOMETRY.pitch;
         const norm = Math.hypot(u, D);
-        const lengths = tracer.trace(D * s, -D * c, (u * c - D * s) / norm, (u * s + D * c) / norm);
+        const lengths = slice.trace(D * s, -D * c, (u * c - D * s) / norm, (u * s + D * c) / norm);
         lengths[AIR] = 0;
         fraction += transmission(spectrum, lengths) / SUB_RAYS.length;
       }

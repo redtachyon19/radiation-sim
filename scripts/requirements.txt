@@ -2,3 +2,5 @@ numpy
 scipy
 scikit-image
 nist-calculators
+numba
+fast-simplification

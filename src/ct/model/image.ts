@@ -1,6 +1,6 @@
 import { AIR, MATERIALS, WATER, linearAttenuationKev } from '../../body/model/materials.ts';
 import { GEOMETRY } from './settings.ts';
-import { materialAt, type SliceShape } from './trace.ts';
+import type { Slice } from './trace.ts';
 
 export function toHounsfield(image: Float32Array, kev: number): Float32Array {
   const water = linearAttenuationKev(WATER, kev);
@@ -9,7 +9,7 @@ export function toHounsfield(image: Float32Array, kev: number): Float32Array {
 
 export interface Truth { material: Uint8Array; hounsfield: Float32Array }
 
-export function trueImage(slice: SliceShape[], size: number, kev: number): Truth {
+export function trueImage(slice: Slice, size: number, kev: number): Truth {
   const water = linearAttenuationKev(WATER, kev);
   const value = MATERIALS.map((m, i) => (i === AIR ? -1000 : 1000 * (linearAttenuationKev(m, kev) / water - 1)));
   const pixel = GEOMETRY.fieldOfView / size;
@@ -21,9 +21,9 @@ export function trueImage(slice: SliceShape[], size: number, kev: number): Truth
       const x = (i + 0.5) * pixel - GEOMETRY.fieldOfView / 2;
       const y = (j + 0.5) * pixel - GEOMETRY.fieldOfView / 2;
       let sum = 0;
-      for (const a of samples) for (const b of samples) sum += value[materialAt(slice, x + a * pixel, y + b * pixel)];
+      for (const a of samples) for (const b of samples) sum += value[slice.materialAt(x + a * pixel, y + b * pixel)];
       hounsfield[j * size + i] = sum / 4;
-      material[j * size + i] = materialAt(slice, x, y);
+      material[j * size + i] = slice.materialAt(x, y);
     }
   }
   return { material, hounsfield };

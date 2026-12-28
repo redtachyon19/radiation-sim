@@ -1,5 +1,5 @@
 const CARDS = [
-  { id: 'body', step: 'The patient', name: 'Body', text: 'A digital body from head to pelvis, built from real tissue data. Rotate it, peel off layers and cut through it.', small: 'Anatomy and tissue physics' },
+  { id: 'body', step: 'The patient', name: 'Body', text: 'A digital man with more than 900 separate parts and real tissue data. Rotate him, peel off layers and cut through.', small: 'Anatomy and tissue physics' },
   { id: 'ct', step: 'See inside', name: 'CT scanner', text: 'Send X-rays through the body from hundreds of angles, then compute the picture inside from what comes out.', small: 'Image reconstruction' },
   { id: 'therapy', step: 'Treat', name: 'Radiation therapy', text: 'Aim photon or proton beams at a tumor, and see how much dose the organs around it receive.', small: 'Dose calculation and Monte Carlo' },
 ];
@@ -17,7 +17,6 @@ export function Home() {
           </a></li>
         ))}
       </ul>
-      <p className="hint">The body has no arms or legs yet. They appear in grey, marked as work in progress.</p>
     </div>
   );
 }

@@ -36,6 +36,8 @@ A match here means the equations are solved correctly. It does not mean the resu
 
 A disc of water has a known answer for every ray. The largest error over 90 angles and 640 detectors is ${ct.projectionWorstError.toExponential(1)}.
 
+The body itself is made of 1 mm cells, so its curved edges are slightly stepped. Building the same water disc from cells changes the path of a ray by ${ct.blockErrorMm} mm on average, out of up to 300 mm.
+
 ### Reconstructing
 
 | Check | Result |
@@ -51,7 +53,7 @@ The scikit-image comparison takes the same measurements, rearranges them into pa
 
 Soft X-rays are absorbed first, so the middle of an object looks too dark. In a water disc the edge reads ${ct.cupping.uncorrectedHu} HU higher than the center without correction, and ${ct.cupping.correctedHu} HU with it.
 
-The correction assumes everything is water, so bone still causes trouble. A chest scan without noise is off by ${ct.chestWithoutNoise.errorHu} HU in soft tissue, mostly in dark bands between the bones of the spine. With an imaginary beam of a single energy, which cannot harden, that drops to ${ct.chestWithoutNoise.oneEnergyErrorHu} HU. Real scanners show the same bands.
+The correction assumes everything is water, so bone still causes trouble. A chest scan without noise is off by ${ct.chestWithoutNoise.errorHu} HU in soft tissue. With an imaginary beam of a single energy, which cannot harden, that drops to ${ct.chestWithoutNoise.oneEnergyErrorHu} HU.
 
 ### Noise
 

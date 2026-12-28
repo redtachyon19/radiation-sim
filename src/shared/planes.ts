@@ -1,6 +1,6 @@
+import { OUTSIDE, type Patient } from '../body/model/anatomy.ts';
 import { MATERIALS, WATER, linearAttenuationKev } from '../body/model/materials.ts';
-import { OUTSIDE, voxelize, type Grid, type Volume } from '../body/model/voxels.ts';
-import type { Shape } from '../body/model/shapes.ts';
+import { voxelize, type Grid, type Volume } from '../body/model/voxels.ts';
 import { bitmap } from './Canvas.tsx';
 
 export type PlaneName = 'axial' | 'coronal' | 'sagittal';
@@ -12,7 +12,7 @@ const DISPLAY_KEV = 65;
 const water = linearAttenuationKev(WATER, DISPLAY_KEV);
 export const DISPLAY_HU = MATERIALS.map((m) => 1000 * (linearAttenuationKev(m, DISPLAY_KEV) / water - 1));
 
-export function cutPlane(source: Shape[] | Volume, box: Grid, name: PlaneName, at: number, d = 0.1): Plane {
+export function cutPlane(source: Patient | Volume, box: Grid, name: PlaneName, at: number, d = 0.1): Plane {
   const size = [box.nx * box.d, box.ny * box.d, box.nz * box.d];
   const start = [box.x0, box.y0, box.z0];
   const [a, b, c] = PLANE_AXES[name];
@@ -21,7 +21,7 @@ export function cutPlane(source: Shape[] | Volume, box: Grid, name: PlaneName, a
   const vertical = b === 2;
   let material: Uint8Array;
   let organ: Uint8Array;
-  if (Array.isArray(source)) {
+  if ('anatomy' in source) {
     const n = [1, 1, 1];
     n[a] = width; n[b] = height;
     const o = [...start];

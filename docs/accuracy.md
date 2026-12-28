@@ -12,22 +12,24 @@ A match here means the equations are solved correctly. It does not mean the resu
 
 A disc of water has a known answer for every ray. The largest error over 90 angles and 640 detectors is 1.2e-7.
 
+The body itself is made of 1 mm cells, so its curved edges are slightly stepped. Building the same water disc from cells changes the path of a ray by 0.38 mm on average, out of up to 300 mm.
+
 ### Reconstructing
 
 | Check | Result |
 | --- | --- |
-| Water disc, 30 cm wide (should be 0 HU) | 0.0839 HU |
-| Air around it (should be −1000 HU) | -999.98 HU |
-| Chest slice against scikit-image, average difference | -0.07 HU |
-| Chest slice against scikit-image, spread | 3.25 HU |
+| Water disc, 30 cm wide (should be 0 HU) | 0.0841 HU |
+| Air around it (should be −1000 HU) | -1000 HU |
+| Chest slice against scikit-image, average difference | 0 HU |
+| Chest slice against scikit-image, spread | 4.81 HU |
 
 The scikit-image comparison takes the same measurements, rearranges them into parallel rays in Python and reconstructs them with separate code.
 
 ### Beam hardening
 
-Soft X-rays are absorbed first, so the middle of an object looks too dark. In a water disc the edge reads 30.2 HU higher than the center without correction, and 0.21 HU with it.
+Soft X-rays are absorbed first, so the middle of an object looks too dark. In a water disc the edge reads 30.1 HU higher than the center without correction, and 0.208 HU with it.
 
-The correction assumes everything is water, so bone still causes trouble. A chest scan without noise is off by 14.7 HU in soft tissue, mostly in dark bands between the bones of the spine. With an imaginary beam of a single energy, which cannot harden, that drops to 4.71 HU. Real scanners show the same bands.
+The correction assumes everything is water, so bone still causes trouble. A chest scan without noise is off by 7.26 HU in soft tissue. With an imaginary beam of a single energy, which cannot harden, that drops to 5.77 HU.
 
 ### Noise
 
@@ -35,18 +37,18 @@ Four times the exposure should halve the noise.
 
 | Exposure, mAs | Noise, HU |
 | --- | --- |
-| 50 | 7.94 |
-| 200 | 3.92 |
+| 50 | 7.95 |
+| 200 | 3.93 |
 | 800 | 1.96 |
 
 ### Few angles
 
-The iterative method gets closer to the measurements every round. On noise-free data its remaining error falls from 1.84 to 0.0611 in ten rounds. With only 60 angles through the chest:
+The iterative method gets closer to the measurements every round. On noise-free data its remaining error falls from 1.89 to 0.0689 in ten rounds. With only 60 angles through the chest:
 
 | Method | Soft tissue error, HU |
 | --- | --- |
-| Direct | 173 |
-| Iterative | 48.6 |
+| Direct | 186 |
+| Iterative | 46.9 |
 
 ## Radiation therapy
 
@@ -84,16 +86,16 @@ Both engines calculate absolute dose, so nothing is scaled to make them match.
 
 | Case | Radiation | Points that agree | Engine difference | Monte Carlo noise |
 | --- | --- | --- | --- | --- |
-| Lung | Photons | 95.7% | 4.07% | 2.32% |
-| Lung | Protons | 93.1% | 12% | 1.38% |
-| Brain | Photons | 99% | 1.26% | 1.88% |
-| Brain | Protons | 98.8% | 3.54% | 1.04% |
-| Prostate | Photons | 94% | 0.843% | 2.27% |
-| Prostate | Protons | 97.2% | 3.55% | 1.37% |
+| Lung | Photons | 95.6% | 3.75% | 2.12% |
+| Lung | Protons | 94.1% | 12.1% | 1.2% |
+| Brain | Photons | 99.1% | 1.33% | 1.76% |
+| Brain | Protons | 97.5% | 4.1% | 1.05% |
+| Prostate | Photons | 97% | 0.761% | 1.84% |
+| Prostate | Protons | 99.4% | 3.21% | 1.08% |
 | Water tank | Photons | 79.7% | 1.79% | 3.94% |
 | Water tank | Protons | 93.2% | 0.752% | 2.21% |
 
-The largest gap is protons in lung, at 12%. A proton that clips a rib or blood vessel stops earlier than its neighbor, and the fast engine cannot follow each path. Monte Carlo can, which is why the app offers it.
+The largest gap is protons in lung, at 12.1%. A proton that clips a rib or blood vessel stops earlier than its neighbor, and the fast engine cannot follow each path. Monte Carlo can, which is why the app offers it.
 
 ## Repeat the checks
 

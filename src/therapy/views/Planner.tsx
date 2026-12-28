@@ -2,14 +2,15 @@ import { lazy, Suspense, useMemo, useState } from 'react';
 import { AIR } from '../../body/model/materials.ts';
 import type { OrganId } from '../../body/model/organs.ts';
 import { surface } from '../../body/model/mesh.ts';
-import { buildBody } from '../../body/model/phantom.ts';
+import type { Anatomy } from '../../body/model/anatomy.ts';
 import type { Extra } from '../../body/rendering/BodyScene.tsx';
+import { useAnatomy } from '../../body/useAnatomy.ts';
 import { gradient } from '../../shared/colorMaps.ts';
 import { Check, NumberField, PresetList, Readouts, Segmented } from '../../shared/controls.tsx';
 import { LineChart } from '../../shared/LineChart.tsx';
 import { SERIES } from '../../shared/theme.ts';
 import type { Beam, Modality, Vec3 } from '../model/beam.ts';
-import { CASES, buildPatient, caseById, organAt, type CaseId, type Patient } from '../model/cases.ts';
+import { CASES, buildPatient, caseById, organAt, tumorSite, type CaseId, type Patient } from '../model/cases.ts';
 import { DEFAULT_MARGIN, DVH_POINTS, DVH_SPAN } from '../model/plan.ts';
 import { PlaneView, structureName } from '../rendering/PlaneView.tsx';
 import { TARGET_NOISE, useTreatment } from '../worker/client.ts';
@@ -41,6 +42,12 @@ function beamSurfaces(patient: Patient, beams: Beam[], margin: number): Extra[] 
 }
 
 export function Planner() {
+  const { anatomy, failed } = useAnatomy();
+  if (failed) return <p className="loading">The body could not be loaded. Reload the page to try again.</p>;
+  return anatomy ? <Workspace anatomy={anatomy} /> : <p className="loading">Loading the body…</p>;
+}
+
+function Workspace({ anatomy }: { anatomy: Anatomy }) {
   const [request, setRequest] = useState(() => initial('lung'));
   const [position, setPosition] = useState<Vec3>(caseById('lung').isocenter);
   const [view, setView] = useState<'slices' | 'solid'>('slices');
@@ -49,9 +56,9 @@ export function Planner() {
   const [compare, setCompare] = useState(false);
   const { plan, monteCarlo, start, stop } = useTreatment(request);
 
-  const patient = useMemo(() => buildPatient(request.case), [request.case]);
-  const site = request.case === 'lung' || request.case === 'brain' ? request.case : null;
-  const shapes = useMemo(() => (request.case === 'water' ? null : buildBody(site)), [request.case, site]);
+  const patient = useMemo(() => buildPatient(anatomy, request.case), [anatomy, request.case]);
+  const site = tumorSite(request.case);
+  const detailed = useMemo(() => (request.case === 'water' ? null : { anatomy, tumor: site }), [anatomy, request.case, site]);
   const colors = useMemo(() => Object.fromEntries(patient.structures.map((s, i) => [s.id, SERIES[i]])), [patient]);
   const { modality } = request;
   const beams = request.beams[modality];
@@ -79,7 +86,8 @@ export function Planner() {
     label: `${PLURAL[m]}${current.request.beams[m][0] ? ` at ${current.request.beams[m][0].angle}°` : ''}`, color: SERIES[i], values: current.sides[m].along,
   })) : []), [current]);
 
-  const visible = useMemo(() => new Set<OrganId>(['body', patient.case.target, ...patient.case.watch, 'spine', 'skull']), [patient]);
+  const goal = useMemo(() => ({ organ: patient.case.target, title: '' }), [patient]);
+  const visible = useMemo(() => new Set<OrganId>(['skin', 'shorts', patient.case.target, ...patient.case.watch, 'spine', 'skull']), [patient]);
   const extras = useMemo((): Extra[] => {
     if (view !== 'solid' || !dose) return [];
     const { grid: g } = patient.volume;
@@ -100,7 +108,7 @@ export function Planner() {
   const targetStats = structures?.[0];
   const body = current ? current.sides : null;
 
-  const planes = { patient, shapes, position, onMove: setPosition, dose, difference, colors };
+  const planes = { patient, source: detailed, position, onMove: setPosition, dose, difference, colors };
   return (
     <div className="lab">
       <aside className="panel left" aria-label="Treatment plan">
@@ -143,7 +151,7 @@ export function Planner() {
           </>
         ) : (
           <Suspense fallback={<p className="loading">Loading 3D…</p>}>
-            <BodyScene key={request.case} selected={patient.case.target} tumor={site} visible={visible} colors={colors} extras={extras} focus={[0, 0, patient.case.isocenter[2], 95]} />
+            <BodyScene key={request.case} selected={goal} tumor={site} visible={visible} colors={colors} extras={extras} focus={[0, 0, patient.case.isocenter[2], 95]} />
           </Suspense>
         )}
         <div className="under key-row">

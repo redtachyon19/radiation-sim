@@ -1,3 +1,4 @@
+import { loadAnatomy } from '../../body/load.ts';
 import { runScan, type ScanResult } from '../model/scan.ts';
 import type { ScanSettings } from '../model/settings.ts';
 
@@ -14,10 +15,12 @@ const flatten = (rows: Float32Array[]) => {
   return out;
 };
 
-self.onmessage = (e: MessageEvent<{ id: number; settings: ScanSettings }>) => {
+self.onmessage = async (e: MessageEvent<{ id: number; settings: ScanSettings }>) => {
   const { id, settings } = e.data;
   current = id;
-  const run = runScan(settings);
+  const anatomy = await loadAnatomy();
+  if (current !== id) return;
+  const run = runScan(anatomy, settings);
   const advance = () => {
     if (current !== id) return;
     const { value, done } = run.next();
