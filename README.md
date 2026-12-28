@@ -76,7 +76,7 @@ Open the address it prints.
 
 ## The body
 
-![The digital man, one half with skin and one half showing the anatomy](docs/images/body.png)
+![The digital man without his skin: skeleton, organs and vessels](docs/images/body.png)
 
 The anatomy comes from [BodyParts3D](https://github.com/Kevin-Mattheus-Moerman/BodyParts3D), an open anatomical model. This project turns its surfaces into solid tissue with real densities and chemical makeup. It also adds what the source lacks, such as fat, marrow, blood and spinal fluid, and gives the man brown skin, black hair and brown eyes. Both simulators read this same body, so what you see in the scanner is what you treat.
 

@@ -1,6 +1,6 @@
 import type { OrganId } from './organs.ts';
 
-export type LayerName = 'skin' | 'shorts' | 'muscles' | 'skeleton' | 'organs' | 'vessels';
+export type LayerName = 'skin' | 'muscles' | 'skeleton' | 'organs' | 'vessels';
 
 export interface Piece { organ: OrganId; title: string; positions: Float32Array; indices: Uint16Array; colors: Uint8Array | null }
 

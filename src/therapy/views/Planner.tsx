@@ -87,7 +87,7 @@ function Workspace({ anatomy }: { anatomy: Anatomy }) {
   })) : []), [current]);
 
   const goal = useMemo(() => ({ organ: patient.case.target, title: '' }), [patient]);
-  const visible = useMemo(() => new Set<OrganId>(['skin', 'shorts', patient.case.target, ...patient.case.watch, 'spine', 'skull']), [patient]);
+  const visible = useMemo(() => new Set<OrganId>(['skin', patient.case.target, ...patient.case.watch, 'spine', 'skull']), [patient]);
   const extras = useMemo((): Extra[] => {
     if (view !== 'solid' || !dose) return [];
     const { grid: g } = patient.volume;

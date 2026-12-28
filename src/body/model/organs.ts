@@ -7,7 +7,6 @@ const BONE = '#e6dcc6';
 export const ORGANS = {
   skin: { name: 'Skin', group: 'outside', color: '#895a41', note: 'About 2 mm thick over the whole body.' },
   hair: { name: 'Hair', group: 'outside', color: '#1f1816', note: 'For looks only. Neither simulator sees it.' },
-  shorts: { name: 'Shorts', group: 'outside', color: '#2c3a4e', note: 'For looks only. Neither simulator sees them.' },
   muscle: { name: 'Muscles', group: 'outside', color: '#a8483f', note: 'About 440 separate muscles and tendons. In the simulators they are all one tissue.' },
   fat: { name: 'Fat', group: 'filling', color: '#e8c872', note: 'Fills the space between the skin and everything else.' },
   skull: { name: 'Skull and jaw', group: 'skeleton', color: BONE, note: 'Dense bone. It hardens an X-ray beam before it reaches the brain.' },

@@ -17,10 +17,10 @@ export type SkinStyle = 'solid' | 'half' | 'faint';
 
 interface Stage { body: Group; extras: Group; plane: Mesh; draw: () => void }
 
-const COVER: ReadonlySet<OrganId> = new Set(['skin', 'hair', 'shorts']);
-const GLOSS: Partial<Record<OrganId, number>> = { hair: 0.42, eyes: 0.2, shorts: 0.95, skin: 0.62, muscle: 0.55 };
+const COVER: ReadonlySet<OrganId> = new Set(['skin', 'hair']);
+const GLOSS: Partial<Record<OrganId, number>> = { hair: 0.42, eyes: 0.2, skin: 0.62, muscle: 0.55 };
 const LAYER_OF: Partial<Record<OrganId, LayerName>> = {
-  skin: 'skin', hair: 'skin', shorts: 'shorts', muscle: 'muscles', arteries: 'vessels', veins: 'vessels',
+  skin: 'skin', hair: 'skin', muscle: 'muscles', arteries: 'vessels', veins: 'vessels',
   skull: 'skeleton', spine: 'skeleton', ribs: 'skeleton', pelvis: 'skeleton', femurs: 'skeleton', legs: 'skeleton', arms: 'skeleton',
 };
 const layerOf = (organ: OrganId): LayerName => LAYER_OF[organ] ?? 'organs';
@@ -175,7 +175,6 @@ export function BodyScene({ tumor = null, visible, selected = null, colors, extr
       const dim = !!selected && !cover && !COVER.has(selected.organ) && !chosen;
       const faint = cover && skin === 'faint';
       mesh.visible = visible.has(organ) || (eyeInSkin && visible.has('skin') && skin !== 'faint');
-      if (title === 'Under the shorts' && visible.has('shorts')) mesh.visible = false;
       if (!painted) m.color.set(colors?.[organ] ?? ORGANS[organ].color);
       m.opacity = faint ? 0.14 : dim ? 0.22 : 1;
       m.transparent = m.opacity < 1;

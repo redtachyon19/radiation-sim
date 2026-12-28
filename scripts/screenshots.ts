@@ -24,12 +24,14 @@ const card = async (p: Page, name: string, selector: string, trim = 0) => {
 
 const body = async () => {
   const p = await open('body');
-  await p.locator('.scene[data-layers="5"]').waitFor({ timeout: 60_000 });
+  await p.locator('.scene[data-layers="4"]').waitFor({ timeout: 60_000 });
+  await p.getByRole('checkbox', { name: 'Show Skin' }).uncheck();
+  await p.getByRole('checkbox', { name: 'Show Hair' }).uncheck();
   await p.waitForTimeout(6000);
   await save(p, 'body');
   await card(p, 'body', '.scene');
   await p.getByRole('radio', { name: 'Muscles' }).check();
-  await p.locator('.scene[data-layers="6"]').waitFor({ timeout: 60_000 });
+  await p.locator('.scene[data-layers="5"]').waitFor({ timeout: 60_000 });
   await p.waitForTimeout(8000);
   await p.locator('.scene').screenshot({ path: `${root}docs/images/muscles.png` });
 };

@@ -4,7 +4,7 @@
 
 One digital body is used by the whole project. The scanner images it and the therapy simulator treats it.
 
-![The digital man, one half with skin and one half showing the anatomy](images/body.png)
+![The digital man without his skin: skeleton, organs and vessels](images/body.png)
 
 ## What is in it
 
@@ -12,7 +12,7 @@ An adult man, 166 cm tall and about 67 kg.
 
 | Layer | Contents |
 |---|---|
-| Outside | Skin, hair, eyes and shorts |
+| Outside | Skin, hair and eyes |
 | Muscles | About 440 muscles and tendons, each with its own name |
 | Skeleton | Skull, spine with discs, ribs, pelvis, arms, hands, legs, feet |
 | Organs | Brain, eyes, airway, lungs, heart, digestive and urinary organs, glands, reproductive organs, spinal cord |
@@ -50,7 +50,6 @@ BodyParts3D contains surfaces of one man. This project added or altered the foll
 - **Added tissue:** fat, marrow, blood, brain and spinal fluid, spinal cord, air in the airway and gas in the bowel.
 - **Repairs:** five slices near the knees where the source skin did not close, and gaps between neighboring organs.
 - **Simplification:** fewer triangles, so that the page loads quickly.
-- **Shorts:** added for display. They can be switched off, and neither simulator sees them.
 
 ## How it compares with a typical man
 

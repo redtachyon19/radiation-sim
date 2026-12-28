@@ -132,11 +132,6 @@ def grid_file(tissue):
     print('grid', index.shape, len(pairs), 'labels', len(blob) // 1024, 'KB raw', (OUT / 'tissues.bin').stat().st_size // 1024, 'KB')
 
 
-def compact(points, faces, color):
-    used, index = np.unique(faces, return_inverse=True)
-    return points[used], index.reshape(-1, 3), color[used]
-
-
 def skin_file(tissue, head):
     from face import HAIR, LIPS, SKIN, noise, paint_eyes, paint_skin
     body = tissue['body']
@@ -154,33 +149,10 @@ def skin_file(tissue, head):
         pieces.append((organ, title, head[name], outward(head[name], head[name + 'Faces']), shades[name](head[name])))
     hair, hair_faces = simplify(head['hair'], head['hairFaces'].astype(np.int64), 70_000)
     pieces.append(('hair', 'Hair', hair, outward(hair, hair_faces), shades['hair'](hair)))
-    middle = points[faces].mean(1)
-    cell = np.clip(((middle - LOW) / STEP).astype(int), 0, np.array(SHAPE) - 1)
-    hidden = (middle[:, 2] > 598) & (middle[:, 2] < 955) & (np.abs(middle[:, 0]) < 190) & ~tissue['arm'][tuple(cell.T)]
-    trunk = [('skin', title, *compact(points, faces[keep], color)) for keep, title in ((~hidden, 'Skin'), (hidden, 'Under the shorts'))]
-    save_layer('skin', [*trunk, *pieces])
-
-
-def shorts_file(tissue):
-    low, high = layer(590), layer(972)
-    trunk = (tissue['body'] & ~tissue['arm'])[:, :, low - 8:high + 8]
-    for k in range(trunk.shape[2]):
-        marks, n = ndi.label(trunk[:, :, k])
-        sizes = np.bincount(marks.ravel())
-        sizes[0] = 0
-        trunk[:, :, k] = np.isin(marks, np.flatnonzero(sizes > 2500)) | (trunk[:, :, k] & (np.abs(LOW[0] + np.arange(SHAPE[0]))[:, None] < 60))
-    small = trunk[::2, ::2]
-    grown = ndi.distance_transform_edt(~small, sampling=2) < 17
-    cloth = (ndi.distance_transform_edt(grown, sampling=2) > 11) | small
-    field = ndi.gaussian_filter(cloth.astype(np.float32), 2.6)
-    field[:, :, :8] = 0
-    field[:, :, -8:] = 0
-    points, faces = contour(field, 0.30, np.array([2.0, 2, 2]), LOW + [0, 0, 2 * (low - 8)])
-    points, faces = simplify(points, faces, 16_000)
-    fold = np.sin(points[:, 0] / 9 + 0.03 * points[:, 2]) * 0.5
-    color = np.array([44, 58, 78.0]) * (1 + 0.05 * fold)[:, None]
-    color[points[:, 2] > 952] = (30, 40, 55)
-    save_layer('shorts', [('shorts', 'Shorts', points, outward(points, faces), color)])
+    file = next(f for f, name, _ in load_parts() if name == 'set of pubic hairs')
+    curls, curl_faces = weld(triangles(file))
+    pieces.append(('hair', 'Pubic hair', curls, outward(curls, curl_faces), shades['hair'](curls)))
+    save_layer('skin', [('skin', 'Skin', points, faces, color), *pieces])
 
 
 def anatomy(tissue):
@@ -206,12 +178,10 @@ def anatomy(tissue):
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
     tissue = dict(np.load(CACHE / 'tissues.npz'))
-    stages = sys.argv[2:] or ['grid', 'skin', 'shorts', 'anatomy']
+    stages = sys.argv[2:] or ['grid', 'skin', 'anatomy']
     if 'grid' in stages:
         grid_file(tissue)
     if 'skin' in stages:
         skin_file(tissue, np.load(CACHE / 'head.npz'))
-    if 'shorts' in stages:
-        shorts_file(tissue)
     if 'anatomy' in stages:
         anatomy(tissue)

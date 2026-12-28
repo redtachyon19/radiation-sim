@@ -1,6 +1,5 @@
 import muscles from './data/male/muscles.bin?url';
 import organs from './data/male/organs.bin?url';
-import shorts from './data/male/shorts.bin?url';
 import skeleton from './data/male/skeleton.bin?url';
 import skin from './data/male/skin.bin?url';
 import tissues from './data/male/tissues.bin?url';
@@ -8,7 +7,7 @@ import vessels from './data/male/vessels.bin?url';
 import { readAnatomy, type Anatomy } from './model/anatomy.ts';
 import { readLayer, type LayerName, type Piece } from './model/layers.ts';
 
-const LAYERS: Record<LayerName, string> = { skin, shorts, muscles, skeleton, organs, vessels };
+const LAYERS: Record<LayerName, string> = { skin, muscles, skeleton, organs, vessels };
 
 async function unpack(url: string): Promise<ArrayBuffer> {
   const reply = await fetch(url);

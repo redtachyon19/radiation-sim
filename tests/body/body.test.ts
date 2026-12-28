@@ -20,7 +20,7 @@ describe('materials', () => {
 
 describe('tissue grid', () => {
   it('contains every organ', () => {
-    for (const id of ORGAN_IDS) if (!['tumor', 'tank', 'hair', 'shorts'].includes(id)) expect(volume[organIndex(id)], id).toBeGreaterThan(5);
+    for (const id of ORGAN_IDS) if (!['tumor', 'tank', 'hair'].includes(id)) expect(volume[organIndex(id)], id).toBeGreaterThan(5);
   });
   it('weighs as much as a grown man', () => {
     const total = mass.reduce((a, b) => a + b, 0) / 1000;
@@ -122,7 +122,7 @@ describe('coarse grid', () => {
 });
 
 describe('surfaces', () => {
-  it.each(['skin', 'shorts', 'muscles', 'skeleton', 'organs', 'vessels'] as const)('%s belong to known organs and fit the body', (name) => {
+  it.each(['skin', 'muscles', 'skeleton', 'organs', 'vessels'] as const)('%s belong to known organs and fit the body', (name) => {
     const all = pieces(name);
     expect(all.length).toBeGreaterThan(0);
     for (const p of all) {

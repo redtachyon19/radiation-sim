@@ -20,13 +20,13 @@ const MAIN: Partial<Record<OrganId, MaterialName>> = {
 const BOX = { nx: 660, ny: 290, nz: 1, d: 0.1, x0: -BODY.halfWidth, y0: -14.5, z0: 0 };
 
 type View = 'half' | 'skin' | 'muscles' | 'skeleton' | 'organs';
-const COVER: OrganId[] = ['skin', 'hair', 'shorts'];
+const COVER: OrganId[] = ['skin', 'hair'];
 const VIEWS: Record<View, { name: string; skin: SkinStyle; show: OrganId[] }> = {
-  half: { name: 'Half', skin: 'half', show: [...COVER, ...inGroup('skeleton', 'organ', 'vessel').filter((id) => id !== 'reproductive' && id !== 'testes')] },
+  half: { name: 'Half', skin: 'half', show: [...COVER, ...inGroup('skeleton', 'organ', 'vessel')] },
   skin: { name: 'Skin', skin: 'solid', show: COVER },
   muscles: { name: 'Muscles', skin: 'solid', show: ['muscle', ...inGroup('skeleton'), 'eyes'] },
-  skeleton: { name: 'Skeleton', skin: 'faint', show: ['skin', 'shorts', ...inGroup('skeleton')] },
-  organs: { name: 'Organs', skin: 'faint', show: ['skin', 'shorts', ...inGroup('organ', 'vessel')] },
+  skeleton: { name: 'Skeleton', skin: 'faint', show: ['skin', ...inGroup('skeleton')] },
+  organs: { name: 'Organs', skin: 'faint', show: ['skin', ...inGroup('organ', 'vessel')] },
 };
 
 export default function Body() {
@@ -40,7 +40,7 @@ export default function Body() {
   const toggle = (ids: OrganId[], on: boolean) => setVisible((s) => { const n = new Set(s); ids.forEach((i) => (on ? n.add(i) : n.delete(i))); return n; });
   const choose = (id: OrganId) => setSelected(selected?.organ === id ? null : { organ: id, title: '' });
   const organ = selected?.organ ?? null;
-  const material = organ && organ !== 'hair' && organ !== 'shorts' ? MATERIALS[materialIndex(MAIN[organ] ?? 'soft')] : null;
+  const material = organ && organ !== 'hair' ? MATERIALS[materialIndex(MAIN[organ] ?? 'soft')] : null;
   const total = contents ? contents.mass.reduce((a, b) => a + b, 0) : 0;
   const share = (id: OrganId) => `${((100 * contents!.mass[organIndex(id)]) / total).toFixed(0)}`;
   const heading = !selected ? 'The whole body' : selected.title && selected.organ !== 'skin' && selected.title !== ORGANS[selected.organ].name ? selected.title : ORGANS[selected.organ].name;

@@ -11,8 +11,8 @@ CACHE.mkdir(parents=True, exist_ok=True)
 
 RULES = [
     ('skin', r'^skin$|^ear$|^labial part'),
-    ('hair', r'head hairs|eyebrows'),
-    ('omit', r'pubic hairs|foramen$|fossa$|sternothyroid duct'),
+    ('hair', r'hairs$|eyebrows'),
+    ('omit', r'foramen$|fossa$|sternothyroid duct'),
     ('eyes', r'eyeball|optic (nerve|chiasm|tract)'),
     ('tendons', r'tendon$|retinaculum|aponeurosis|iliotibial|interosseous membrane|plantar ligament|linea alba|inguinal ligament|tendinous arch'),
     ('muscle', r'sternothyroid|spinalis|extensor carpi|trapezius|lumbrical|interosse(i|ous of)|interspinales|intertransversarii|levatores|scalen|subscapularis|levator scapulae|digiti|digitorum|hallucis|pollicis|nasalis|hyoid$|zygomaticus'),
