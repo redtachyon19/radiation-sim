@@ -45,7 +45,7 @@ The code is in `scripts/body/`. The browser reads the result with `src/body/mode
 
 BodyParts3D contains surfaces of one man. This project added or altered the following:
 
-- **Coloring:** brown skin, black hair and eyebrows, brown eyes and natural lips. The source has no colors. The shape of the face and hair is unchanged.
+- **Coloring:** brown skin, black hair and eyebrows, brown eyes, natural lips, and darker nipples and genital skin. The source has no colors. The shape of the face and hair is unchanged.
 - **Skin thickness:** a real 2 mm layer.
 - **Added tissue:** fat, marrow, blood, brain and spinal fluid, spinal cord, air in the airway and gas in the bowel.
 - **Repairs:** five slices near the knees where the source skin did not close, and gaps between neighboring organs.

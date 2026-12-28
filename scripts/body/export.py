@@ -25,6 +25,7 @@ LAYERS = {
 }
 STRUCTURE = {kind: organ for kind, organ, _ in PAINT}
 
+NIPPLES = np.array([[107.0, -214.0, 1226.5], [-107.0, -214.0, 1226.5]])
 
 def simplify(points, faces, count):
     if len(faces) <= count:
@@ -132,6 +133,43 @@ def grid_file(tissue):
     print('grid', index.shape, len(pairs), 'labels', len(blob) // 1024, 'KB raw', (OUT / 'tissues.bin').stat().st_size // 1024, 'KB')
 
 
+def refine(points, faces, center, radius):
+    near = (np.linalg.norm(points[faces] - center, axis=2) < radius).any(1)
+    edges = np.sort(np.concatenate([faces[near][:, [a, b]] for a, b in ((0, 1), (1, 2), (2, 0))]), axis=1)
+    edges = np.unique(edges, axis=0)
+    middle = {tuple(e): len(points) + i for i, e in enumerate(edges.tolist())}
+    points = np.concatenate([points, points[edges].mean(1)])
+    waiting, done = faces.tolist(), []
+    while waiting:
+        a, b, c = waiting.pop()
+        for u, v, w in ((a, b, c), (b, c, a), (c, a, b)):
+            m = middle.get((min(u, v), max(u, v)))
+            if m is not None:
+                waiting += [[u, m, w], [m, v, w]]
+                break
+        else:
+            done.append([a, b, c])
+    return points, np.array(done)
+
+
+def pigment(points, color, tissue):
+    from face import noise, smoothstep
+    dark = np.array([84, 50, 38.0])
+    amount = np.zeros(len(points))
+    for center in NIPPLES:
+        r = np.linalg.norm(points - center, axis=1) + 0.5 * noise(points, (3, 3, 3), 31)
+        amount = np.maximum(amount, 0.75 * smoothstep(13, 10, r) + 0.25 * smoothstep(5.5, 4, r))
+    low, high = layer(660), layer(840)
+    front = int(-120 - LOW[1])
+    organ = tissue['organ'][:, :front, low:high]
+    away = ndi.distance_transform_edt(~np.isin(organ, [ORGAN['reproductive'], ORGAN['testes']]), sampling=STEP)
+    cell = np.floor((points - LOW) / STEP).astype(int) - [0, 0, low]
+    inside = ((cell >= 0) & (cell < away.shape)).all(1)
+    amount[inside] = np.maximum(amount[inside], 0.7 * smoothstep(16, 7, away[tuple(cell[inside].T)]))
+    print('darkened', [int((amount > t).sum()) for t in (0.1, 0.5, 0.9)])
+    return color + amount[:, None] * (dark - color)
+
+
 def skin_file(tissue, head):
     from face import HAIR, LIPS, SKIN, noise, paint_eyes, paint_skin
     body = tissue['body']
@@ -140,8 +178,12 @@ def skin_file(tissue, head):
     points[:, 2] -= STEP[2]
     faces = faces[(points[faces, 2] < 1398).all(1)]
     points, faces = simplify(points, faces, 90_000)
+    for center in NIPPLES:
+        for radius in (18, 16):
+            points, faces = refine(points, faces, center, radius)
     faces = outward(points, faces)
     color = np.tile(SKIN, (len(points), 1)) * (1 + 0.02 * noise(points, (8, 8, 8), 11))[:, None]
+    color = pigment(points, color, tissue)
     shades = dict(skin=paint_skin, lips=lambda p: np.tile(LIPS, (len(p), 1)), eyes=paint_eyes,
                   hair=lambda p: HAIR * (0.95 + 0.25 * noise(p, (1.3, 7, 6), 21))[:, None])
     pieces = []
