@@ -38,12 +38,13 @@ export function measureQuality(measured: Float32Array, truth: Truth, size: numbe
   let sum = 0;
   let squared = 0;
   const t = truth.hounsfield;
-  for (let j = 2; j < size - 2; j++) {
-    for (let i = 2; i < size - 2; i++) {
+  const gap = Math.max(2, Math.round(size / 110));
+  const near: number[] = [];
+  for (let a = -gap; a <= gap; a++) for (let b = -gap; b <= gap; b++) near.push(a * size + b);
+  for (let j = gap; j < size - gap; j++) {
+    for (let i = gap; i < size - gap; i++) {
       const k = j * size + i;
-      if (Math.abs(t[k]) > COMPARED) continue;
-      const flat = [k - 2, k + 2, k - 2 * size, k + 2 * size].every((m) => Math.abs(t[m] - t[k]) < 1);
-      if (!flat) continue;
+      if (Math.abs(t[k]) > COMPARED || !near.every((m) => Math.abs(t[k + m] - t[k]) < 1)) continue;
       const e = measured[k] - t[k];
       n++; sum += e; squared += e * e;
     }

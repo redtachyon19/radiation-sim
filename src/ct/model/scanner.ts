@@ -10,6 +10,7 @@ export interface ScannerOptions { views: number; mas: number; noise: boolean; wa
 
 const PHOTONS_PER_MAS = 3e6;
 const ELECTRONIC_NOISE = 12;
+export const SUB_RAYS = [-0.25, 0.25];
 
 export const photonsPerRay = (mas: number, views: number) => (PHOTONS_PER_MAS * mas) / views;
 
@@ -33,11 +34,14 @@ export function createScanner(slice: SliceShape[], spectrum: Spectrum, options: 
     const line = new Float32Array(detectors);
     let fewest = Infinity;
     for (let i = 0; i < detectors; i++) {
-      const u = detectorOffset(i);
-      const norm = Math.hypot(u, D);
-      const lengths = tracer.trace(D * s, -D * c, (u * c - D * s) / norm, (u * s + D * c) / norm);
-      lengths[AIR] = 0;
-      let fraction = transmission(spectrum, lengths);
+      let fraction = 0;
+      for (const shift of SUB_RAYS) {
+        const u = detectorOffset(i) + shift * GEOMETRY.pitch;
+        const norm = Math.hypot(u, D);
+        const lengths = tracer.trace(D * s, -D * c, (u * c - D * s) / norm, (u * s + D * c) / norm);
+        lengths[AIR] = 0;
+        fraction += transmission(spectrum, lengths) / SUB_RAYS.length;
+      }
       fewest = Math.min(fewest, fraction * photons);
       if (options.noise) {
         const expected = fraction * photons;

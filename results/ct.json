@@ -1,0 +1,53 @@
+{
+ "projectionWorstError": 1.1919998454956726e-7,
+ "water": {
+  "meanHu": 0.0839,
+  "deviationHu": 0.0528,
+  "airMeanHu": -999.98
+ },
+ "cupping": {
+  "uncorrectedHu": 30.2,
+  "correctedHu": 0.21
+ },
+ "noise": [
+  {
+   "mas": 50,
+   "noiseHu": 7.94
+  },
+  {
+   "mas": 200,
+   "noiseHu": 3.92
+  },
+  {
+   "mas": 800,
+   "noiseHu": 1.96
+  }
+ ],
+ "residuals": [
+  1.84,
+  0.352,
+  0.197,
+  0.143,
+  0.113,
+  0.095,
+  0.0825,
+  0.0734,
+  0.0665,
+  0.0611
+ ],
+ "sparse": [
+  {
+   "name": "Too few angles",
+   "softErrorHu": 173
+  },
+  {
+   "name": "Few angles, iterative",
+   "softErrorHu": 48.6
+  }
+ ],
+ "chestWithoutNoise": {
+  "errorHu": 14.7,
+  "biasHu": -0.451,
+  "oneEnergyErrorHu": 4.71
+ }
+}

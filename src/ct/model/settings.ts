@@ -35,8 +35,8 @@ export type WindowName = keyof typeof WINDOWS;
 export const PRESETS: Preset[] = [
   { id: 'chest', name: 'Chest', note: 'Heart, lungs and ribs in one good scan. Start here.', window: 'soft', settings: {} },
   { id: 'head', name: 'Head', note: 'Brain fluid and tissue differ by about 40 units, so the window is narrow.', window: 'brain', settings: { z: 84, mas: 400 } },
-  { id: 'few-views', name: 'Too few views', note: 'Only 60 angles. Streaks fan out from every sharp edge.', window: 'soft', settings: { views: 60 } },
-  { id: 'few-views-iterative', name: 'Few views, iterative', note: 'The same 60 angles, solved by repeated correction instead of a formula.', window: 'soft', settings: { views: 60, method: 'iterative', iterations: 12 } },
+  { id: 'few-views', name: 'Too few angles', note: 'Only 60 angles. Streaks fan out from every sharp edge.', window: 'soft', settings: { views: 60 } },
+  { id: 'few-views-iterative', name: 'Few angles, iterative', note: 'The same 60 angles, solved by repeated correction instead of a formula.', window: 'soft', settings: { views: 60, method: 'iterative', iterations: 12 } },
   { id: 'low-dose', name: 'Low dose', note: 'A twentieth of the X-rays. Grain appears, worst through the shoulders.', window: 'soft', settings: { mas: 10, z: 57 } },
   { id: 'implant', name: 'Metal hip', note: 'Titanium blocks so many X-rays that dark bands form around it.', window: 'soft', settings: { z: 8, mas: 400, implant: true } },
 ];
