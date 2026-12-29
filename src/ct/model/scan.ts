@@ -30,7 +30,7 @@ export const ITERATIVE_SIZE = 256;
 
 export function* runScan(anatomy: Anatomy, settings: ScanSettings, frames = 40): Generator<ScanProgress & { sinogram: Float32Array[] }, ScanResult> {
   const { views } = settings;
-  const slice = bodySlice({ anatomy, tumor: settings.tumor, implant: settings.implant }, settings.z);
+  const slice = bodySlice({ anatomy, tumor: 'lung', implant: settings.implant }, settings.z);
   const spectrum = buildSpectrum(settings.kvp);
   const measure = createScanner(slice, spectrum, settings);
   const iterative = settings.method === 'iterative';

@@ -1,16 +1,14 @@
-import { patientById, STEPS, type PatientCase, type StepId } from '../patient/patients.ts';
+export const TABS = [
+  { id: 'body', name: 'Body', pages: [] },
+  { id: 'ct', name: 'CT scanner', pages: [['scan', 'Simulation'], ['methods', 'Methods']] },
+  { id: 'therapy', name: 'Radiation therapy', pages: [['plan', 'Simulation'], ['methods', 'Methods']] },
+] as const;
+export type TabId = (typeof TABS)[number]['id'];
 
-export type Route =
-  | { page: 'home' } | { page: 'experiments' } | { page: 'tank' } | { page: 'scanner'; preset: string } | { page: 'how'; part: 'scan' | 'dose' }
-  | { page: 'patient'; patient: PatientCase; step: StepId };
-
-export function parseRoute(hash: string): Route {
-  const [page, id, step] = hash.replace(/^#\/?/, '').split('/');
-  if (page === 'patient') {
-    const patient = patientById(id);
-    if (patient) return { page, patient, step: STEPS.find((s) => s.id === step)?.id ?? 'problem' };
-  }
-  if (page === 'experiments') return id === 'water' ? { page: 'tank' } : id === 'scanner' ? { page: 'scanner', preset: step ?? '' } : { page };
-  if (page === 'how') return { page, part: id === 'dose' ? 'dose' : 'scan' };
-  return { page: 'home' };
+export function parseRoute(hash: string): { tab: TabId | null; page: string } {
+  const [id, page] = hash.replace(/^#\/?/, '').split('/');
+  const tab = TABS.find((t) => t.id === id);
+  if (!tab) return { tab: null, page: '' };
+  const pages: readonly (readonly [string, string])[] = tab.pages;
+  return { tab: tab.id, page: pages.some(([p]) => p === page) ? page : pages[0]?.[0] ?? '' };
 }

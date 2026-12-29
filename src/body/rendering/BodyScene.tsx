@@ -177,13 +177,12 @@ export function BodyScene({ sex, tumor = null, visible, selected = null, colors,
       mesh.visible = visible.has(organ) || (eyeInSkin && visible.has('skin') && skin !== 'faint');
       if (!painted) m.color.set(colors?.[organ] ?? ORGANS[organ].color);
       m.opacity = faint ? 0.14 : dim ? 0.22 : 1;
-      m.transparent = m.opacity < 1 || chosen;
-      m.depthWrite = m.opacity === 1;
+      m.transparent = m.opacity < 1;
+      m.depthWrite = !m.transparent;
       m.clippingPlanes = cover && skin === 'half' ? [LEFT_HALF] : null;
-      m.emissive.set('#000000');
-      if (chosen) m.emissive.copy(m.color).multiplyScalar(painted ? 0.1 : 0.25);
+      m.emissive.set(chosen ? '#3a3020' : '#000000');
       m.needsUpdate = true;
-      mesh.renderOrder = chosen ? 4 : faint ? 3 : m.transparent ? 2 : 1;
+      mesh.renderOrder = faint ? 3 : m.transparent ? 2 : 1;
     }
     s.plane.visible = cut != null;
     s.plane.position.z = cut ?? 0;

@@ -1,20 +1,14 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { useAnatomy } from '../body/useAnatomy.ts';
-import { Experiments, Home } from './Home.tsx';
-import { parseRoute } from './routes.ts';
+import type { Sex } from '../body/model/anatomy.ts';
+import { Home } from './Home.tsx';
+import { Segmented } from '../shared/controls.tsx';
+import { TABS, parseRoute } from './routes.ts';
 
-const Patient = lazy(() => import('../patient/Patient.tsx'));
+const Body = lazy(() => import('../body/Body.tsx'));
 const Scanner = lazy(() => import('../ct/views/Scanner.tsx').then((m) => ({ default: m.Scanner })));
-const Tank = lazy(() => import('../therapy/views/Treatment.tsx').then(({ Treatment, startingRequest }) => ({
-  default: function Tank() {
-    const { anatomy, failed } = useAnatomy('male');
-    const [request, setRequest] = useState(() => startingRequest('male', 'water'));
-    if (!anatomy) return <p className="loading">{failed ? 'This could not be loaded. Reload the page to try again.' : 'Loading…'}</p>;
-    return <Treatment anatomy={anatomy} request={request} onRequest={setRequest} mode="tank" />;
-  },
-})));
-const ScanMethods = lazy(() => import('../ct/views/Methods.tsx').then((m) => ({ default: m.Methods })));
-const DoseMethods = lazy(() => import('../therapy/views/Methods.tsx').then((m) => ({ default: m.Methods })));
+const ScannerMethods = lazy(() => import('../ct/views/Methods.tsx').then((m) => ({ default: m.Methods })));
+const Planner = lazy(() => import('../therapy/views/Planner.tsx').then((m) => ({ default: m.Planner })));
+const PlannerMethods = lazy(() => import('../therapy/views/Methods.tsx').then((m) => ({ default: m.Methods })));
 
 export function App() {
   const [route, setRoute] = useState(() => parseRoute(location.hash));
@@ -23,45 +17,42 @@ export function App() {
     addEventListener('hashchange', f);
     return () => removeEventListener('hashchange', f);
   }, []);
-  const { page } = route;
-  const place = page === 'patient' ? `${route.patient.id}/${route.step}` : page === 'how' ? route.part : page;
-  useEffect(() => { window.scrollTo(0, 0); }, [place]);
-  const full = page === 'patient' || page === 'scanner' || page === 'tank';
-  const tabs = [
-    ['#/', 'Patients', page === 'home' || page === 'patient'],
-    ['#/experiments', 'Experiments', page === 'experiments' || page === 'scanner' || page === 'tank'],
-    ['#/how/scan', 'How it works', page === 'how'],
-  ] as const;
+  useEffect(() => { window.scrollTo(0, 0); }, [route.tab, route.page]);
+  const [sex, setSex] = useState<Sex>('male');
+  const tab = TABS.find((t) => t.id === route.tab);
+  const full = tab && route.page !== 'methods';
 
   return (
     <div className={`app ${full ? 'app-full' : ''}`}>
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
       <header className="top">
         <a className="brand" href="#/">
-          <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-            <path d="M3 9l9.5 4.6M29 9l-9.5 4.6M16 30V20" /><circle cx="16" cy="15.5" r="4.2" fill="currentColor" stroke="none" />
+          <svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4">
+            <circle cx="16" cy="16" r="12.5" /><ellipse cx="16" cy="16" rx="7" ry="4.6" /><path d="M16 3.5v7.9" strokeLinecap="round" />
           </svg>
-          Radiation Sim
+          <span>Radiation Sim</span>
         </a>
-        <nav aria-label="Sections">{tabs.map(([href, name, on]) => <a key={href} href={href} aria-current={on ? 'true' : undefined}>{name}</a>)}</nav>
+        <nav className="sims" aria-label="Sections">
+          {TABS.map((t) => <a key={t.id} href={`#/${t.id}`} aria-current={route.tab === t.id ? 'true' : undefined}>{t.name}</a>)}
+        </nav>
+        {full && (
+          <div className="who"><Segmented<Sex> label="Digital body" value={sex} options={[['male', 'Man'], ['female', 'Woman']]} onChange={setSex} /></div>
+        )}
+        {tab && tab.pages.length > 0 && (
+          <nav className="pages top-right" aria-label={`${tab.name} pages`}>
+            {tab.pages.map(([id, label]) => <a key={id} href={`#/${tab.id}/${id}`} aria-current={route.page === id ? 'page' : undefined}>{label}</a>)}
+          </nav>
+        )}
       </header>
       <main id="main" tabIndex={-1}>
-        {page === 'home' && <Home />}
-        {page === 'experiments' && <Experiments />}
+        {route.tab === null && <Home />}
         <Suspense fallback={<p className="loading">Loading…</p>}>
-          {page === 'patient' && <Patient key={route.patient.id} patient={route.patient} step={route.step} />}
-          {page === 'scanner' && <Scanner key={route.preset} start={route.preset} />}
-          {page === 'tank' && <Tank />}
-          {page === 'how' && (
-            <>
-              <nav className="parts" aria-label="Topics">
-                <a href="#/how/scan" aria-current={route.part === 'scan' ? 'page' : undefined}>Scanning</a><a href="#/how/dose" aria-current={route.part === 'dose' ? 'page' : undefined}>Treating</a>
-              </nav>
-              {route.part === 'scan' ? <ScanMethods /> : <DoseMethods />}
-            </>
-          )}
+          {route.tab === 'body' && <Body key={sex} sex={sex} />}
+          {route.tab === 'ct' && (route.page === 'methods' ? <ScannerMethods /> : <Scanner key={sex} sex={sex} />)}
+          {route.tab === 'therapy' && (route.page === 'methods' ? <PlannerMethods /> : <Planner key={sex} sex={sex} />)}
         </Suspense>
       </main>
+      <footer className="model-card">Educational models, not for medical use. Body adapted from BodyParts3D, © The Database Center for Life Science, <a href="https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en">CC BY-SA 2.1 JP</a>. Female skin from <a href="https://github.com/makehumancommunity/makehuman">MakeHuman</a>, CC0. Female organs from the <a href="https://humanatlas.io">Human Reference Atlas</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</footer>
     </div>
   );
 }

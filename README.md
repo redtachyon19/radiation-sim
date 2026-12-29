@@ -1,10 +1,10 @@
 # Radiation Sim
 
-Find a tumor on a CT scan, then destroy it with radiation, without harming the patient. A simulation that runs live in your browser.
+A virtual CT scanner and a radiation therapy simulator that share the same digital bodies, a man and a woman, running live in your browser.
 
-Hospitals use radiation twice: first to **find** a tumor, then to **destroy** it. This project simulates both on the same digital bodies, a man and a woman.
+Hospitals use radiation twice: first to **find** a tumor, then to **destroy** it. This project simulates both.
 
-![Aiming three beams at a lung tumor, with every goal met](docs/images/plan.png)
+![The treatment planner with a lung tumor](docs/images/therapy.png)
 
 > This is an educational project about digital bodies. It is not a medical tool.
 
@@ -16,9 +16,9 @@ This README is the main reference for the project. It covers what exists, what d
 2. [Scope](#scope)
 3. [Scale](#scale)
 4. [Run it](#run-it)
-5. [One patient, four steps](#one-patient-four-steps)
-6. [Experiments](#experiments)
-7. [The bodies](#the-bodies)
+5. [The body](#the-body)
+6. [CT scanner](#ct-scanner)
+7. [Radiation therapy](#radiation-therapy)
 8. [Can the results be trusted?](#can-the-results-be-trusted)
 9. [How the code is organized](#how-the-code-is-organized)
 10. [Commands](#commands)
@@ -27,15 +27,11 @@ This README is the main reference for the project. It covers what exists, what d
 
 ## What it does
 
-You choose a patient with a tumor and take them through treatment.
-
-| Patient | What makes it hard |
-|---|---|
-| Lung tumor | Air barely slows a beam, so healthy lung is easy to hit |
-| Brain tumor | Every beam has to cross healthy brain |
-| Prostate cancer | Bladder on one side, rectum on the other, hips in the way |
-| Breast tumor | The heart and a lung lie right behind it |
-| Cervical cancer | No direction gives a short way in |
+| Tab | The question it answers | Subjects |
+|---|---|---|
+| **Body** | What is inside, and what is it made of? | Anatomy, tissue physics |
+| **CT scanner** | How do you see inside someone without opening them? | Image reconstruction, X-ray physics |
+| **Radiation therapy** | How do you hit a tumor and spare everything around it? | Dose calculation, particle physics |
 
 Nothing on screen is a recording. Every image, curve and number is calculated in your browser while you watch.
 
@@ -47,9 +43,9 @@ Nothing on screen is a recording. Every image, curve and number is calculated in
 | CT of any single slice, with two reconstruction methods | Scanning the whole body in one run |
 | Photon and proton treatment, up to six beams | Beams that change shape or strength as they turn |
 | A fast dose engine, and Monte Carlo to check it | Predicting cure or side effects |
-| Five patients, a water tank and four experiments | Any clinical use |
+| Lung and brain cases for both, prostate for the man, breast and cervix for the woman, and a water tank | Any clinical use |
 
-The lung and brain tumors can be seen in either body. The link is next to the patient's name.
+Use the **Man / Woman** switch at the top of any simulator to change patient.
 
 The arms are part of the body, but they are left out of scans and treatments. In a hospital the patient raises them out of the way.
 
@@ -80,48 +76,7 @@ npm run dev
 
 Open the address it prints.
 
-## One patient, four steps
-
-### 1. The problem
-
-![The lungs, heart and spinal cord around a lung tumor](docs/images/problem.png)
-
-The tumor inside the body, and the organs that could be hurt on the way to it. Turn the body, click any part, or switch to the skeleton, muscles or skin.
-
-### 2. Find it
-
-![The tumor outlined on a CT scan](docs/images/scan.png)
-
-X-rays pass through one slice of the body from hundreds of angles. From how much comes out the other side, the picture is calculated in front of you. Click where you think the tumor is, then see how low the X-ray dose can go before it disappears.
-
-How it works: [docs/ct.md](docs/ct.md)
-
-### 3. Aim
-
-![A single beam gives healthy tissue far too much dose](docs/images/plan-first.png)
-
-You start with one beam, and it fails. Move it, add more, or switch between two kinds of radiation:
-
-- **Photons** (X-rays) pass right through, so several beams have to cross at the tumor.
-- **Protons** stop at a depth you choose, so little dose goes beyond it.
-
-A list of goals shows what is still wrong. Most organ limits come from published medical guidelines. Every patient can be solved, with either kind.
-
-### 4. Check
-
-![The brain plan checked particle by particle](docs/images/check.png)
-
-The dose so far came from a fast method. This step follows millions of single particles through the body and judges the goals again.
-
-How it works: [docs/therapy.md](docs/therapy.md)
-
-## Experiments
-
-![A scan from too few angles](docs/images/experiment-scan.png)
-
-Four places to push one idea until it breaks: a scan from too few angles, a scan with very little radiation, a metal hip, and beams fired into plain water. The scanner settings are all open here.
-
-## The bodies
+## The body
 
 ![The digital man without his skin: skeleton, organs and vessels](docs/images/body.png)
 
@@ -140,7 +95,45 @@ The woman is not the man with a few organs swapped. She has her own skin, face a
 
 ![The muscles](docs/images/muscles.png)
 
+**Try this first:** switch to *Muscles* and click a few to see their names.
+
 Full explanation: [docs/body.md](docs/body.md)
+
+## CT scanner
+
+![A CT scan of the chest](docs/images/ct.png)
+
+X-rays pass through one slice of the body from hundreds of angles. The scanner only learns how much came out the other side. From that alone, it calculates a picture of the inside.
+
+**What you can do**
+
+- Scan at any height from the feet to the top of the head.
+- Change the voltage, the exposure and the number of angles, and see what each costs in quality.
+- Reconstruct with a direct formula or by repeated correction.
+- Compare the scan with the true body, point by point.
+
+**Try this first:** pick *Too few angles*, then *Few angles, iterative*. Both use the same 60 pictures.
+
+Full explanation: [docs/ct.md](docs/ct.md)
+
+## Radiation therapy
+
+You aim beams at a tumor and see the dose everywhere else.
+
+- **Photons** (X-rays) pass right through, so several beams have to cross at the tumor.
+- **Protons** stop at a depth you choose, so little dose goes beyond it.
+
+![Photon beams crossing at a tumor in 3D](docs/images/therapy-3d.png)
+
+**What you can do**
+
+- Drag beams around the patient and watch the dose update.
+- Switch between photons and protons, and compare the dose to each organ.
+- Check the fast result with Monte Carlo, which follows millions of particles.
+
+**Try this first:** open *Prostate*, note the dose to the rectum, then switch to *Protons*. For the woman, open *Breast* and see how the beams skim past the heart.
+
+Full explanation: [docs/therapy.md](docs/therapy.md)
 
 ## Can the results be trusted?
 
@@ -161,12 +154,11 @@ This shows that the equations are solved correctly. It does not show that they d
 
 ## How the code is organized
 
-`body` is shared. `ct` and `therapy` depend on it, but never on each other. `patient` joins them into the four steps. Inside each, `model/` holds the physics and contains no browser code.
+`body` is shared. `ct` and `therapy` depend on it, but never on each other. Inside each, `model/` holds the physics and contains no browser code.
 
 ```text
 src/
   app/          header, home page, routing
-  patient/      the five patients and the four steps
   shared/       charts, controls, slices, colors
   body/         model/ rendering/ data/
   ct/           model/ worker/ views/
@@ -209,8 +201,6 @@ The build is a folder of static files, so any static host works. `wrangler.jsonc
 | Deploy command | `npx wrangler deploy` |
 
 ## Credits and license
-
-The credits live here and not on the website, which links to this repository.
 
 The man, and the inside of the woman, are adapted from BodyParts3D:
 

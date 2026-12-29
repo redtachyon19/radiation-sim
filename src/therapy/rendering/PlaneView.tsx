@@ -4,7 +4,7 @@ import { OUTSIDE, type Patient as BodyPatient } from '../../body/model/anatomy.t
 import { ORGANS, organIndex } from '../../body/model/organs.ts';
 import { Canvas, fit } from '../../shared/Canvas.tsx';
 import { PLANE_AXES, anatomyImage, cutPlane, type PlaneName } from '../../shared/planes.ts';
-import { ACCENT, INK, INK_2, LINE, PAGE, SANS } from '../../shared/theme.ts';
+import { ACCENT, INK, INK_2, PAGE, SANS } from '../../shared/theme.ts';
 import type { Beam, Vec3 } from '../model/beam.ts';
 import type { Patient } from '../model/cases.ts';
 import { contourPath, differenceWash, doseWash, sampleDose } from './overlay.ts';
@@ -98,14 +98,14 @@ export function PlaneView({ name, patient, source, position, onMove, dose, diffe
         wash?.lines.forEach((path, i) => { ctx.globalAlpha = i ? 0.75 : 1; ctx.lineWidth = (i ? 0.8 : 2.2) * thin; ctx.stroke(path); });
         ctx.restore();
         if (!beams) {
-          ctx.strokeStyle = 'rgba(255,209,102,.45)';
+          ctx.strokeStyle = 'rgba(83,221,189,.55)';
           ctx.lineWidth = 1;
           ctx.beginPath();
           ctx.moveTo(X(position[a]), top); ctx.lineTo(X(position[a]), top + h0 * s);
           ctx.moveTo(left, Y(position[b])); ctx.lineTo(left + w0 * s, Y(position[b])); ctx.stroke();
         } else {
           const { rx, ry } = ring(w, h);
-          ctx.strokeStyle = LINE;
+          ctx.strokeStyle = '#2B3B4E';
           ctx.lineWidth = 1;
           ctx.beginPath(); ctx.ellipse(w / 2, h / 2, rx, ry, 0, 0, 7); ctx.stroke();
           const half = (2.3 + (margin ?? 0)) * s;
@@ -114,7 +114,7 @@ export function PlaneView({ name, patient, source, position, onMove, dose, diffe
             const t = (beam.angle * Math.PI) / 180;
             const [nx, ny] = [Math.cos(t) * half, Math.sin(t) * half];
             ctx.globalAlpha = beam.weight > 0 ? 1 : 0.35;
-            ctx.strokeStyle = 'rgba(255,209,102,.6)';
+            ctx.strokeStyle = 'rgba(83,221,189,.5)';
             ctx.beginPath();
             for (const m of [-1, 1]) { ctx.moveTo(p.x + 0.8 * m * nx, p.y + 0.8 * m * ny); ctx.lineTo(p.ix + m * nx, p.iy + m * ny); }
             ctx.stroke();
@@ -133,7 +133,7 @@ export function PlaneView({ name, patient, source, position, onMove, dose, diffe
         ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
         const title = ctx.measureText(TITLES[name]).width;
-        ctx.fillStyle = 'rgba(10,11,13,.8)';
+        ctx.fillStyle = 'rgba(11,16,24,.8)';
         ctx.fillRect(4, 3, title + 12, 21);
         ctx.fillStyle = INK_2;
         ctx.fillText(TITLES[name], 10, 7);

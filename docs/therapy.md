@@ -2,7 +2,7 @@
 
 [README](../README.md) / Radiation therapy
 
-![Three beams crossing at a lung tumor](images/plan.png)
+![The treatment planner](images/therapy.png)
 
 ## The problem
 
@@ -50,41 +50,16 @@ The fast engine simplifies. Monte Carlo does not take the same shortcuts: it fol
 
 Early results are noisy. It stops when the typical noise falls below 3%, then reports how well the fast engine agrees.
 
-## Goals
+## Reading a plan
 
-Each patient has a list of goals. A plan is judged against them after every change.
-
-| Goal | Limit | Applies to | Source |
-|---|---|---|---|
-| Target covered | 95% of it gets at least 90% of the prescription | All | This project |
-| No hot spot in healthy tissue | Below 107% of the prescription | All | This project, using the usual upper limit for a target |
-| Lungs | Less than 30% gets 20 Gy | Lung, breast | QUANTEC |
-| Heart | Less than 10% gets 25 Gy | Lung, breast | QUANTEC |
-| Spinal cord | Highest dose below 50 Gy | Lung | QUANTEC |
-| Esophagus | Average below 34 Gy | Lung | QUANTEC |
-| Brainstem | Highest dose below 54 Gy | Brain | QUANTEC |
-| Eyes | Highest dose below 45 Gy | Brain | Emami, for the retina |
-| Rectum | Less than 50% gets 50 Gy | Prostate, cervix | QUANTEC |
-| Bladder | Less than 50% gets 65 Gy | Prostate | RTOG 0415 |
-| Bladder | Less than 35% gets 45 Gy | Cervix | RTOG 0418, a trial for a nearby cancer |
-| Thigh bones | Highest dose below 52 Gy | Prostate | Emami |
-
-The organ limits were taken from published summary tables, not from the original papers. They are simplified:
-
-- *Highest dose* means the hottest 2% of the organ. Clinics use smaller volumes.
-- Percentages count only the part of an organ inside the calculated region, not always the whole organ.
-- Clinics usually ask for better target coverage, 95% of the prescription. Here every plan is scaled to the target's average dose, which makes that hard to reach, so the project uses 90%.
-
-The first plan always fails at least one goal, and at least one plan meets them all with each kind of radiation. A test checks both for every patient.
-
-## Reading the numbers
-
-- **Average** dose to the target always equals the prescription with the fast engine, because the plan is scaled to it.
+- **Target average** always equals the prescription with the fast engine, because the plan is scaled to it.
+- **95% of target gets** should be close to the prescription. If it is much lower, part of the tumor is missed.
+- **Outside target** adds up all dose to healthy tissue.
 - **How much of each organ gets a dose** is known as a dose-volume histogram. The target's line should stay at 100% and drop sharply at the prescription. Other lines should fall early.
 
 ## Cases
 
-Lung and brain are available for both bodies. Prostate is for the man, breast and cervix for the woman.
+Lung, brain and the water tank are available for both bodies. Prostate is for the man, breast and cervix for the woman.
 
 | Case | Prescription | What makes it hard |
 |---|---|---|
@@ -95,7 +70,7 @@ Lung and brain are available for both bodies. Prostate is for the man, breast an
 | Cervix | 50 Gy | The bladder is in front and the rectum behind |
 | Water tank | 2 Gy | Nothing. It shows a beam in its simplest form |
 
-![Beams crossing at the tumor in 3D](images/plan-3d.png)
+![Two photon beams skimming past the lung and heart in the breast case](images/therapy-breast.png)
 
 Prescriptions are typical textbook values. They are there to give the numbers a sense of size.
 

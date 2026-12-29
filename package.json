@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Find a tumor on a CT scan and treat it with radiation, live in the browser.",
+  "description": "A virtual CT scanner and a radiation therapy simulator that share one digital body, running live in the browser.",
   "engines": {
     "node": ">=22.18"
   },
@@ -27,7 +27,8 @@
     "screenshots": "node scripts/screenshots.ts"
   },
   "dependencies": {
-    "@fontsource-variable/instrument-sans": "^6.0.0",
+    "@fontsource/ibm-plex-mono": "^6.0.1",
+    "@fontsource/ibm-plex-sans": "^6.0.1",
     "katex": "^0.19.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

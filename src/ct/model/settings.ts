@@ -1,4 +1,4 @@
-import type { Sex, TumorSite } from '../../body/model/anatomy.ts';
+import type { Sex } from '../../body/model/anatomy.ts';
 
 export type FilterName = 'ramp' | 'shepp-logan' | 'hann' | 'none';
 export type Method = 'fbp' | 'iterative';
@@ -15,7 +15,6 @@ export interface ScanSettings {
   noise: boolean;
   waterCorrection: boolean;
   implant: boolean;
-  tumor: TumorSite | null;
 }
 
 const LEVELS: Record<Sex, { chest: number; head: number; shoulders: number; hip: number }> = {
@@ -28,7 +27,7 @@ export const GEOMETRY = { sourceDistance: 57, detectors: 640, pitch: 0.088, fiel
 
 export const DEFAULT_SCAN: ScanSettings = {
   z: LEVELS.male.chest, kvp: 120, mas: 200, views: 720, method: 'fbp', filter: 'hann', iterations: 8, smoothing: 0.3,
-  noise: true, waterCorrection: true, implant: false, tumor: 'lung',
+  noise: true, waterCorrection: true, implant: false,
 };
 
 export interface Preset { id: string; name: string; note: string; window: WindowName; level?: 'head' | 'shoulders' | 'hip'; settings: Partial<ScanSettings> }
