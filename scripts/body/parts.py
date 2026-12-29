@@ -12,6 +12,7 @@ CACHE = Path(__file__).resolve().parents[2] / '.cache/body' / SEX
 CACHE.mkdir(parents=True, exist_ok=True)
 
 RULES = [
+    ('nose', r'nasal cartilage'),
     ('skin', r'^skin$|^ear$|^labial part'),
     ('hair', r'hairs$|eyebrows'),
     ('omit', r'foramen$|fossa$|sternothyroid duct'),

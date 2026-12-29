@@ -9,8 +9,8 @@ from parts import SEX
 
 FREE = ('testes', 'reproductive', 'urethra', 'skin', 'hair', 'omit')
 SLIM = 2.0
-ROOM = 5.0
-INNER = ('ribs', 'cartilage', 'lungs', 'trachea', 'bronchi', 'heart', 'liver', 'gallbladder', 'stomach', 'spleen', 'pancreas', 'kidneys', 'ureters',
+ROOM = 9.0
+INNER = ('lungs', 'trachea', 'bronchi', 'heart', 'liver', 'gallbladder', 'stomach', 'spleen', 'pancreas', 'kidneys', 'ureters',
          'glands', 'bowel', 'esophagus', 'arteries', 'veins')
 CELL = 3.0
 CORNER = np.array([-345.0, -279, -24])
@@ -29,9 +29,9 @@ def skin(flat=False):
 
 
 @lru_cache
-def depth():
+def depth(flat=True):
     import solids
-    points, faces, _ = skin(True)
+    points, faces, _ = skin(flat)
     keep = (solids.LOW, solids.STEP, solids.SHAPE)
     solids.LOW, solids.STEP, solids.SHAPE = CORNER, np.full(3, CELL), SIZE
     try:
@@ -58,6 +58,21 @@ def settle(points, slim, room):
     return points + (goal - d)[:, None] * inward
 
 
+def tuck(points, margin=3.0, soft=14.0):
+    """Eases anything close to the visible skin inward, so that it ends up at least the margin below it. Deeper parts stay where they are."""
+    field, slope = depth(False)
+    goal = None
+    for _ in range(6):
+        at = ((points - CORNER) / CELL - 0.5).T
+        d = ndi.map_coordinates(field, at, order=1, mode='nearest')
+        inward = np.stack([ndi.map_coordinates(s, at, order=1, mode='nearest') for s in slope], 1)
+        inward /= np.maximum(0.3, np.linalg.norm(inward, axis=1))[:, None]
+        if goal is None:
+            goal = np.where(d < soft, margin + (soft - margin) * np.exp((np.minimum(d, soft) - soft) / (soft - margin)), d)
+        points = points + np.maximum(0, goal - d)[:, None] * inward * 0.7
+    return points
+
+
 def eyeball():
     points = person(SEX)
     quads, groups = base()[2], base()[4]
@@ -73,6 +88,10 @@ def place(name, kind, corners):
         return corners
     if name == 'eyeball':
         return eyeball()
+    import bones
+    if kind in bones.KINDS:
+        points = bones.place_bone(name, corners.reshape(-1, 3))
+        return (tuck(points, 1.5, 6.0) if kind == 'nose' or name.endswith('nasal bone') else points).reshape(corners.shape)
     points = warp()(corners.reshape(-1, 3))
     if kind not in FREE:
         points = settle(points, SLIM if kind in ('muscle', 'tendons') else 0, ROOM if kind in INNER else 0)

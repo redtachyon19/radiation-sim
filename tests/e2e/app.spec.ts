@@ -63,7 +63,7 @@ test('the woman has her own body, scan and treatment cases', async ({ page }) =>
   await expect(page.locator('.scene')).toHaveAttribute('data-layers', '4', { timeout: 30_000 });
   await expect(page.getByRole('checkbox', { name: 'Show Uterus' })).toBeChecked();
   await expect(page.getByRole('checkbox', { name: 'Show Prostate' })).toHaveCount(0);
-  await expect(page.getByText('160')).toBeVisible();
+  await expect(page.getByText('178')).toBeVisible();
   await page.getByRole('link', { name: 'CT scanner' }).click();
   await expect(page.getByRole('radio', { name: 'Woman' })).toBeChecked();
   await expect(page.getByText('Scan complete')).toBeVisible({ timeout: 40_000 });
@@ -129,4 +129,24 @@ test('leaving a page as its chart appears causes no error', async ({ page }) => 
   });
   await expect(page.locator('body')).toHaveAttribute('data-left', 'yes');
   await page.waitForTimeout(300);
+});
+
+test('only the woman has sweat modes', async ({ page }) => {
+  await page.goto('/#/body');
+  await page.getByRole('radio', { name: 'Woman' }).check();
+  await page.getByRole('radio', { name: 'Wet' }).check();
+  await expect(page.getByRole('radio', { name: 'Wet' })).toBeChecked();
+  await page.getByRole('radio', { name: 'Man', exact: true }).check();
+  await expect(page.getByRole('radio', { name: 'Wet' })).toHaveCount(0);
+});
+
+test('cartilage can be turned off on its own for both bodies', async ({ page }) => {
+  await page.goto('/#/body');
+  for (const name of ['Man', 'Woman']) {
+    await page.getByRole('radio', { name, exact: true }).check();
+    const cartilage = page.getByRole('checkbox', { name: 'Show Cartilage' });
+    await expect(cartilage).toBeChecked();
+    await cartilage.uncheck();
+    await expect(page.getByRole('checkbox', { name: 'Show Skull and jaw' })).toBeChecked();
+  }
 });

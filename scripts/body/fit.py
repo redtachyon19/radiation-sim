@@ -73,27 +73,9 @@ def old_skin(body):
     return points[keep], normals[keep]
 
 
-def surface_fit(body):
-    quads = base()[2][base()[4] == 'body']
-    used = np.unique(quads)
-    index = np.full(len(base()[0]), -1)
-    index[used] = np.arange(len(used))
-    faces = index[quads]
-    start = person('male')
-    ours = our_joints()
-    names = list(ours)
-    here = np.array([joint(start, n) for n in names])
-    there = np.array([ours[n] for n in names])
-    goal, normals = old_skin(body)
-    skin = start[used]
-    top = lambda p: np.array([0, p[p[:, 2] > p[:, 2].max() - 6][:, 1].mean(), p[:, 2].max()])
-    nose = lambda p, z0, z1: (lambda q: q[q[:, 1] < q[:, 1].min() + 3].mean(0) * [0, 1, 1])(p[(np.abs(p[:, 0]) < 12) & (p[:, 2] > z0) & (p[:, 2] < z1)])
-    eye, old_eye = joint(start, 'eye.L head')[2], ours['eye.L head'][2]
-    here = np.concatenate([here, [top(skin), nose(skin, eye - 70, eye - 10)]])
-    there = np.concatenate([there, [top(goal), nose(goal, old_eye - 70, old_eye - 10)]])
-    points = skin + RBFInterpolator(here, there - here, kernel='linear', smoothing=1)(skin)
-    free = np.maximum(mask_of('genitals'), mask_of('inside-mouth'))[used] > 0.3
-    n = len(used)
+def cling(points, faces, goal, normals, free):
+    """Wraps a mesh around another surface, stiffly at first and then ever more closely."""
+    n = len(points)
     a = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 3]], faces[:, [3, 0]]])
     a = a[a[:, 0] != a[:, 1]]
     links = sparse.coo_matrix((np.ones(2 * len(a)), (np.r_[a[:, 0], a[:, 1]], np.r_[a[:, 1], a[:, 0]])), (n, n)).tocsr()
@@ -114,6 +96,30 @@ def surface_fit(body):
             system = (sparse.diags(weight) + stiff * laplace.T @ laplace + 1e-6 * sparse.identity(n)).tocsc()
             points = points + splu(system).solve(weight[:, None] * move)
         print(stiff, 'matched', round(weight.mean(), 3), 'gap mm', np.quantile(score.min(1)[weight > 0], [0.5, 0.9, 0.99]).round(1))
+    return points
+
+
+def surface_fit(body):
+    quads = base()[2][base()[4] == 'body']
+    used = np.unique(quads)
+    index = np.full(len(base()[0]), -1)
+    index[used] = np.arange(len(used))
+    faces = index[quads]
+    start = person('male')
+    ours = our_joints()
+    names = list(ours)
+    here = np.array([joint(start, n) for n in names])
+    there = np.array([ours[n] for n in names])
+    goal, normals = old_skin(body)
+    skin = start[used]
+    top = lambda p: np.array([0, p[p[:, 2] > p[:, 2].max() - 6][:, 1].mean(), p[:, 2].max()])
+    nose = lambda p, z0, z1: (lambda q: q[q[:, 1] < q[:, 1].min() + 3].mean(0) * [0, 1, 1])(p[(np.abs(p[:, 0]) < 12) & (p[:, 2] > z0) & (p[:, 2] < z1)])
+    eye, old_eye = joint(start, 'eye.L head')[2], ours['eye.L head'][2]
+    here = np.concatenate([here, [top(skin), nose(skin, eye - 70, eye - 10)]])
+    there = np.concatenate([there, [top(goal), nose(goal, old_eye - 70, old_eye - 10)]])
+    points = skin + RBFInterpolator(here, there - here, kernel='linear', smoothing=1)(skin)
+    free = np.maximum(mask_of('genitals'), mask_of('inside-mouth'))[used] > 0.3
+    points = cling(points, faces, goal, normals, free)
     full = start.copy()
     full[used] = points
     return full

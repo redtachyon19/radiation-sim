@@ -1,6 +1,6 @@
 # Body data
 
-Everything in this folder is adapted from BodyParts3D and is shared under the same license as the original,
+Everything in this folder, except `female/skin.bin`, is adapted from BodyParts3D and is shared under the same license as the original,
 [Creative Commons Attribution-ShareAlike 2.1 Japan](https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en).
 
 > BodyParts3D, (c) The Database Center for Life Science licensed under CC Attribution-Share Alike 2.1 Japan
@@ -12,7 +12,11 @@ The files in `female/` also contain adapted 3D reference organs (uterus, cervix,
 
 - Source: HuBMAP Consortium, CCF 3D Reference Object Library v1.3, <https://github.com/hubmapconsortium/ccf-releases>, based on the Visible Human Female of the U.S. National Library of Medicine
 
-In `female/`, the skin, eyes, eyelashes and the outline of the body are made from the MakeHuman base mesh, shape targets, skeleton and masks, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+`female/skin.bin` (skin, eyes, hair, eyebrows and eyelashes) is adapted from the "Panam Palmer" 1.3a model by Kenjjoo, used with the artist's permission. It is not covered by the Creative Commons license above.
+
+- Source: Kenjjoo (@KenjjooNSFW), <https://x.com/KenjjooNSFW>
+
+In `female/`, the outline of the body in the tissue grid is made from the MakeHuman base mesh, shape targets, skeleton and masks, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 - Source: <https://github.com/makehumancommunity/makehuman> and <https://github.com/makehumancommunity/mpfb2>
 

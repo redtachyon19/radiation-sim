@@ -1,7 +1,7 @@
 import gzip
 import json
 import sys
-from multiprocessing import Pool
+from multiprocessing import get_context
 from pathlib import Path
 
 import fast_simplification
@@ -16,18 +16,19 @@ from place import depth, skin, warp
 from solids import LOW, STEP, solid
 from tissues import MATERIALS, ORGAN, ORGANS, PAINT, layer
 
+Pool = get_context('fork').Pool
 OUT = Path(__file__).resolve().parents[2] / 'src/body/data' / SEX
 CENTER = np.array([0.0, -98.0, -14.0])
 LAYERS = {
     'muscles': (('muscle', 'tendons'), 240_000),
-    'skeleton': (('skull', 'teeth', 'larynx', 'cartilage', 'discs', 'spine', 'ribs', 'pelvis', 'femurs', 'legs', 'arms'), 190_000),
+    'skeleton': (('skull', 'teeth', 'nose', 'larynx', 'cartilage', 'discs', 'spine', 'ribs', 'pelvis', 'femurs', 'legs', 'arms'), 190_000),
     'organs': (('brain', 'brainstem', 'eyes', 'trachea', 'bronchi', 'esophagus', 'lungs', 'heart', 'liver', 'gallbladder', 'stomach', 'spleen',
                 'pancreas', 'kidneys', 'ureters', 'glands', 'bowel', 'bladder', 'rectum', 'prostate', 'testes', 'reproductive', 'urethra', 'uterus',
                 'cervix', 'tubes', 'ovaries', 'vagina', 'glandular'), 170_000 if SEX == 'male' else 200_000),
     'vessels': (('arteries', 'veins'), 60_000),
 }
 NIPPLES = np.array([[107.0, -214.0, 1226.5], [-107.0, -214.0, 1226.5]])
-SIZE = 1727 / 1656 if SEX == 'male' else 1.0
+SIZE = 1727 / 1656 if SEX == 'male' else 1784 / 1600
 STRUCTURE = {kind: organ for kind, organ, _ in PAINT}
 
 def simplify(points, faces, count):
@@ -60,7 +61,7 @@ def reduce_part(job):
     if len(light) > 1.6 * count:
         first, mask = solid(triangles(file))
         field = ndi.gaussian_filter(np.pad(mask, 3).astype(np.float32), (0.7, 0.7, 0.45))
-        small, light = simplify(*contour(field, 0.42, STEP, LOW + (np.array(first) - 3) * STEP), count)
+        small, light = simplify(*contour(field, min(0.42, field.max() / 2), STEP, LOW + (np.array(first) - 3) * STEP), count)
     return small, outward(small, light)
 
 
@@ -224,7 +225,7 @@ def anatomy(tissue):
     parts = [p for p in load_parts() if not any(p[2] == k for k in ('skin', 'hair', 'omit', 'gums', 'ventricles')) and p[1] != 'eyeball']
     if SEX == 'female':
         depth()
-    with Pool(2) as pool:
+    with Pool(5) as pool:
         for name, (kinds, budget) in LAYERS.items():
             mine = [p for p in parts if p[2] in kinds]
             sizes = pool.map(area, [p[0] for p in mine], chunksize=4)

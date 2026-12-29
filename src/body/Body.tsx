@@ -5,7 +5,7 @@ import { anatomyImage, cutPlane } from '../shared/planes.ts';
 import { HALF_WIDTH, HEIGHT, measure, type Sex } from './model/anatomy.ts';
 import { MATERIALS, WATER, linearAttenuationKev, materialIndex, type MaterialName } from './model/materials.ts';
 import { ORGANS, ORGAN_IDS, belongsTo, organIndex, type OrganGroup, type OrganId } from './model/organs.ts';
-import { BodyScene, type Picked, type SkinStyle } from './rendering/BodyScene.tsx';
+import { BodyScene, type Picked, type SkinStyle, type Sweat } from './rendering/BodyScene.tsx';
 import { useAnatomy } from './useAnatomy.ts';
 
 const groupOf = (id: OrganId): OrganGroup => (ORGANS[id].group === 'target' ? 'organ' : ORGANS[id].group);
@@ -13,7 +13,7 @@ const LISTED = ORGAN_IDS.filter((id) => id !== 'tumor' && groupOf(id) !== 'filli
 const inGroup = (...groups: OrganGroup[]) => LISTED.filter((id) => groups.includes(groupOf(id)));
 const GROUPS = [['Outside', 'outside'], ['Skeleton', 'skeleton'], ['Organs', 'organ'], ['Vessels', 'vessel']] as const;
 const MAIN: Partial<Record<OrganId, MaterialName>> = {
-  skin: 'skin', skull: 'bone', spine: 'spongiosa', ribs: 'bone', pelvis: 'spongiosa', femurs: 'bone', legs: 'bone', arms: 'bone', brain: 'brain', brainstem: 'brain',
+  skin: 'skin', skull: 'bone', spine: 'spongiosa', ribs: 'bone', cartilage: 'cartilage', pelvis: 'spongiosa', femurs: 'bone', legs: 'bone', arms: 'bone', brain: 'brain', brainstem: 'brain',
   eyes: 'water', cord: 'brain', airway: 'air', lungs: 'lung', heart: 'blood', liver: 'liver', gallbladder: 'water', stomach: 'water', spleen: 'liver',
   kidneys: 'muscle', bladder: 'water', arteries: 'blood', veins: 'blood', muscle: 'muscle',
 };
@@ -21,6 +21,7 @@ const BOX = { nx: 700, ny: 330, nz: 1, d: 0.1, x0: -HALF_WIDTH, y0: -16.5, z0: 0
 
 type View = 'half' | 'skin' | 'muscles' | 'skeleton' | 'organs';
 const COVER: OrganId[] = ['skin', 'hair'];
+const SWEAT: readonly (readonly [Sweat, string])[] = [['dry', 'Dry'], ['light', 'Light sweat'], ['wet', 'Wet']];
 const VIEWS: Record<View, { name: string; skin: SkinStyle; show: OrganId[] }> = {
   half: { name: 'Half', skin: 'half', show: [...COVER, ...inGroup('skeleton', 'organ', 'vessel')] },
   skin: { name: 'Skin', skin: 'solid', show: COVER },
@@ -39,6 +40,7 @@ export default function Body({ sex }: { sex: Sex }) {
   const [view, setView] = useState<View>('half');
   const [visible, setVisible] = useState<ReadonlySet<OrganId>>(() => new Set(VIEWS.half.show));
   const [selected, setSelected] = useState<Picked | null>(null);
+  const [sweat, setSweat] = useState<Sweat>('dry');
   const [z, setZ] = useState(sex === 'male' ? 128.8 : 120.2);
   const contents = useMemo(() => anatomy && measure(anatomy), [anatomy]);
   const image = useMemo(() => anatomy && anatomyImage(cutPlane({ anatomy, arms: true }, BOX, 'axial', z)), [anatomy, z]);
@@ -76,8 +78,9 @@ export default function Body({ sex }: { sex: Sex }) {
         <div className="toolbar">
           <Segmented<View> label="View" value={view} options={(Object.keys(VIEWS) as View[]).map((v) => [v, VIEWS[v].name] as const)}
             onChange={(v) => { setView(v); setVisible(new Set(VIEWS[v].show)); setSelected(null); }} />
+          {sex === 'female' && VIEWS[view].skin !== 'faint' && visible.has('skin') && <Segmented<Sweat> label="Sweat" value={sweat} options={SWEAT} onChange={setSweat} />}
         </div>
-        <BodyScene sex={sex} visible={visible} selected={selected} skin={VIEWS[view].skin} cut={z} focus={[0, 0, 84, 385]} onPick={setSelected} />
+        <BodyScene sex={sex} visible={visible} selected={selected} skin={VIEWS[view].skin} sweat={sweat} cut={z} focus={sex === 'male' ? [0, 0, 84, 385] : [0, 0, 92, 425]} onPick={setSelected} />
         <p className="under hint">Drag to rotate, scroll to zoom, right-drag to move. Click a part to read about it.</p>
       </div>
       <aside className="panel right" aria-label="Details">
@@ -90,7 +93,7 @@ export default function Body({ sex }: { sex: Sex }) {
             ['Height', HEIGHT[sex].toFixed(0), 'cm'], ['Weight', (total / 1000).toFixed(0), 'kg'], ['Muscle', share('muscle'), '%'],
           ]} />
         )}
-        {contents && organ && material && (
+        {contents && organ && material && contents.volume[organIndex(organ)] > 0 && (
           <Readouts items={[
             [organ === 'muscle' ? 'All muscles' : 'Volume', contents.volume[organIndex(organ)].toFixed(0), 'cm³'],
             ['Density', material.density < 0.01 ? material.density.toFixed(4) : material.density.toFixed(2), 'g/cm³'],

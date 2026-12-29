@@ -233,8 +233,19 @@ def aims(reach=1.0):
     return out, palms
 
 
+WRAPPED = ROOT / 'body/female/wrapped.npz'
+
+
 @lru_cache
 def person(sex, flat=False):
+    """The body that everything else is fitted to. The woman takes the shape of her visible skin once panam.py has wrapped her around it."""
+    if sex == 'female' and WRAPPED.exists():
+        return np.load(WRAPPED)['flat' if flat else 'points']
+    return designed(sex, flat)
+
+
+@lru_cache
+def designed(sex, flat=False):
     form = shape(sex)
     if flat and sex == 'female':
         form = shape(sex, cup=0) + 0.45 * (shape(sex, cup=0) - shape(sex, cup=0.5))

@@ -57,7 +57,7 @@ export const CASES: Record<Sex, TreatmentCase[]> = {
     },
     {
       id: 'cervix', name: 'Cervix', note: 'A deep target with the bladder in front and the rectum behind.',
-      prescription: 50, target: 'cervix', isocenter: [0, 0.6, 82.4], halfHeight: 9.6,
+      prescription: 50, target: 'cervix', isocenter: [0, -0.3, 96.9], halfHeight: 9.6,
       watch: ['rectum', 'bladder', 'bowel', 'ovaries'], beams: { photon: at(90, 270, 0, 180), proton: at(90, 270) },
     },
     TANK,

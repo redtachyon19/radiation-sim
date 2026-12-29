@@ -1,7 +1,7 @@
 import json
 import pickle
 from functools import lru_cache
-from multiprocessing import Pool
+from multiprocessing import get_context
 
 import numpy as np
 from scipy import ndimage as ndi
@@ -13,7 +13,7 @@ from solids import LOW, SHAPE, STEP, solid
 
 ORGANS = ['skin', 'fat', 'muscle', 'skull', 'spine', 'ribs', 'pelvis', 'femurs', 'legs', 'arms', 'brain', 'brainstem', 'csf', 'eyes', 'cord',
           'airway', 'esophagus', 'lungs', 'heart', 'liver', 'gallbladder', 'stomach', 'spleen', 'pancreas', 'kidneys', 'glands', 'bowel',
-          'bladder', 'rectum', 'prostate', 'testes', 'reproductive', 'arteries', 'veins', 'tumor', 'uterus', 'cervix', 'ovaries', 'vagina', 'breasts']
+          'bladder', 'rectum', 'prostate', 'testes', 'reproductive', 'arteries', 'veins', 'tumor', 'uterus', 'cervix', 'ovaries', 'vagina', 'breasts', 'cartilage']
 MATERIALS = ['air', 'lung', 'fat', 'water', 'soft', 'muscle', 'brain', 'blood', 'liver', 'cartilage', 'spongiosa', 'bone', 'titanium', 'skin', 'marrow']
 ORGAN = {name: i + 1 for i, name in enumerate(ORGANS)}
 MATERIAL = {name: i for i, name in enumerate(MATERIALS)}
@@ -27,16 +27,18 @@ PAINT = [
     ('reproductive', 'reproductive', 'soft'), ('testes', 'testes', 'soft'), ('prostate', 'prostate', 'soft'), ('urethra', 'reproductive' if SEX == 'male' else 'bladder', 'soft'),
     ('uterus', 'uterus', 'muscle'), ('cervix', 'cervix', 'soft'), ('vagina', 'vagina', 'soft'), ('tubes', 'ovaries', 'soft'), ('ovaries', 'ovaries', 'soft'),
     ('heart', 'heart', 'muscle'), ('arteries', 'arteries', 'blood'), ('veins', 'veins', 'blood'), ('bronchi', 'airway', 'air'),
-    ('trachea', 'airway', 'air'), ('larynx', 'airway', 'cartilage'), ('cartilage', 'ribs', 'cartilage'), ('discs', 'spine', 'cartilage'),
+    ('trachea', 'airway', 'air'), ('larynx', 'cartilage', 'cartilage'), ('cartilage', 'cartilage', 'cartilage'), ('discs', 'spine', 'cartilage'),
     ('ribs', 'ribs', 'bone'), ('spine', 'spine', 'bone'), ('pelvis', 'pelvis', 'bone'), ('arms', 'arms', 'bone'), ('legs', 'legs', 'bone'),
     ('femurs', 'femurs', 'bone'), ('eyes', 'eyes', 'water'), ('brain', 'brain', 'brain'), ('brainstem', 'brainstem', 'brain'),
-    ('ventricles', 'csf', 'water'), ('skull', 'skull', 'bone'), ('teeth', 'skull', 'bone'),
+    ('ventricles', 'csf', 'water'), ('skull', 'skull', 'bone'), ('nose', 'cartilage', 'cartilage'), ('teeth', 'skull', 'bone'),
 ]
 LONG = ('femur', 'humerus', 'tibia', 'fibula', 'radius', 'ulna', 'metacarpal', 'metatarsal')
 BONES = {'skull': 2.0, 'ribs': 1.5, 'spine': 1.0, 'pelvis': 1.5, 'arms': 1.5, 'legs': 1.5, 'femurs': 1.5}
 UPPER_ARM = ('humerus', 'biceps brachii', 'triceps brachii', 'brachialis', 'coracobrachialis', 'deltoid')
 SEALED = {'muscle': 'muscle', 'lungs': 'lung', 'liver': 'liver', 'heart': 'muscle', 'brain': 'brain', 'bowel': 'soft', 'stomach': 'soft'}
 
+# The workers read the arrays below from the parent, so they have to be forked.
+Pool = get_context('fork').Pool
 organ = None
 material = None
 arm = None
@@ -109,9 +111,9 @@ def bone_interior(name, kind, mask):
     return fill
 
 
-def canal_centers(spine):
+def canal_centers(spine, first=None, last=None):
     found = []
-    for k in range(source_layer(850), source_layer(1492)):
+    for k in range(source_layer(850) if first is None else first, source_layer(1492) if last is None else last):
         holes = ndi.binary_fill_holes(spine[:, :, k]) & ~spine[:, :, k]
         marks, n = ndi.label(holes)
         for m in range(1, n + 1):
@@ -120,6 +122,21 @@ def canal_centers(spine):
             if abs(cx) < 8 and 90 < len(x) < 900:
                 found.append((k, cx, LOW[1] + y.mean() + 0.5))
     return np.array(found)
+
+
+def carried_canal():
+    """The canal in her slimmer spine is hard to make out, so it is found in the source's spine and moved along with the bones."""
+    from parts import raw, source_parts
+    spine = np.zeros(SHAPE, bool)
+    for file, _, kind in source_parts():
+        if kind == 'spine':
+            first, mask = solid(raw(file).astype(np.float64))
+            spine[tuple(slice(a, a + n) for a, n in zip(first, mask.shape))] |= mask
+    k, x, y = canal_centers(spine, layer(850), layer(1492)).T
+    from bones import trunk
+    x, y, z = trunk(np.stack([x, y, height(k)], 1)).T
+    order = np.argsort(z)
+    return np.stack([(z - LOW[2]) / STEP[2] - 0.5, x, y], 1)[order]
 
 
 def arm_in(o, inside, z, k, box):
@@ -160,7 +177,7 @@ def paint_layer(k):
         m[where] = MATERIAL[material_name]
 
     if z > 1440:
-        skull = is_('skull')
+        skull = is_('skull', 'cartilage')
         brain = is_('brain', 'brainstem', 'csf')
         if brain.any():
             put(closing(is_('brain'), 3) & gap(), 'brain', 'brain')
@@ -194,7 +211,7 @@ def paint_layer(k):
 
     if is_('breasts').any():
         put(closing(is_('breasts'), 13) & gap(), 'breasts', 'soft')
-    put(closing(is_('muscle', 'ribs', 'spine', 'pelvis', 'arms', 'legs', 'femurs'), 4) & gap(), 'muscle', 'muscle')
+    put(closing(is_('muscle', 'ribs', 'cartilage', 'spine', 'pelvis', 'arms', 'legs', 'femurs'), 4) & gap(), 'muscle', 'muscle')
     if gap().any() and (o > 0).any():
         seal = closing(o > 0, 2.5) & gap()
         nearest = ndi.distance_transform_edt(o == 0, return_distances=False, return_indices=True)
@@ -249,6 +266,9 @@ if __name__ == '__main__':
         stamp(points[faces])
         stamp(eyeball())
         fill(body)
+        # Where the skin touches itself, a single slice can fail to close. Its neighbors know what is missing.
+        body[:, :, 1:-1] |= body[:, :, :-2] & body[:, :, 2:]
+        fill(body)
         low, high = source_layer(740), source_layer(900)
         body[:, :, low:high] = ndi.gaussian_filter(body[:, :, low:high].astype(np.float32), (1.2, 1.2, 0.6)) > 0.5
         arm, leg, ears = nearest_skin()
@@ -275,8 +295,8 @@ if __name__ == '__main__':
         reach[box][mask] = 1 if limb else 2
     if SEX == 'female':
         back_map()
-    centers = canal_centers(organ == ORGAN['spine'])
-    with Pool(2) as pool:
+    centers = canal_centers(organ == ORGAN['spine']) if SEX == 'male' else carried_canal()
+    with Pool(5) as pool:
         for k, (o, m, a) in enumerate(pool.imap(paint_layer, range(SHAPE[2]), chunksize=8)):
             organ[:, :, k], material[:, :, k], arm[:, :, k] = o, m, a
     if SEX == 'male':

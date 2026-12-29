@@ -17,7 +17,7 @@ export interface Layer { nx: number; ny: number; d: number; x0: number; y0: numb
 
 export const OUTSIDE = 255;
 export const HALF_WIDTH = 35;
-export const HEIGHT: Record<Sex, number> = { male: 172.7, female: 160 };
+export const HEIGHT: Record<Sex, number> = { male: 172.7, female: 178.4 };
 
 interface Tumor { center: Point; radii: Point }
 export const TUMORS: Record<Sex, Partial<Record<TumorSite, Tumor>>> = {
@@ -26,9 +26,9 @@ export const TUMORS: Record<Sex, Partial<Record<TumorSite, Tumor>>> = {
     brain: { center: [3, -4.8, 166], radii: [1.6, 1.8, 1.6] },
   },
   female: {
-    lung: { center: [-7.2, 5.2, 120.2], radii: [1.6, 1.5, 1.7] },
-    brain: { center: [2.4, -6, 153.9], radii: [1.5, 1.7, 1.5] },
-    breast: { center: [10.2, -11.9, 116.2], radii: [1.2, 1.2, 1.2] },
+    lung: { center: [-6.7, 5.3, 139.1], radii: [1.6, 1.5, 1.7] },
+    brain: { center: [2.2, -5.7, 172.6], radii: [1.5, 1.7, 1.5] },
+    breast: { center: [9.1, -12.2, 132.4], radii: [1.2, 1.2, 1.2] },
   },
 };
 export function tumorOf(sex: Sex, site: TumorSite): Tumor {
@@ -39,7 +39,7 @@ export function tumorOf(sex: Sex, site: TumorSite): Tumor {
 
 const HIP: Record<Sex, [Point, Point, Point, Point]> = {
   male: [[8.3, 0.5, 87.9], [11.7, 1.5, 84.3], [11.2, 1, 77.2], [10.8, 0.5, 72.5]],
-  female: [[10.3, 1.7, 82.8], [12.9, -0.2, 79], [11.6, -1.3, 72.5], [10.5, -1.2, 67]],
+  female: [[8.3, -1.3, 96.9], [11.6, -0.3, 93.2], [11.4, -0.7, 85.8], [11.2, -1.1, 80.8]],
 };
 const implant = (sex: Sex) => {
   const [ball, neck, stem, tip] = HIP[sex];

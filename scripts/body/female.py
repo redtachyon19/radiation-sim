@@ -147,7 +147,9 @@ def added(key):
     corners = scene(model, pattern)
     if kind == 'glandular':
         nipple = scene(model, 'nipple').reshape(-1, 3).mean(0)
-        return (corners - nipple) * [0.95, 0.78, 0.86] + nipples()[0 if key.endswith('left') else 1] + [0, 3, 0]
+        from place import tuck
+        inside = (corners - nipple) * [0.95, 0.78, 0.86] + nipples()[0 if key.endswith('left') else 1] + [0, 3, 0]
+        return tuck(inside.reshape(-1, 3)).reshape(corners.shape)
     if kind in ('uterus', 'cervix'):
         import trimesh
         hull = trimesh.convex.convex_hull(corners.reshape(-1, 3))
@@ -164,16 +166,40 @@ def brain_center():
     return (points.min(0) + points.max(0)) / 2
 
 
+@lru_cache
+def backbone():
+    """Where the front of the spine is at each height, in steps of 10 mm."""
+    from parts import raw, source_parts
+    from place import warp
+    points = np.concatenate([warp()(raw(f).reshape(-1, 3)[::3]) for f, name, kind in source_parts() if kind == 'spine' and name.endswith('vertebra')])
+    points = points[np.abs(points[:, 0]) < 12]
+    heights = np.arange(np.ceil(points[:, 2].min() / 10) * 10, points[:, 2].max(), 10)
+    return heights, np.array([np.quantile(points[np.abs(points[:, 2] - z) < 8, 1], 0.03) for z in heights])
+
+
+def around_spine(points, keep=27.0, reach=75.0):
+    """Opens a round space for the vertebrae and lets it fade out with distance."""
+    center = np.stack([np.zeros(len(points)), np.interp(points[:, 2], *backbone()) + 19], 1)
+    away = points[:, :2] - center
+    r = np.maximum(1e-6, np.linalg.norm(away, axis=1))
+    goal = np.where(r < reach, keep + r * (1 - keep / reach), r)
+    out = points.copy()
+    out[:, :2] = center + away * (goal / r)[:, None]
+    return out
+
+
 def arrange(kind, points):
+    if kind == 'liver':
+        return around_spine(points)
     if kind == 'bladder':
         low, high = points.min(0), points.max(0)
         goal = BLADDER + pelvic_frame()[1] * [0, 1, 1]
         return goal[0] + (points - low) / (high - low) * (goal[1] - goal[0])
     if kind == 'kidneys':
         middle = (points.min(0) + points.max(0)) / 2
-        return middle + 1.07 * (points - middle)
+        return middle + 1.12 * (points - middle)
     if kind in ('brain', 'brainstem', 'ventricles'):
-        return points + 0.02 * (points - brain_center())
+        return points + 0.06 * (points - brain_center())
     if kind == 'ureters':
         foot = pelvic_frame()[1][2]
         points[:, 2] -= 16 * (1 - smooth(foot + 24, foot + 74, points[:, 2]))
