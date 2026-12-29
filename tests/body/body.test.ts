@@ -81,7 +81,7 @@ describe.each([man, woman])('$sex tissue grid', (anatomy) => {
       cutLayer({ anatomy, arms: true }, z).organ.forEach((o, v) => { if (o !== OUTSIDE && raised.organ[v] === OUTSIDE) removed.add(ORGAN_IDS[o]); });
     }
     expect(removed.has('arms')).toBe(true);
-    for (const id of removed) expect(['arms', 'muscle', 'fat', 'skin', 'arteries', 'veins', 'ribs']).toContain(id);
+    for (const id of removed) expect(['arms', 'muscle', 'fat', 'skin', 'arteries', 'veins', 'nerves', 'lymph', 'ligaments', 'cartilage', 'ribs']).toContain(id);
   });
   it('raises the arms unless asked not to', () => {
     const down = cutLayer({ anatomy, arms: true }, 100);

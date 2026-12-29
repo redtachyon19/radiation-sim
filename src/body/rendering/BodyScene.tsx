@@ -11,6 +11,9 @@ import { tumorOf, type Sex, type TumorSite } from '../model/anatomy.ts';
 import type { LayerName, Piece } from '../model/layers.ts';
 import type { Mesh as Surface } from '../model/mesh.ts';
 import { ORGANS, type OrganId } from '../model/organs.ts';
+import { drawLobules } from './fat.ts';
+import { drawFibers } from './fibers.ts';
+import { surfaceMaterial } from './surface.ts';
 import { disposeMaterial, isStrands, setSweat, texturedMaterial, wispyMaterial, type Sweat } from './skin.ts';
 
 export interface Extra { id: string; surface: Surface; color: string; opacity: number }
@@ -21,9 +24,9 @@ export type SkinStyle = 'solid' | 'half' | 'faint';
 interface Stage { body: Group; extras: Group; plane: Mesh; draw: () => void; renderer: WebGLRenderer; environment: () => Texture; studio: (look: SkinStyle) => void }
 
 const COVER: ReadonlySet<OrganId> = new Set(['skin', 'hair']);
-const GLOSS: Partial<Record<OrganId, number>> = { hair: 0.42, eyes: 0.2, skin: 0.62, muscle: 0.55 };
+const GLOSS: Partial<Record<OrganId, number>> = { hair: 0.42, eyes: 0.2, skin: 0.62, muscle: 0.55, fat: 0.5 };
 const LAYER_OF: Partial<Record<OrganId, LayerName>> = {
-  skin: 'skin', hair: 'skin', muscle: 'muscles', arteries: 'vessels', veins: 'vessels',
+  skin: 'skin', hair: 'skin', fat: 'fat', muscle: 'muscles', arteries: 'vessels', veins: 'vessels', nerves: 'vessels', lymph: 'vessels', ligaments: 'skeleton',
   skull: 'skeleton', spine: 'skeleton', ribs: 'skeleton', cartilage: 'skeleton', pelvis: 'skeleton', femurs: 'skeleton', legs: 'skeleton', arms: 'skeleton',
 };
 const layerOf = (organ: OrganId): LayerName => LAYER_OF[organ] ?? 'organs';
@@ -80,7 +83,14 @@ function pieceMesh(piece: Piece, s: Stage): Mesh {
     return mesh;
   }
   const g = geometry(piece.positions, piece.indices);
-  const material = new MeshStandardMaterial({ roughness: GLOSS[piece.organ] ?? 0.6, side: DoubleSide });
+  const wet = piece.colors ? null : surfaceMaterial(piece.organ);
+  const material: MeshStandardMaterial = wet ?? new MeshStandardMaterial({ roughness: GLOSS[piece.organ] ?? 0.6 });
+  material.side = DoubleSide;
+  if (piece.fibers) {
+    g.setAttribute('fiber', new BufferAttribute(piece.fibers, 4));
+    drawFibers(material);
+  }
+  if (piece.organ === 'fat') drawLobules(material);
   if (piece.colors) {
     const linear = new Float32Array(piece.colors.length);
     const c = new Color();
@@ -92,7 +102,7 @@ function pieceMesh(piece: Piece, s: Stage): Mesh {
   }
   const mesh = new Mesh(g, material);
   mesh.name = piece.organ;
-  mesh.userData = { title: piece.title, painted: !!piece.colors };
+  mesh.userData = { title: piece.title, painted: !!piece.colors, wet: !!wet };
   return mesh;
 }
 
@@ -242,13 +252,18 @@ export function BodyScene({ sex, tumor = null, visible, selected = null, colors,
     for (const mesh of s.body.children as Mesh[]) {
       const m = mesh.material as MeshStandardMaterial;
       const organ = mesh.name as OrganId;
-      const { title, painted, texture = null } = mesh.userData as { title: string; painted: boolean; texture?: string | null };
+      const { title, painted, wet = false, texture = null } = mesh.userData as { title: string; painted: boolean; wet?: boolean; texture?: string | null };
       const cover = COVER.has(organ);
       const eyeInSkin = organ === 'eyes' && painted;
       const chosen = !cover && selected?.organ === organ && (organ !== 'muscle' || selected.title === title);
       const dim = !!selected && !cover && !COVER.has(selected.organ) && !chosen;
       const faint = cover && skin === 'faint';
       mesh.visible = visible.has(organ) || (eyeInSkin && visible.has('skin') && skin !== 'faint');
+      // The fat comes as two closed halves, so the half view leaves out one and shows how thick the other is.
+      if (organ === 'fat' && skin === 'half') {
+        if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+        mesh.visible &&= mesh.geometry.boundingSphere!.center.x > 0;
+      }
       if (!painted) m.color.set(colors?.[organ] ?? ORGANS[organ].color);
       m.opacity = faint ? 0.14 : dim ? 0.22 : 1;
       m.transparent = m.opacity < 1;
@@ -258,8 +273,8 @@ export function BodyScene({ sex, tumor = null, visible, selected = null, colors,
       const inside = skin === 'half' && !cover && !painted;
       mesh.receiveShadow = !m.transparent && !inside;
       if (!cover && !painted) {
-        m.envMap = inside ? s.environment() : null;
-        m.envMapIntensity = 0.2;
+        m.envMap = inside || wet ? s.environment() : null;
+        m.envMapIntensity = !wet ? 0.2 : (m as MeshPhysicalMaterial).clearcoat < 0.2 ? 0.08 : 0.3;
       }
       // Single strands are thinner than the shadow map can draw, and would leave dots on her face.
       mesh.castShadow = !m.transparent && (!isStrands(texture) || texture === 'strands');

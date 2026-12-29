@@ -52,9 +52,13 @@ BodyParts3D has no woman. MakeHuman has a good female skin and nothing inside. S
 4. **Carry the inside along.** The movement of the skin is spread smoothly through the space inside, the way heat spreads through metal. Each bone, muscle and organ moves with it. This is in `place.py`.
 5. **Keep everything under the skin.** Anything that ends up closer than 2.5 mm to the surface is pushed in.
    Her bones do not go through that warp. Each keeps its shape and is only turned, moved and sized between her joints, in `bones.py`.
+   Her muscles do not either. In `flesh.py` each one moves with the bones it lies on and is then fitted under her skin. The abs follow the grooves of the model's belly, the muscles around the mouth follow her lips, and the muscles of the arm and trunk are kept apart at the armpit. `fibers.py` works out which way the fibers of every muscle run and where it turns into white tendon.
+   In `hips.py` the muscles of her hips and upper thighs grow outward from the thigh bone until only a normal layer of fat is left under her skin.
+   In `groin.py` the lower edge of her belly wall ends on the ligament of the groin, with the muscles that bend the hip right behind it.
+   Her organs move with the bones around them too, in `organs.py`: the brain with the skull, the lungs with the ribs. The milk glands are made in `glands.py`: round lobes around the nipple, between her skin and chest muscles, each with a duct that ends at the nipple.
 6. **Draw the visible skin.** The 3D view shows the model itself, with its own color, relief and roughness textures, and hair with see-through strands. A switch above the view adds sweat, using the model's own sweat maps. This is in `panam.py` and `src/body/rendering/skin.ts`.
 
-Her ribs follow the chest wall and not the breasts. Her muscles are set a little deeper, and the space becomes fat. The prostate, testes, seminal vesicles and penis are removed, the uterus, cervix, ovaries, tubes and milk glands are lined up using the pubic bone and sacrum, and the vagina and urethra are shaped here to connect them. The bladder and bowel are moved so that they do not run through the uterus.
+Her ribs follow the chest wall and not the breasts. The prostate, testes, seminal vesicles and penis are removed, the uterus, cervix, ovaries, tubes and milk glands are lined up using the pubic bone and sacrum, and the vagina and urethra are shaped here to connect them. The bladder and bowel are moved so that they do not run through the uterus.
 
 ![The digital woman without her skin](images/body-female.png)
 
@@ -96,7 +100,24 @@ ICRP Publication 89 describes a reference man of 176 cm and a reference woman of
 | Spleen | 0.21 kg | 0.15 kg | 0.14 kg | 0.13 kg |
 | Uterus with cervix | | | 0.05 kg | 0.08 kg |
 
+The 3D view has a layer for the fat under the skin, made from the tissue grid by `fat.py`. It is at least 2.4 mm thick everywhere, so it can cover a muscle that lies closer to the skin than that.
+
 Fat is 34% of the man's weight and 36% of the woman's, more than is typical. Every space the source leaves empty is filled with fat, including some that would hold small vessels, nerves and connective tissue.
+
+## What was added to the woman
+
+The sources lack some parts, so `extra.py` builds them after everything else is in place:
+
+| File | What it makes | How |
+|---|---|---|
+| `throat.py` | Thyroid, salivary glands, tongue, throat, voice box, aortic valve | Simple shapes pressed into the room between the bones and muscles. The voice box and the valve come from HuBMAP. |
+| `net.py` | Vessels of the limbs, head, chest wall, gut and liver, and the main nerves | Each one takes the cheapest way between landmarks, where gaps between muscles are cheap and bone is expensive (`ways.py`). The liver's vessels come from HuBMAP. |
+| `lymph.py` | Lymph nodes by group, the channels between them and the thoracic duct | Each node starts at the usual place of its group and moves to the nearest free spot. It needs the vessels from `net.py`. |
+| `joints.py` | Ligaments, the pads in the knees, joint cartilage | Bands between two places on two bones, and thin layers where two bones face each other |
+
+`solids.py` runs `extra.py` by itself. To change only these parts, run `extra.py` with `throat`, `net`, `joints` or `lymph`, then `solids.py --extra`.
+
+The bumps, color patches and wet film on the organs in the 3D view are drawn by `src/body/rendering/surface.ts`. They are for looks only.
 
 ## What the tissues are made of
 
@@ -114,7 +135,8 @@ Each of the 14 materials has a density and a list of chemical elements, taken fr
 
 - The man is one particular body, not an average. The woman is a designed body, not a real person.
 - The woman's bones, muscles and organs are male ones, stretched to fit a skin they were not measured with.
-- Small vessels, nerves and lymph nodes are missing.
+- The smallest vessels and nerves are missing. The man has only the vessels of his trunk, and no nerves, ligaments or lymph nodes.
+- The woman's limb vessels, nerves, ligaments and lymph nodes are placed by rule, not scanned. They follow the usual course, but no real person's exact one.
 - Each organ has one or two materials. Real organs vary inside.
 - Curved edges are made of 1 mm steps. [Accuracy](accuracy.md#measuring) shows how little this changes a ray.
 - Nothing moves. There is no breathing or heartbeat.

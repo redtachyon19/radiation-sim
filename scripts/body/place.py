@@ -8,7 +8,6 @@ from human import base, person, smooth_mesh, split
 from parts import SEX
 
 FREE = ('testes', 'reproductive', 'urethra', 'skin', 'hair', 'omit')
-SLIM = 2.0
 ROOM = 9.0
 INNER = ('lungs', 'trachea', 'bronchi', 'heart', 'liver', 'gallbladder', 'stomach', 'spleen', 'pancreas', 'kidneys', 'ureters',
          'glands', 'bowel', 'esophagus', 'arteries', 'veins')
@@ -46,14 +45,13 @@ def depth(flat=True):
     return field, np.stack(np.gradient(field, CELL))
 
 
-def settle(points, slim, room):
+def settle(points, room):
     field, slope = depth()
     at = ((points - CORNER) / CELL - 0.5).T
     d = ndi.map_coordinates(field, at, order=1, mode='nearest')
     inward = np.stack([ndi.map_coordinates(s, at, order=1, mode='nearest') for s in slope], 1)
     inward /= np.maximum(0.3, np.linalg.norm(inward, axis=1))[:, None]
     goal = np.where(d < 5, 2.5 + (np.maximum(d, -6) + 6) * 2.5 / 11, d)
-    goal = goal + slim * np.clip(1 - goal / 45, 0, 1)
     goal = goal - room * np.clip((goal - 6) / 14, 0, 1) * np.clip((95 - goal) / 40, 0, 1) * np.clip(points[:, 2] / 40 - 21, 0, 1) * np.clip(34 - points[:, 2] / 40, 0, 1)
     return points + (goal - d)[:, None] * inward
 
@@ -92,8 +90,11 @@ def place(name, kind, corners):
     if kind in bones.KINDS:
         points = bones.place_bone(name, corners.reshape(-1, 3))
         return (tuck(points, 1.5, 6.0) if kind == 'nose' or name.endswith('nasal bone') else points).reshape(corners.shape)
-    points = warp()(corners.reshape(-1, 3))
-    if kind not in FREE:
-        points = settle(points, SLIM if kind in ('muscle', 'tendons') else 0, ROOM if kind in INNER else 0)
+    # The diaphragm lies between the lungs and the liver, so it has to move just as they do.
+    if kind in ('muscle', 'tendons') and name != 'diaphragm':
+        import flesh
+        return flesh.fit(corners.reshape(-1, 3), name).reshape(corners.shape)
     import female
+    import organs
+    points = organs.fit(name, kind, corners.reshape(-1, 3)) if kind not in FREE else warp()(corners.reshape(-1, 3))
     return female.arrange(kind, points).reshape(corners.shape)

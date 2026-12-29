@@ -8,14 +8,14 @@ import { ORGANS, ORGAN_IDS, belongsTo, organIndex, type OrganGroup, type OrganId
 import { BodyScene, type Picked, type SkinStyle, type Sweat } from './rendering/BodyScene.tsx';
 import { useAnatomy } from './useAnatomy.ts';
 
-const groupOf = (id: OrganId): OrganGroup => (ORGANS[id].group === 'target' ? 'organ' : ORGANS[id].group);
+const groupOf = (id: OrganId): OrganGroup => (id === 'fat' ? 'outside' : ORGANS[id].group === 'target' ? 'organ' : ORGANS[id].group);
 const LISTED = ORGAN_IDS.filter((id) => id !== 'tumor' && groupOf(id) !== 'filling');
 const inGroup = (...groups: OrganGroup[]) => LISTED.filter((id) => groups.includes(groupOf(id)));
-const GROUPS = [['Outside', 'outside'], ['Skeleton', 'skeleton'], ['Organs', 'organ'], ['Vessels', 'vessel']] as const;
+const GROUPS = [['Outside', 'outside'], ['Skeleton', 'skeleton'], ['Organs', 'organ'], ['Vessels, nerves and lymph', 'vessel']] as const;
 const MAIN: Partial<Record<OrganId, MaterialName>> = {
   skin: 'skin', skull: 'bone', spine: 'spongiosa', ribs: 'bone', cartilage: 'cartilage', pelvis: 'spongiosa', femurs: 'bone', legs: 'bone', arms: 'bone', brain: 'brain', brainstem: 'brain',
   eyes: 'water', cord: 'brain', airway: 'air', lungs: 'lung', heart: 'blood', liver: 'liver', gallbladder: 'water', stomach: 'water', spleen: 'liver',
-  kidneys: 'muscle', bladder: 'water', arteries: 'blood', veins: 'blood', muscle: 'muscle',
+  kidneys: 'muscle', bladder: 'water', arteries: 'blood', veins: 'blood', muscle: 'muscle', fat: 'fat',
 };
 const BOX = { nx: 700, ny: 330, nz: 1, d: 0.1, x0: -HALF_WIDTH, y0: -16.5, z0: 0 };
 

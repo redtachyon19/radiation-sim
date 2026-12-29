@@ -1,8 +1,13 @@
 import gzip
+import os
 import json
+import re
 import sys
 from multiprocessing import get_context
 from pathlib import Path
+
+# Apple's math library locks up in divided work when it uses several threads.
+os.environ.setdefault('VECLIB_MAXIMUM_THREADS', '1')
 
 import fast_simplification
 import numpy as np
@@ -20,12 +25,12 @@ Pool = get_context('fork').Pool
 OUT = Path(__file__).resolve().parents[2] / 'src/body/data' / SEX
 CENTER = np.array([0.0, -98.0, -14.0])
 LAYERS = {
-    'muscles': (('muscle', 'tendons'), 240_000),
-    'skeleton': (('skull', 'teeth', 'nose', 'larynx', 'cartilage', 'discs', 'spine', 'ribs', 'pelvis', 'femurs', 'legs', 'arms'), 190_000),
+    'muscles': (('muscle', 'tendons'), 270_000),
+    'skeleton': (('skull', 'teeth', 'nose', 'larynx', 'cartilage', 'discs', 'spine', 'ribs', 'pelvis', 'femurs', 'legs', 'arms', 'ligaments'), 190_000),
     'organs': (('brain', 'brainstem', 'eyes', 'trachea', 'bronchi', 'esophagus', 'lungs', 'heart', 'liver', 'gallbladder', 'stomach', 'spleen',
                 'pancreas', 'kidneys', 'ureters', 'glands', 'bowel', 'bladder', 'rectum', 'prostate', 'testes', 'reproductive', 'urethra', 'uterus',
-                'cervix', 'tubes', 'ovaries', 'vagina', 'glandular'), 170_000 if SEX == 'male' else 200_000),
-    'vessels': (('arteries', 'veins'), 60_000),
+                'cervix', 'tubes', 'ovaries', 'vagina', 'glandular', 'thyroid', 'salivary', 'tongue', 'throat'), 170_000 if SEX == 'male' else 200_000),
+    'vessels': (('arteries', 'veins', 'nerves', 'lymph'), 60_000),
 }
 NIPPLES = np.array([[107.0, -214.0, 1226.5], [-107.0, -214.0, 1226.5]])
 SIZE = 1727 / 1656 if SEX == 'male' else 1784 / 1600
@@ -65,17 +70,24 @@ def reduce_part(job):
     return small, outward(small, light)
 
 
+def fiber_part(job):
+    from fibers import fibers
+    return fibers(*job)
+
+
 def area(file):
     t = triangles(file)
     return float(np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1).sum() / 2), len(t)
 
 
-def save_layer(name, parts):
+def save_layer(name, parts, fibers=None):
     header, positions, colors, indices = [], [], [], []
     v = i = 0
     for organ, title, points, faces, color in parts:
         used, faces = np.unique(faces, return_inverse=True)
         faces = faces.reshape(-1, 3)
+        if fibers:
+            fibers[len(header)] = fibers[len(header)][used]
         assert len(used) < 65536, (title, len(used))
         points = (points[used] - CENTER) / 10 * SIZE
         header.append([organ, title, v, len(used), i, faces.size])
@@ -88,10 +100,16 @@ def save_layer(name, parts):
     low = points.min(0)
     scale = float((points.max(0) - low).max() / 65535)
     painted = colors[0] is not None
-    meta = json.dumps(dict(origin=low.round(5).tolist(), scale=scale, vertices=v, indices=i, painted=painted, parts=header)).encode()
+    lines = b''
+    if fibers:
+        packed = np.concatenate(fibers)
+        packed[:, :3] = ((packed[:, :3] - CENTER) / 10 * SIZE - low) / scale
+        packed[:, 3] *= 65535
+        lines = np.clip(np.round(packed), 0, 65535).astype('<u2').tobytes()
+    meta = json.dumps(dict(origin=low.round(5).tolist(), scale=scale, vertices=v, indices=i, painted=painted, fibers=bool(fibers), parts=header)).encode()
     meta += b' ' * (-(len(meta) + 4) % 4)
     blob = b''.join([len(meta).to_bytes(4, 'little'), meta, np.round((points - low) / scale).astype('<u2').tobytes(),
-                     np.concatenate(indices).astype('<u2').tobytes(), np.concatenate(colors).tobytes() if painted else b''])
+                     np.concatenate(indices).astype('<u2').tobytes(), np.concatenate(colors).tobytes() if painted else b'', lines])
     (OUT / f'{name}.bin').write_bytes(gzip.compress(blob, 9, mtime=0))
     heavy = sorted(parts, key=lambda p: -len(p[3]))[:3]
     print([(p[1], len(p[3])) for p in heavy])
@@ -221,18 +239,42 @@ def woman_skin(tissue):
     save_layer('skin', pieces)
 
 
-def anatomy(tissue):
+def anatomy(tissue, only=None):
     parts = [p for p in load_parts() if not any(p[2] == k for k in ('skin', 'hair', 'omit', 'gums', 'ventricles')) and p[1] != 'eyeball']
     if SEX == 'female':
+        import organs
         depth()
+        depth(False)
+        organs.prepare()
+    import fibers
+    fibers.skeleton()
     with Pool(5) as pool:
         for name, (kinds, budget) in LAYERS.items():
+            if only and name not in only:
+                continue
             mine = [p for p in parts if p[2] in kinds]
             sizes = pool.map(area, [p[0] for p in mine], chunksize=4)
             weights = np.array([a ** 0.6 for a, _ in sizes])
-            counts = np.minimum([n for _, n in sizes], np.maximum(160, budget * weights / weights.sum())).astype(int)
+            if name == 'muscles':
+                # The bands between the abs and the muscles of the mouth need small triangles.
+                from truth import FACE
+                weights *= [8 if 'rectus abdominis' in p[1] or p[1] == 'linea alba' else 6 if re.search(FACE, p[1]) else 1 for p in mine]
+            counts = np.minimum([n for _, n in sizes], np.maximum(420 if name == 'muscles' else 160, budget * weights / weights.sum())).astype(int)
+            made = np.array([str(p[0]).startswith('extra') for p in mine])
+            if made.any():
+                # What extra.py makes is already light, except for what it cuts out of small cells.
+                own = budget * weights / weights[~made].sum()
+                full = np.array([n for _, n in sizes])
+                counts = np.where(made, np.where(np.array([p[2] in ('arteries', 'veins', 'nerves', 'ligaments', 'lymph') for p in mine]), full, np.minimum(full, np.maximum(900, 1.6 * own))), np.minimum(full, np.maximum(160, own))).astype(int)
+            if name == 'organs':
+                # The small round lobes of the milk glands need more triangles than their size gives them.
+                counts = [24_000 if p[1].endswith('milk glands') else 9_000 if p[1].endswith('milk ducts') else c for p, c in zip(mine, counts)]
             meshes = pool.map(reduce_part, [(p[0], int(c)) for p, c in zip(mine, counts)], chunksize=2)
             out = [(STRUCTURE[p[2]], p[1].capitalize(), *m, None) for p, m in zip(mine, meshes)]
+            if name == 'muscles':
+                from fibers import open_sheath
+                belly = np.concatenate([o[2] for o in out if 'rectus abdominis' in o[1].lower()])
+                out = [(*o[:2], *open_sheath(o[2], o[3], belly), o[4]) if o[1].lower().endswith(('external oblique', 'internal oblique', 'transversus abdominis')) else o for o in out]
             if name == 'organs':
                 cord = tissue['organ'] == ORGAN['cord']
                 box = ndi.find_objects(cord.astype(np.uint8))[0]
@@ -240,13 +282,17 @@ def anatomy(tissue):
                 p, f = contour(field, 0.5, STEP, LOW + (np.array([s.start for s in box]) - 3) * STEP)
                 p, f = simplify(p, f, 4000)
                 out.append(('cord', 'Spinal cord', p, outward(p, f), None))
-            save_layer(name, out)
+            save_layer(name, out, pool.map(fiber_part, [(o[2], o[3], p[1], p[2], belly) for o, p in zip(out, mine)], chunksize=4) if name == 'muscles' else None)
 
 
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    tissue = dict(np.load(CACHE / 'tissues.npz'))
     stages = sys.argv[1:] or ['grid', 'skin', 'anatomy']
+    # One or more layers of the 3D view on their own, such as: export.py organs vessels
+    if set(stages) <= set(LAYERS):
+        anatomy(dict(np.load(CACHE / 'tissues.npz')) if 'organs' in stages else None, stages)
+        sys.exit()
+    tissue = dict(np.load(CACHE / 'tissues.npz'))
     if 'grid' in stages:
         grid_file(tissue)
     if 'skin' in stages:

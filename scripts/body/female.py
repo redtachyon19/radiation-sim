@@ -22,6 +22,7 @@ ADDED = {
     'ducts-right': ('3d-vh-f-mammary-gland-r', r'ducts|sinuses', 'glandular', 'Right milk ducts'),
     'vagina': (None, None, 'vagina', 'Vagina'),
     'urethra': (None, None, 'urethra', 'Urethra'),
+    'symphysis': ('', '', 'cartilage', 'Pubic symphysis'),
 }
 
 def smooth(a, b, x):
@@ -52,9 +53,9 @@ def landmarks(pubis, sacrum, middle):
 
 @lru_cache
 def pelvic_frame():
-    from parts import named, raw
-    from place import warp
-    ours = landmarks(np.concatenate([warp()(raw(f).reshape(-1, 3)) for f in named('hip bone')]), warp()(raw(named('sacrum')[0]).reshape(-1, 3)), 0)
+    from bones import cloud, place_bone
+    placed = lambda n: place_bone(n, cloud(n))
+    ours = landmarks(np.concatenate([placed(f'{side} hip bone') for side in ('left', 'right')]), placed('sacrum'), 0)
     pubis = scene('VH_F_Pelvis', r'pubis').reshape(-1, 3)
     theirs = landmarks(pubis, scene('VH_F_Pelvis', r'sacrum').reshape(-1, 3), -9)
     a, b = theirs[1] - theirs[0], ours[1] - ours[0]
@@ -68,7 +69,7 @@ def in_pelvis(points):
     from_, to, spin, size = pelvic_frame()
     local = (points - from_ - [-3.0, 0, 0]) @ spin.T
     local[..., 1:] *= size
-    return (local - [0, 35, 14]) * 1.28 + [0, 45, 16] + to * [0, 1, 1]
+    return (local - [0, 35, 14]) * 1.28 + [0, 49, 26] + to * [0, 1, 1]
 
 
 def tube(path, radii, around=28):
@@ -116,7 +117,10 @@ def make_room(points, strength=1.0):
     return center + (local * np.minimum(grow, 6)[:, None] * reach) @ axes.T
 
 
-BLADDER = np.array([[-39.0, -3, -2], [39, 36, 58]])
+# The bladder lies behind the pubic bone, below the uterus and in front of the vagina. These are its corners, from the pubic bone.
+BLADDER = np.array([[-38.0, 4, -8], [38, 31, 34]])
+# The canal that the model has, from its upper end down.
+CANAL = np.array([[0.0, -107, 836], [0, -107, 810], [0, -108, 786]])
 
 
 @lru_cache
@@ -126,30 +130,37 @@ def opening():
     return np.array([0.0, np.median(found[found[:, 2] < found[:, 2].min() + 4][:, 1]), found[:, 2].min()])
 
 
-@lru_cache
-def nipples():
-    points, _, uv = smooth_mesh(person('female'), 'body', 2)
-    found = points[(sample('aureolae', uv) > 0.6) & (points[:, 0] > 0)]
-    tip = found[found[:, 1].argsort()[:12]].mean(0)
-    return np.array([tip, tip * [-1, 1, 1]])
+def symphysis():
+    """The cartilage that joins the two hip bones at the front. The source has none, so it is made to fit between them."""
+    import bones
+    points = np.concatenate([bones.place_bone(n, bones.cloud(n)) for n in ('left hip bone', 'right hip bone')])
+    points = points[(np.abs(points[:, 0]) < 10) & (points[:, 1] < -90)]
+    low, high = np.quantile(points[:, 2], [0.03, 0.97])
+    path, wide = [], []
+    for z in np.linspace(low, high, 7):
+        y = points[np.abs(points[:, 2] - z) < 5, 1]
+        path.append([0.0, (y.min() + y.max()) / 2, z])
+        wide.append([6.5, max(3.0, np.ptp(y) / 2 - 1.5)])
+    return tube(np.array(path), wide)
 
 
 def added(key):
     model, pattern, kind, _ = ADDED[key]
     pubis = pelvic_frame()[1] * [0, 1, 1]
     if key == 'vagina':
-        mouth, end = womb()[3], opening() + [0, 0, 1]
-        return tube([mouth + [0, 0, 6], mouth, mouth * 0.5 + end * 0.5 + [0, 4, 0], end], [[13, 9], [14, 8], [13, 6], [9, 5]])
+        mouth = womb()[3]
+        return tube([mouth + [0, 0, 6], mouth, *CANAL], [[13, 9], [14, 8], [13, 7], [12, 6], [9, 5]])
     if key == 'urethra':
-        end = opening() + [0, -16, 2]
-        start = pubis + [0, 20, 6]
+        end = CANAL[2] + [0, -15, -2]
+        start = pubis + [0, 18, -4]
         return tube([start, (start + end) / 2, end], [[3.5, 3.5]] * 3, 16)
-    corners = scene(model, pattern)
+    if key == 'symphysis':
+        return symphysis()
     if kind == 'glandular':
-        nipple = scene(model, 'nipple').reshape(-1, 3).mean(0)
-        from place import tuck
-        inside = (corners - nipple) * [0.95, 0.78, 0.86] + nipples()[0 if key.endswith('left') else 1] + [0, 3, 0]
-        return tuck(inside.reshape(-1, 3)).reshape(corners.shape)
+        import glands
+        part, side = key.split('-')
+        return glands.build(part, 1 if side == 'left' else -1)
+    corners = scene(model, pattern)
     if kind in ('uterus', 'cervix'):
         import trimesh
         hull = trimesh.convex.convex_hull(corners.reshape(-1, 3))
@@ -158,55 +169,19 @@ def added(key):
     return in_pelvis(corners)
 
 
-@lru_cache
-def brain_center():
-    from parts import raw, source_parts
-    from place import warp
-    points = np.concatenate([warp()(raw(f).reshape(-1, 3)[::5]) for f, _, kind in source_parts() if kind == 'brain'])
-    return (points.min(0) + points.max(0)) / 2
-
-
-@lru_cache
-def backbone():
-    """Where the front of the spine is at each height, in steps of 10 mm."""
-    from parts import raw, source_parts
-    from place import warp
-    points = np.concatenate([warp()(raw(f).reshape(-1, 3)[::3]) for f, name, kind in source_parts() if kind == 'spine' and name.endswith('vertebra')])
-    points = points[np.abs(points[:, 0]) < 12]
-    heights = np.arange(np.ceil(points[:, 2].min() / 10) * 10, points[:, 2].max(), 10)
-    return heights, np.array([np.quantile(points[np.abs(points[:, 2] - z) < 8, 1], 0.03) for z in heights])
-
-
-def around_spine(points, keep=27.0, reach=75.0):
-    """Opens a round space for the vertebrae and lets it fade out with distance."""
-    center = np.stack([np.zeros(len(points)), np.interp(points[:, 2], *backbone()) + 19], 1)
-    away = points[:, :2] - center
-    r = np.maximum(1e-6, np.linalg.norm(away, axis=1))
-    goal = np.where(r < reach, keep + r * (1 - keep / reach), r)
-    out = points.copy()
-    out[:, :2] = center + away * (goal / r)[:, None]
-    return out
-
-
 def arrange(kind, points):
-    if kind == 'liver':
-        return around_spine(points)
     if kind == 'bladder':
         low, high = points.min(0), points.max(0)
         goal = BLADDER + pelvic_frame()[1] * [0, 1, 1]
         return goal[0] + (points - low) / (high - low) * (goal[1] - goal[0])
-    if kind == 'kidneys':
-        middle = (points.min(0) + points.max(0)) / 2
-        return middle + 1.12 * (points - middle)
-    if kind in ('brain', 'brainstem', 'ventricles'):
-        return points + 0.06 * (points - brain_center())
     if kind == 'ureters':
         foot = pelvic_frame()[1][2]
         points[:, 2] -= 16 * (1 - smooth(foot + 24, foot + 74, points[:, 2]))
     if kind == 'bowel':
         return make_room(points)
     if kind == 'rectum':
-        return make_room(points, 0.7)
+        from organs import join_canal
+        return join_canal(make_room(points, 0.7))
     return points
 
 

@@ -13,14 +13,16 @@ from solids import LOW, SHAPE, STEP, solid
 
 ORGANS = ['skin', 'fat', 'muscle', 'skull', 'spine', 'ribs', 'pelvis', 'femurs', 'legs', 'arms', 'brain', 'brainstem', 'csf', 'eyes', 'cord',
           'airway', 'esophagus', 'lungs', 'heart', 'liver', 'gallbladder', 'stomach', 'spleen', 'pancreas', 'kidneys', 'glands', 'bowel',
-          'bladder', 'rectum', 'prostate', 'testes', 'reproductive', 'arteries', 'veins', 'tumor', 'uterus', 'cervix', 'ovaries', 'vagina', 'breasts', 'cartilage']
+          'bladder', 'rectum', 'prostate', 'testes', 'reproductive', 'arteries', 'veins', 'tumor', 'uterus', 'cervix', 'ovaries', 'vagina', 'breasts', 'cartilage',
+          'thyroid', 'salivary', 'tongue', 'throat', 'nerves', 'ligaments', 'lymph']
 MATERIALS = ['air', 'lung', 'fat', 'water', 'soft', 'muscle', 'brain', 'blood', 'liver', 'cartilage', 'spongiosa', 'bone', 'titanium', 'skin', 'marrow']
 ORGAN = {name: i + 1 for i, name in enumerate(ORGANS)}
 MATERIAL = {name: i for i, name in enumerate(MATERIALS)}
 
 PAINT = [
     ('glandular', 'breasts', 'soft'),
-    ('tendons', 'muscle', 'soft'), ('muscle', 'muscle', 'muscle'), ('glands', 'glands', 'soft'), ('gums', 'skull', 'soft'),
+    ('tendons', 'muscle', 'soft'), ('muscle', 'muscle', 'muscle'), ('ligaments', 'ligaments', 'soft'), ('throat', 'throat', 'muscle'), ('tongue', 'tongue', 'muscle'),
+    ('salivary', 'salivary', 'soft'), ('thyroid', 'thyroid', 'soft'), ('nerves', 'nerves', 'soft'), ('lymph', 'lymph', 'soft'), ('glands', 'glands', 'soft'), ('gums', 'skull', 'soft'),
     ('lungs', 'lungs', 'lung'), ('liver', 'liver', 'liver'), ('gallbladder', 'gallbladder', 'water'), ('spleen', 'spleen', 'liver'),
     ('pancreas', 'pancreas', 'soft'), ('kidneys', 'kidneys', 'muscle'), ('ureters', 'kidneys', 'soft'), ('bowel', 'bowel', 'soft'),
     ('stomach', 'stomach', 'water'), ('esophagus', 'esophagus', 'soft'), ('bladder', 'bladder', 'water'), ('rectum', 'rectum', 'soft'),
@@ -191,7 +193,7 @@ def paint_layer(k):
     if 1476 < z < 1500:
         put(gap() & ((x / 13) ** 2 + ((y + 122) / 11) ** 2 < 1), 'airway', 'air')
     if 1416 < z < 1496:
-        put((o != ORGAN['spine']) & inside & ((x / 9) ** 2 + ((y + 113) / 5) ** 2 < 1), 'airway', 'air')
+        put(~is_('spine', 'throat', 'tongue', 'thyroid') & inside & ((x / 9) ** 2 + ((y + 113) / 5) ** 2 < 1), 'airway', 'air')
 
     if centers is not None and centers[0, 0] <= k <= centers[-1, 0]:
         cx = np.interp(k, centers[:, 0], centers[:, 1])
@@ -291,7 +293,7 @@ if __name__ == '__main__':
         elif kind in ('trachea', 'bronchi'):
             value[depth(mask) <= 1] = MATERIAL['soft']
         material[box][mask] = value[mask]
-        limb = any(word in name for word in man.UPPER_ARM) if SEX == 'male' else kind == 'arms' or any(word in name for word in UPPER_ARM) or (kind in ('muscle', 'tendons') and arm[box][mask].mean() > 0.6)
+        limb = any(word in name for word in man.UPPER_ARM) if SEX == 'male' else kind == 'arms' or any(word in name for word in UPPER_ARM) or (kind in ('muscle', 'tendons', 'arteries', 'veins', 'nerves', 'ligaments', 'cartilage', 'lymph') and arm[box][mask].mean() > 0.6)
         reach[box][mask] = 1 if limb else 2
     if SEX == 'female':
         back_map()

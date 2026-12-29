@@ -108,7 +108,8 @@ def load_parts():
     if SEX == 'male':
         return parts
     import female
-    return [p for p in parts if p[2] not in female.KEEP_OUT and 'pubic' not in p[1]] + [(Path(key), title.lower(), kind) for key, (_, _, kind, title) in female.ADDED.items()]
+    import extra
+    return [p for p in parts if p[2] not in female.KEEP_OUT and 'pubic' not in p[1]] + [(Path(key), title.lower(), kind) for key, (_, _, kind, title) in female.ADDED.items()] + [(Path(key), title, kind) for key, title, kind in extra.listed()]
 
 
 @lru_cache
@@ -125,6 +126,9 @@ def triangles(file):
     import place
     if SEX == 'female':
         import female
+        if str(file).startswith('extra'):
+            import extra
+            return extra.corners(str(file))
         if str(file) in female.ADDED:
             return female.added(str(file))
     return place.place(*lookup()[file], raw(file).astype(np.float64))

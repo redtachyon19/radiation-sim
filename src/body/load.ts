@@ -1,9 +1,11 @@
+import femaleFat from './data/female/fat.bin?url';
 import femaleMuscles from './data/female/muscles.bin?url';
 import femaleOrgans from './data/female/organs.bin?url';
 import femaleSkeleton from './data/female/skeleton.bin?url';
 import femaleSkin from './data/female/skin.bin?url';
 import femaleTissues from './data/female/tissues.bin?url';
 import femaleVessels from './data/female/vessels.bin?url';
+import maleFat from './data/male/fat.bin?url';
 import maleMuscles from './data/male/muscles.bin?url';
 import maleOrgans from './data/male/organs.bin?url';
 import maleSkeleton from './data/male/skeleton.bin?url';
@@ -14,8 +16,8 @@ import { readAnatomy, type Anatomy, type Sex } from './model/anatomy.ts';
 import { readLayer, type LayerName, type Piece } from './model/layers.ts';
 
 const FILES: Record<Sex, Record<LayerName | 'tissues', string>> = {
-  male: { skin: maleSkin, muscles: maleMuscles, skeleton: maleSkeleton, organs: maleOrgans, vessels: maleVessels, tissues: maleTissues },
-  female: { skin: femaleSkin, muscles: femaleMuscles, skeleton: femaleSkeleton, organs: femaleOrgans, vessels: femaleVessels, tissues: femaleTissues },
+  male: { skin: maleSkin, fat: maleFat, muscles: maleMuscles, skeleton: maleSkeleton, organs: maleOrgans, vessels: maleVessels, tissues: maleTissues },
+  female: { skin: femaleSkin, fat: femaleFat, muscles: femaleMuscles, skeleton: femaleSkeleton, organs: femaleOrgans, vessels: femaleVessels, tissues: femaleTissues },
 };
 
 async function unpack(url: string): Promise<ArrayBuffer> {

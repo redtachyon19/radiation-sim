@@ -1,5 +1,10 @@
 import pickle
+import os
+import sys
 from multiprocessing import get_context
+
+# Apple's math library locks up in divided work when it uses several threads.
+os.environ.setdefault('VECLIB_MAXIMUM_THREADS', '1')
 
 import numba as nb
 import numpy as np
@@ -52,11 +57,27 @@ def convert(part):
 
 if __name__ == '__main__':
     if SEX == 'female':
+        import organs
         import place
         place.warp()
         place.depth()
+        place.depth(False)
+        organs.prepare()
+    wanted = [p for p in load_parts() if p[2] not in ('hair', 'omit')]
+    if '--extra' in sys.argv:
+        # Only the parts from extra.py are new.
+        solids = [p for p in pickle.load(open(CACHE / 'solids.pkl', 'rb')) if not p[0].startswith('extra')]
+    else:
+        with Pool(5) as pool:
+            solids = pool.map(convert, [p for p in wanted if not str(p[0]).startswith('extra')], chunksize=8)
+        pickle.dump(solids, open(CACHE / 'solids.pkl', 'wb'))
+        if SEX == 'female':
+            # These find their way between everything else, so they come last.
+            import extra
+            extra.build()
+            wanted = load_parts()
     with Pool(5) as pool:
-        solids = pool.map(convert, [p for p in load_parts() if p[2] not in ('hair', 'omit')], chunksize=8)
+        solids += pool.map(convert, [p for p in wanted if str(p[0]).startswith('extra')], chunksize=8)
     pickle.dump(solids, open(CACHE / 'solids.pkl', 'wb'))
     volume = {}
     for _, _, kind, _, shape, bits in solids:
