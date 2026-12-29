@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import uPlot from 'uplot';
-import { INK_2, LINE, LINE_2, MONO, PANEL, SANS } from './theme.ts';
+import { CHART, SANS } from './theme.ts';
 
 export interface Series { label: string; color: string; values: ArrayLike<number>; dash?: number[] }
 
@@ -19,12 +19,12 @@ export function LineChart(p: {
   useEffect(() => {
     const el = host.current!;
     const axis = (label: string, size: number, space: number): uPlot.Axis => ({
-      stroke: INK_2, font: `11px ${MONO}`, labelFont: `11px ${SANS}`, label, labelSize: 16, labelGap: 0,
-      size, gap: 4, space, grid: { stroke: LINE, width: 1 }, ticks: { stroke: LINE_2, width: 1, size: 4 },
+      stroke: CHART.text, font: `11px ${SANS}`, labelFont: `11px ${SANS}`, label, labelSize: 16, labelGap: 0,
+      size, gap: 4, space, grid: { stroke: CHART.grid, width: 1 }, ticks: { stroke: CHART.tick, width: 1, size: 4 },
     });
     const u = new uPlot({
       width: Math.max(50, el.clientWidth), height: Math.max(50, el.clientHeight), padding: [8, 14, 0, 0], legend: { show: false },
-      cursor: { drag: { x: false, y: false }, y: false, points: { size: 8, width: 2, stroke: () => PANEL, fill: (_u: uPlot, i: number) => latest.current.series[i - 1].color } },
+      cursor: { drag: { x: false, y: false }, y: false, points: { size: 8, width: 2, stroke: () => CHART.paper, fill: (_u: uPlot, i: number) => latest.current.series[i - 1].color } },
       scales: { x: { time: false }, y: latest.current.yRange ? { range: latest.current.yRange } : {} },
       axes: [axis(p.xLabel, 24, 50), axis(p.yLabel, 44, 26)],
       series: [{}, ...p.series.map((s) => ({ label: s.label, stroke: s.color, width: 2, dash: s.dash, points: { show: false } }))],
@@ -34,7 +34,7 @@ export function LineChart(p: {
           if (at == null) return;
           const x = c.valToPos(at, 'x', true);
           c.ctx.save();
-          c.ctx.strokeStyle = INK_2;
+          c.ctx.strokeStyle = CHART.text;
           c.ctx.setLineDash([4, 4]);
           c.ctx.beginPath(); c.ctx.moveTo(x, c.bbox.top); c.ctx.lineTo(x, c.bbox.top + c.bbox.height); c.ctx.stroke();
           c.ctx.restore();

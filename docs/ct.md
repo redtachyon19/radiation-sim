@@ -2,7 +2,7 @@
 
 [README](../README.md) / CT scanner
 
-![A CT scan of the chest](images/ct.png)
+![The tumor outlined on a CT scan](images/scan.png)
 
 ## The problem
 

@@ -2,10 +2,14 @@ import { Eq, M, MethodsPage, Table } from '../../shared/prose.tsx';
 import results from '../../../results/therapy.json' with { type: 'json' };
 import type { Sex } from '../../body/model/anatomy.ts';
 import { caseById, type CaseId } from '../model/cases.ts';
+import { COVER, HOT_SPOT, LIMITS, describe } from '../model/goals.ts';
+import { structureName } from '../rendering/PlaneView.tsx';
+
+const NAMES: Record<string, string> = { lung: 'Lung', brain: 'Brain', prostate: 'Prostate', breast: 'Breast', cervix: 'Cervix' };
 
 export function Methods() {
   return (
-    <MethodsPage title="How the treatment simulator works" sections={[['idea', 'The idea'], ['photons', 'Photons, fast'], ['protons', 'Protons, fast'], ['montecarlo', 'Monte Carlo'], ['reading', 'Reading a plan'], ['check', 'Accuracy'], ['limits', 'Limits']]}>
+    <MethodsPage title="How the treatment simulator works" sections={[['idea', 'The idea'], ['photons', 'Photons, fast'], ['protons', 'Protons, fast'], ['montecarlo', 'Monte Carlo'], ['goals', 'The goals'], ['check', 'Accuracy'], ['limits', 'Limits']]}>
       <h2 id="idea">The idea</h2>
       <p>Radiation damages cells. One beam strong enough to kill a tumor would also harm everything in its path, so treatments cross several beams at the tumor. Dose is measured in gray (Gy): one joule absorbed per kilogram.</p>
       <h2 id="photons">Photons, fast</h2>
@@ -20,13 +24,12 @@ export function Methods() {
       <p>One peak is too narrow for a tumor. Several energies are stacked so that their peaks add up to a flat region, and this is repeated for a grid of thin beams that covers the tumor.</p>
       <h2 id="montecarlo">Monte Carlo</h2>
       <p>This engine takes no shortcuts with geometry. It follows millions of particles one at a time and rolls dice for each event: how far a photon travels, whether it scatters, is absorbed or makes an electron pair, and which way everything flies off. The answer is noisy at first and settles as more particles are added. It runs on several processor cores until the noise is under 3%.</p>
-      <h2 id="reading">Reading a plan</h2>
-      <ul>
-        <li><b>Prescription:</b> the dose the target should get on average. Every plan is scaled to it.</li>
-        <li><b>95% of target gets:</b> close to the prescription means no part of the tumor is missed.</li>
-        <li><b>Outside target:</b> dose added up over all healthy tissue. Lower is better.</li>
-        <li><b>How much of each organ gets a dose:</b> the target's line should stay high and then drop sharply. Every other line should fall early.</li>
-      </ul>
+      <h2 id="goals">The goals</h2>
+      <p>Every plan is scaled so that the target gets its prescription on average. It is then judged against limits. At least 95% of the target must get {100 * COVER}% of the prescription, and no healthy spot may get more than {Math.round(100 * HOT_SPOT)}% of it. Those two are this project's own. The organ limits come from published tables:</p>
+      <Table text={3} head={['Patient', 'Organ', 'Limit', 'Source']} rows={Object.entries(LIMITS).flatMap(([id, limits]) => limits.map((l) => [
+        NAMES[id], structureName(l.organ), describe(l), l.source,
+      ]))} />
+      <p>They are simplified. "Highest" means the hottest 2% of an organ, and percentages count only the part of it inside the calculated region.</p>
       <h2 id="check">Accuracy</h2>
       <p>Points agree when the two engines are within 3% of the prescription or 3 mm. Noise is that of the Monte Carlo result.</p>
       <Table head={['Case', 'Points that agree', 'Engine difference', 'Noise']} rows={results.cases.map((c) => [

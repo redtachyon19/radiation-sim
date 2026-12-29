@@ -11,9 +11,12 @@ flowchart LR
   body[body<br>man and woman, materials] --> ct[ct<br>measure and reconstruct]
   body --> therapy[therapy<br>dose engines]
   body --> view3d[3D view]
+  ct --> patient
+  therapy --> patient[patient<br>four steps]
   ct --> workers[background workers]
   therapy --> workers
   workers --> pages[pages]
+  patient --> pages
   shared[shared<br>charts, slices, controls] --> pages
 ```
 

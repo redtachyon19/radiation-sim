@@ -73,6 +73,26 @@ export function bodyDose(patient: Patient, dose: Float32Array): number {
   return sum * volume.grid.d ** 3 * 1e-3;
 }
 
+export function hotSpot(patient: Patient, dose: Float32Array): number {
+  const { volume, target, case: { prescription } } = patient;
+  const { nx, ny, nz } = volume.grid;
+  const inTarget = new Set(target);
+  let hottest = 0;
+  for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+    const v = i + nx * (j + ny * k);
+    if (dose[v] < 0.5 * prescription || inTarget.has(v) || !isInside(volume, v)) continue;
+    let [sum, count] = [0, 0];
+    for (let c = -1; c <= 1; c++) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+      const w = v + a + nx * (b + ny * c);
+      if (inTarget.has(w) || !isInside(volume, w)) continue;
+      sum += dose[w];
+      count++;
+    }
+    if (count >= 14) hottest = Math.max(hottest, sum / count);
+  }
+  return hottest;
+}
+
 export interface Agreement { passing: number; compared: number; difference: number }
 
 export function compareDoses(volume: Volume, reference: Float32Array, tested: Float32Array, prescription: number, percent = 3, distance = 0.3): Agreement {
