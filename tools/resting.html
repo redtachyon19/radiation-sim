@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Resting shape editor</title>
+<style>
+  :root { color-scheme: dark; font: 14px/1.45 system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: 340px 1fr; background: #14171b; color: #e4e7ea; }
+  aside { overflow-y: auto; padding: 20px; border-right: 1px solid #2b3138; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  h2 { font-size: 13px; margin: 22px 0 8px; color: #a9b2bb; font-weight: 600; }
+  p { margin: 0 0 8px; color: #a9b2bb; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  button { flex: 1; padding: 7px 8px; border: 1px solid #39414a; border-radius: 6px; background: #1d2227; color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }
+  button:hover { background: #262d34; }
+  button[aria-pressed=true] { background: #2b6cb0; border-color: #2b6cb0; }
+  button.main { background: #2f855a; border-color: #2f855a; }
+  label { display: grid; grid-template-columns: 1fr auto; margin: 0 0 8px; }
+  label input { grid-column: 1 / 3; width: 100%; margin: 3px 0 0; }
+  output { font-variant-numeric: tabular-nums; }
+  main { position: relative; overflow: hidden; }
+  canvas { display: block; }
+  .views { position: absolute; top: 14px; left: 14px; }
+  .views button { flex: none; }
+  #note { position: absolute; left: 14px; bottom: 14px; margin: 0; padding: 7px 10px; border-radius: 6px; background: #1d2227; }
+  #note.bad { color: #ffb27a; }
+  details { margin: 0 0 10px; }
+  summary { cursor: pointer; margin-bottom: 8px; }
+  #status { min-height: 1.5em; margin-top: 8px; }
+  @media (max-width: 800px) {
+    body { grid-template: 45vh 1fr / 1fr; }
+    main { order: -1; }
+    aside { border-right: 0; }
+  }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Resting shape</h1>
+  <p>Each size keeps its own settings. Drag the picture to turn it, scroll to zoom.</p>
+  <h2>Size to edit</h2><div class="row" id="sizes"></div>
+  <h2>Measurements</h2><div id="measures"></div><p id="result"></p>
+  <h2>Curve</h2><p>Starts straight, as in the model. Lower it here to make it hang.</p><div id="curve"></div>
+  <details><summary>Adjust each part</summary><p>Degrees below level. 90 is straight down.</p><div id="angles"></div></details>
+  <h2>Foreskin</h2><div id="hood"></div><p>Cover slides the skin forward until it closes over the tip. Below are the model's own five shapes, which only move the fold a little. They fade out as Cover goes up.</p><div id="foreskin"></div>
+  <div class="row"><button id="copy">Use this curve and foreskin for all sizes</button></div>
+  <h2>Finish</h2>
+  <label style="display:block">Size that the app uses <select id="use"></select></label>
+  <div class="row"><button id="model">Back to the model's shape</button><button id="reset">Undo changes</button><button id="save" class="main">Save</button></div>
+  <p id="status" role="status"></p>
+</aside>
+<main><div class="row views" id="views"></div><p id="note"></p></main>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const el = (id) => document.getElementById(id);
+const get = async (url) => { const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error(url); return r.json(); };
+const [skin, saved] = await Promise.all([get('/.cache/editor/resting-skin.json'), get('/scripts/body/resting.json')]).catch((e) => {
+  el('status').textContent = 'The skin is missing. Run: python3 scripts/body/resting.py';
+  throw e;
+});
+const NAMES = { small: 'Small', normal: 'Normal', large: 'Large' };
+let state = structuredClone(saved);
+let last = structuredClone(saved);
+let size = state.use;
+
+const count = skin.points.length / 3;
+const shaft = Array.from({ length: count }, (_, i) => skin.share.slice(i * 7, i * 7 + 7).reduce((a, b) => a + b, 0));
+
+/** The same sums as `rest` in scripts/body/resting.py. Works in mm of the model. */
+function rest(s) {
+  const { line, cm } = skin;
+  const p = Float64Array.from(skin.points);
+  const share = Float64Array.from(skin.share);
+  const whole = Math.max(1, s.foreskin.reduce((a, b) => a + b, 0));
+  s.foreskin.forEach((amount, n) => { if (amount) skin.foreskin[n].forEach((d, i) => { p[i] += (1 - s.hood) * (amount / whole) * d; }); });
+  if (s.hood) {
+    const marks = [0, ...skin.stages];
+    const k = Math.max(0, marks.findIndex((m) => m >= s.hood) - 1);
+    const f = (s.hood - marks[k]) / (marks[k + 1] - marks[k]);
+    for (const [tables, to] of [[skin.hood, p], [skin.hoodShare, share]]) {
+      if (k) tables[k - 1].forEach((d, i) => { to[i] += (1 - f) * d; });
+      tables[k].forEach((d, i) => { to[i] += f * d; });
+    }
+  }
+  const total = line.slice(1).reduce((n, b, k) => n + Math.hypot(...b.map((v, i) => v - line[k][i])), 0) * cm;
+  const short = (s.length * s.scale + skin.inside) / total;
+  const thin = (s.girth * s.scale) / (skin.girth * cm);
+  const out = Float64Array.from(p);
+  let at = line[0];
+  s.angles.forEach((degrees, k) => {
+    const a = (degrees * Math.PI) / 180;
+    const [c, n] = [Math.cos(a), Math.sin(a)];
+    const wide = [(s.base + thin) / 2, thin, thin, thin, thin, (thin * (1 + s.tip)) / 2, thin * s.tip][k];
+    const turn = (x, y, z) => [wide * x, c * short * y - n * wide * z, n * short * y + c * wide * z];
+    for (let i = 0; i < count; i++) {
+      const w = share[i * 7 + k];
+      if (!w) continue;
+      const q = turn(p[i * 3] - line[k][0], p[i * 3 + 1] - line[k][1], p[i * 3 + 2] - line[k][2]);
+      for (let j = 0; j < 3; j++) out[i * 3 + j] += w * (q[j] + at[j] - p[i * 3 + j]);
+    }
+    const step = turn(...line[k + 1].map((v, i) => v - line[k][i]));
+    at = at.map((v, i) => v + step[i]);
+  });
+  return out;
+}
+window.rest = rest;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#14171b');
+const camera = new THREE.PerspectiveCamera(32, 1, 1, 400);
+camera.up.set(0, 0, 1);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+document.querySelector('main').prepend(renderer.domElement);
+const controls = new OrbitControls(camera, renderer.domElement);
+const geometry = new THREE.BufferGeometry();
+const place = new Float32Array(count * 3);
+geometry.setAttribute('position', new THREE.BufferAttribute(place, 3));
+geometry.setIndex(skin.triangles);
+// Plain clay, so that only the shape is judged.
+scene.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: '#b9a99c', roughness: 0.8, side: THREE.DoubleSide })));
+scene.add(new THREE.HemisphereLight('#ffffff', '#555a60', 1.6));
+const lamp = new THREE.DirectionalLight('#ffffff', 2.2);
+lamp.position.set(-25, -40, 35);
+scene.add(lamp);
+
+const middle = new THREE.Vector3(0, skin.line[1][1] * skin.cm, skin.line[0][2] * skin.cm - 4);
+const VIEWS = { Front: [0, -1, 0.05], Side: [1, -0.02, 0.02], Angle: [0.7, -0.8, 0.2], Below: [0.1, -0.6, -0.8] };
+const look = (name) => { controls.target.copy(middle); camera.position.copy(middle).addScaledVector(new THREE.Vector3(...VIEWS[name]).normalize(), 48); controls.update(); draw(); };
+const draw = () => renderer.render(scene, camera);
+controls.addEventListener('change', draw);
+new ResizeObserver(([{ contentRect: r }]) => {
+  renderer.setPixelRatio(devicePixelRatio);
+  renderer.setSize(r.width, r.height);
+  camera.aspect = r.width / r.height;
+  camera.updateProjectionMatrix();
+  draw();
+}).observe(document.querySelector('main'));
+
+/** How far the hanging part sinks into the scrotum, in mm. Below 0 is a gap. */
+const still = [...Array(count).keys()].filter((i) => shaft[i] < 0.01 && Math.abs(skin.points[i * 3]) < 25 && skin.points[i * 3 + 2] < skin.line[0][2] + 4 && skin.points[i * 3 + 2] > skin.line[0][2] - 100);
+function sunk() {
+  let worst = -Infinity;
+  for (let i = 0; i < count; i++) {
+    if (shaft[i] < 0.98) continue;
+    let front = Infinity;
+    for (const j of still) if ((place[i * 3] - place[j * 3]) ** 2 + (place[i * 3 + 2] - place[j * 3 + 2]) ** 2 < 0.85) front = Math.min(front, place[j * 3 + 1]);
+    if (front < Infinity) worst = Math.max(worst, (place[i * 3 + 1] - front) * 10);
+  }
+  return worst;
+}
+
+function shape() {
+  rest(state.sizes[size]).forEach((v, i) => { place[i] = v * skin.cm; });
+  geometry.attributes.position.needsUpdate = true;
+  geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+  draw();
+  const { length, girth, scale } = state.sizes[size];
+  const large = Math.max(length, girth) * scale > 13;
+  el('result').textContent = `Final size: ${(length * scale).toFixed(1)} cm long, ${(girth * scale).toFixed(1)} cm around.${large ? ' The app takes up to 13 cm, so scale it down when the proportions are right.' : ''}`;
+  const deep = sunk();
+  el('note').className = deep > 1.5 ? 'bad' : '';
+  el('note').textContent = deep > 1.5 ? `Sinks about ${deep.toFixed(0)} mm into the scrotum. Give it a longer curve or lower it less.` : 'Clear of the scrotum.';
+}
+
+const slider = (box, name, min, max, step, unit, read, write) => {
+  const label = document.createElement('label');
+  const [text, value, input] = [document.createElement('span'), document.createElement('output'), document.createElement('input')];
+  text.textContent = name;
+  Object.assign(input, { type: 'range', min, max, step, value: read() });
+  const show = () => { value.textContent = `${read()}${unit}`; };
+  input.oninput = () => { write(+input.value); show(); el('status').textContent = 'Not saved yet'; shape(); };
+  show();
+  label.append(text, value, input);
+  box.append(label);
+};
+const press = (box, items, chosen, pick) => box.replaceChildren(...items.map(([id, text]) => {
+  const b = document.createElement('button');
+  b.textContent = text;
+  if (chosen !== undefined) b.setAttribute('aria-pressed', String(id === chosen));
+  b.onclick = () => pick(id);
+  return b;
+}));
+
+function panel() {
+  const s = state.sizes[size];
+  const field = (box, name, key, ...range) => slider(box, name, ...range, () => s[key], (v) => { s[key] = v; });
+  for (const id of ['measures', 'curve', 'hood', 'foreskin', 'angles']) el(id).replaceChildren();
+  press(el('sizes'), Object.entries(NAMES), size, (id) => { size = id; panel(); });
+  // Large sizes are for working out the proportions. The app only takes a resting size.
+  field(el('measures'), 'Length', 'length', 2, 30, 0.1, ' cm');
+  field(el('measures'), 'Girth', 'girth', 2, 30, 0.1, ' cm');
+  slider(el('measures'), 'Scale both together', 10, 200, 1, '%', () => Math.round(s.scale * 100), (v) => { s.scale = v / 100; });
+  field(el('measures'), 'Thickness where it meets the body', 'base', 0.2, 3, 0.01, '');
+  field(el('measures'), 'Tip compared with the shaft', 'tip', 0.3, 2, 0.01, '');
+  // The bend grows evenly along the curve and then stays the same to the tip.
+  const curve = { down: s.angles[6], reach: Math.max(1, s.angles.findIndex((a) => a >= s.angles[6]) + 1) };
+  if (!curve.down) curve.reach = 4;
+  const bend = () => { s.angles = s.angles.map((_, k) => Math.round(curve.down * Math.min(1, (k + 1) / curve.reach))); parts(); };
+  slider(el('curve'), 'How far down it hangs', 0, 100, 1, '°', () => curve.down, (v) => { curve.down = v; bend(); });
+  slider(el('curve'), 'Length of the curve', 1, 7, 0.1, ' parts', () => curve.reach, (v) => { curve.reach = v; bend(); });
+  const parts = () => {
+    el('angles').replaceChildren();
+    s.angles.forEach((_, k) => slider(el('angles'), k === 0 ? 'Base' : k === 6 ? 'Tip' : `Part ${k + 1}`, 0, 110, 1, '°', () => s.angles[k], (v) => { s.angles[k] = v; }));
+  };
+  parts();
+  slider(el('hood'), 'Cover', 0, 100, 1, '%', () => Math.round(s.hood * 100), (v) => { s.hood = v / 100; });
+  s.foreskin.forEach((_, k) => slider(el('foreskin'), `Shape ${k + 1}${k === 0 ? ', least forward' : k === 4 ? ', most forward' : ''}`, 0, 100, 1, '%', () => Math.round(s.foreskin[k] * 100), (v) => { s.foreskin[k] = v / 100; }));
+  el('use').replaceChildren(...Object.entries(NAMES).map(([id, text]) => new Option(text, id, false, id === state.use)));
+  shape();
+}
+
+press(el('views'), Object.keys(VIEWS).map((v) => [v, v]), undefined, look);
+el('use').onchange = (e) => { state.use = e.target.value; el('status').textContent = 'Not saved yet'; };
+el('copy').onclick = () => {
+  const { angles, foreskin, hood } = state.sizes[size];
+  for (const s of Object.values(state.sizes)) Object.assign(s, { angles: [...angles], foreskin: [...foreskin], hood });
+  el('status').textContent = 'Copied to all sizes. Not saved yet';
+};
+el('model').onclick = () => {
+  Object.assign(state.sizes[size], { base: 1, tip: 1, hood: 0, angles: Array(7).fill(0), foreskin: Array(5).fill(0) });
+  el('status').textContent = 'Not saved yet';
+  panel();
+};
+el('reset').onclick = () => { state = structuredClone(last); el('status').textContent = 'Back to the last save'; panel(); };
+el('save').onclick = async () => {
+  const r = await fetch('/save-resting', { method: 'POST', body: JSON.stringify(state) }).catch(() => null);
+  if (r?.ok) last = structuredClone(state);
+  el('status').textContent = r?.ok ? (Math.min(...state.sizes[state.use].angles.slice(3)) < 45 ? 'Saved. It does not hang down yet, so it cannot go into the app.' : Math.max(state.sizes[state.use].length, state.sizes[state.use].girth) * state.sizes[state.use].scale > 13 ? 'Saved. It is over 13 cm, so scale it down before it goes into the app.' : 'Saved. Tell Claude to build it into the app.') : `Could not save. ${r ? await r.text() : 'Is localhost running?'}`;
+};
+panel();
+look('Angle');
+</script>
+</body>
+</html>

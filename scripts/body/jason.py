@@ -37,7 +37,9 @@ def lowered(model):
     """The body with the penis hanging, and the places of its bones."""
     names, heads, points = model['bones'].tolist(), model['heads'].astype(float), model['body_points'].astype(float)
     line, share = resting.straight(model), resting.shares(model)
-    out, bones = resting.rest(points, line, share, resting.around(line, points, share), [model[f'foreskin_{n}'] for n in resting.FORESKIN], resting.chosen())
+    shapes = [model[f'foreskin_{n}'] for n in resting.FORESKIN]
+    hooded = resting.hood(points, resting.own_quads(model), share, shapes[-1])
+    out, bones = resting.rest(points, line, share, resting.around(line, points, share), shapes, hooded, resting.chosen())
     heads[[names.index(f'shaft{k}') for k in range(1, 8)]] = bones[:-1]
     return out, heads, bones[-1]
 
