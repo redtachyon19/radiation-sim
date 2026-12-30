@@ -1,10 +1,17 @@
 import { DoubleSide, MeshPhysicalMaterial, RepeatWrapping, SRGBColorSpace, ShaderChunk, TextureLoader, Vector2, type Texture, type WebGLRenderer } from 'three';
+import type { Sex } from '../model/anatomy.ts';
 
-/** Materials for the woman's skin, eyes and hair, which come from the Panam Palmer model by Kenjjoo (@KenjjooNSFW), used with permission. */
-const FILES = import.meta.glob<string>('../data/female/textures/*.webp', { eager: true, query: '?url', import: 'default' });
-const urlOf = (name: string) => FILES[`../data/female/textures/${name}.webp`];
+/**
+ * Materials for skin, eyes and hair. The woman's come from the Panam Palmer model by Kenjjoo (@KenjjooNSFW), used with permission.
+ * The man's come from the Jason Duval model.
+ */
+const FILES = import.meta.glob<string>('../data/*/textures/*.webp', { eager: true, query: '?url', import: 'default' });
+const urlOf = (sex: Sex, name: string) => FILES[`../data/${sex}/textures/${name}.webp`];
 
-const SKIN = new Set(['head', 'torso', 'legs', 'arms']);
+/** Shares of red, green and blue light that the skin keeps. Hers deepens the model's own color to a warm brown. */
+const TONE: Record<Sex, [number, number, number]> = { male: [0.92, 0.9, 0.88], female: [0.77, 0.76, 0.76] };
+
+const SKIN = new Set(['head', 'torso', 'legs', 'arms', 'groin']);
 const HAIR = new Set(['hair', 'strands', 'brows', 'lashes']);
 export const isStrands = (texture: string | null) => !!texture && HAIR.has(texture);
 
@@ -50,10 +57,10 @@ export function setSweat(material: MeshPhysicalMaterial, sweat: Sweat, done: () 
   wet.amount.value = SWEAT[sweat];
 }
 
-export function texturedMaterial(texture: string, renderer: WebGLRenderer, environment: Texture, done: () => void): MeshPhysicalMaterial {
+export function texturedMaterial(sex: Sex, texture: string, renderer: WebGLRenderer, environment: Texture, done: () => void): MeshPhysicalMaterial {
   const loader = new TextureLoader();
   const load = (kind: string, color = false) => {
-    const url = urlOf(`${texture}-${kind}`);
+    const url = urlOf(sex, `${texture}-${kind}`);
     if (!url) return null;
     const map = loader.load(url, done);
     map.wrapS = map.wrapT = RepeatWrapping;
@@ -63,8 +70,7 @@ export function texturedMaterial(texture: string, renderer: WebGLRenderer, envir
   };
   const material = new MeshPhysicalMaterial({ side: DoubleSide, envMap: environment, map: load('color', true) });
   if (SKIN.has(texture)) {
-    // Deepens the model's own skin color to a warm brown. The numbers are shares of red, green and blue light.
-    material.color.setRGB(0.77, 0.76, 0.76);
+    material.color.setRGB(...TONE[sex]);
     material.normalMap = load('relief');
     material.normalScale = new Vector2(0.9, 0.9);
     material.roughnessMap = load('rough');
@@ -114,6 +120,14 @@ export function texturedMaterial(texture: string, renderer: WebGLRenderer, envir
     material.specularIntensity = 0.2;
     material.clearcoat = 0.6;
     material.clearcoatRoughness = 0.05;
+    material.envMapIntensity = 0.2;
+  } else if (texture.startsWith('section')) {
+    // The cut ends of the man's pelvis.
+    material.roughness = 0.55;
+    material.envMapIntensity = 0.2;
+  } else if (texture === 'curls') {
+    material.color.set('#1d140e');
+    material.roughness = 0.7;
     material.envMapIntensity = 0.2;
   } else {
     material.color.set('#3a1a18');

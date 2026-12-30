@@ -106,7 +106,7 @@ def named(name):
 def load_parts():
     parts = source_parts()
     if SEX == 'male':
-        return parts
+        return [p for p in parts if p[2] != 'skin' and 'pubic hair' not in p[1]]
     import female
     import extra
     return [p for p in parts if p[2] not in female.KEEP_OUT and 'pubic' not in p[1]] + [(Path(key), title.lower(), kind) for key, (_, _, kind, title) in female.ADDED.items()] + [(Path(key), title, kind) for key, title, kind in extra.listed()]

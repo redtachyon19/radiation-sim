@@ -65,7 +65,7 @@ def use(move, points):
 def outlines():
     """The front and back of both bodies along the middle, where breasts do not matter, and the change of height between them."""
     from fit import FILE
-    from panam import normals_of
+    from mesh import normals_of
     before, after = np.load(FILE)['points'], person('female')
     _, _, quads, _, groups = base()
     quads = quads[groups == 'body']

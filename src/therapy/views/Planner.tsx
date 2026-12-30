@@ -49,8 +49,8 @@ export function Planner({ sex }: { sex: Sex }) {
 
 function Workspace({ anatomy }: { anatomy: Anatomy }) {
   const { sex } = anatomy;
-  const [request, setRequest] = useState(() => initial(sex, 'lung'));
-  const [position, setPosition] = useState<Vec3>(caseById(sex, 'lung').isocenter);
+  const [request, setRequest] = useState(() => initial(sex, CASES[sex][0].id));
+  const [position, setPosition] = useState<Vec3>(CASES[sex][0].isocenter);
   const [view, setView] = useState<'slices' | 'solid'>('slices');
   const [source, setSource] = useState<Source>('fast');
   const [active, setActive] = useState<number | null>(null);

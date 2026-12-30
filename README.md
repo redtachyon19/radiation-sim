@@ -1,6 +1,6 @@
 # Radiation Sim
 
-A virtual CT scanner and a radiation therapy simulator that share the same digital bodies, a man and a woman, running live in your browser.
+A virtual CT scanner and a radiation therapy simulator that share the same digital bodies, a woman and a male pelvis, running live in your browser.
 
 Hospitals use radiation twice: first to **find** a tumor, then to **destroy** it. This project simulates both.
 
@@ -39,13 +39,13 @@ Nothing on screen is a recording. Every image, curve and number is calculated in
 
 | Included | Not planned |
 |---|---|
-| A complete man and woman: skin, fat, muscles, skeleton, organs, vessels | Real patient scans |
+| A complete woman and a male pelvis: skin, fat, muscles, skeleton, organs, vessels | Real patient scans |
 | CT of any single slice, with two reconstruction methods | Scanning the whole body in one run |
 | Photon and proton treatment, up to six beams | Beams that change shape or strength as they turn |
 | A fast dose engine, and Monte Carlo to check it | Predicting cure or side effects |
-| Lung and brain cases for both, prostate for the man, breast and cervix for the woman, and a water tank | Any clinical use |
+| Lung, brain, breast and cervix cases for the woman, prostate for the male pelvis, and a water tank | Any clinical use |
 
-Use the **Man / Woman** switch at the top of any simulator to change patient.
+Use the **Woman / Male pelvis** switch at the top of any simulator to change patient.
 
 The arms are part of the body, but they are left out of scans and treatments. In a hospital the patient raises them out of the way.
 
@@ -78,20 +78,18 @@ Open the address it prints.
 
 ## The body
 
-![The digital man without his skin: skeleton, organs and vessels](docs/images/body.png)
+The bodies combine several models. The inside comes from [BodyParts3D](https://github.com/Kevin-Mattheus-Moerman/BodyParts3D), with about 900 named bones, muscles, organs and vessels. The woman's visible skin, face and hair come from the [Panam Palmer model](https://x.com/KenjjooNSFW) by Kenjjoo (@KenjjooNSFW), and the skin of the male pelvis from the Jason Duval model, and everything inside is shaped to fit them, using [MakeHuman](https://github.com/makehumancommunity/makehuman) as a go-between. This project turns both into solid tissue with real densities and chemical makeup. It also adds what the sources lack, such as fat, marrow, blood and spinal fluid. Both simulators read this same body, so what you see in the scanner is what you treat.
 
-The bodies combine two open models. The inside comes from [BodyParts3D](https://github.com/Kevin-Mattheus-Moerman/BodyParts3D), with about 900 named bones, muscles, organs and vessels. The man is that model, colored and enlarged to 5 ft 8. The woman's visible skin, face and hair come from the [Panam Palmer model](https://x.com/KenjjooNSFW) by Kenjjoo (@KenjjooNSFW), and everything inside her is shaped to fit it, using [MakeHuman](https://github.com/makehumancommunity/makehuman) as a go-between. This project turns both into solid tissue with real densities and chemical makeup. It also adds what the sources lack, such as fat, marrow, blood and spinal fluid. Both simulators read this same body, so what you see in the scanner is what you treat.
-
-The woman is not the man with a few organs swapped. She has her own skin, face and proportions, and every inner part is reshaped to fit them, with less muscle and more fat. Her uterus, cervix, ovaries, fallopian tubes and milk glands come from the [Human Reference Atlas](https://humanatlas.io).
+The woman is the main body. She has her own skin, face and proportions, and every inner part is reshaped to fit them. The male pelvis is there for the organs she does not have. It runs from just under the ribs to the upper thighs. Her uterus, cervix, ovaries, fallopian tubes and milk glands come from the [Human Reference Atlas](https://humanatlas.io).
 
 ![The digital woman without her skin: skeleton, organs and vessels](docs/images/body-female.png)
 
-| | Man | Woman |
-|---|---|---|
-| Height | 173 cm (5 ft 8) | 178 cm (5 ft 10) |
-| Weight | 76 kg | 60 kg |
-| Muscle | 28 kg | 20 kg |
-| Fat | 34% | 36% |
+| The woman | |
+|---|---|
+| Height | 178 cm (5 ft 10) |
+| Weight | 60 kg |
+| Muscle | 20 kg |
+| Fat | 36% |
 
 ![The muscles](docs/images/muscles.png)
 
@@ -146,7 +144,7 @@ Each part is compared with something it did not produce: an exact formula, publi
 | CT image | Water, which must read 0 HU | 0.0841 HU |
 | Proton range | NIST PSTAR tables, 70 to 230 MeV | Within 0.15% |
 | Photon dose with depth | This project's Monte Carlo | Within 1.8 percentage points down to 25 cm |
-| Fast dose in patients | This project's Monte Carlo | 94.4% to 99.5% of points agree |
+| Fast dose in patients | This project's Monte Carlo | 93.1% to 99.7% of points agree |
 
 Points agree when the two engines are within 3% of the prescribed dose or 3 mm. The weakest case is protons in lung, where the fast engine is known to struggle.
 
@@ -202,14 +200,14 @@ The build is a folder of static files, so any static host works. `wrangler.jsonc
 
 ## Credits and license
 
-The man, and the inside of the woman, are adapted from BodyParts3D:
+The inside of both bodies is adapted from BodyParts3D:
 
 > BodyParts3D, (c) The Database Center for Life Science licensed under CC Attribution-Share Alike 2.1 Japan
 
 The files in `src/body/data/` are therefore shared under the same [CC BY-SA 2.1 JP](https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en) license. The woman's reproductive organs and milk glands are adapted from the [HuBMAP Human Reference Atlas](https://humanatlas.io) 3D reference organs, used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-The woman's visible skin, eyes and hair are adapted from the [Panam Palmer model](https://x.com/KenjjooNSFW) by Kenjjoo (@KenjjooNSFW), used with the artist's permission. They are not covered by the license above.
+The woman's visible skin, eyes and hair are adapted from the [Panam Palmer model](https://x.com/KenjjooNSFW) by Kenjjoo (@KenjjooNSFW), used with the artist's permission. The skin of the male pelvis is adapted from the Jason Duval model, whose files name no author and no license. Neither is covered by the license above.
 
-The outline of the woman's tissue grid is made with the [MakeHuman](https://github.com/makehumancommunity/makehuman) base mesh, shape targets and masks, which its authors released into the public domain under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+The outlines of the tissue grids are made with the [MakeHuman](https://github.com/makehumancommunity/makehuman) base mesh, shape targets and masks, which its authors released into the public domain under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 What was changed is listed in [docs/body.md](docs/body.md#what-was-changed).

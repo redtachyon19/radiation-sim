@@ -17,14 +17,12 @@ export interface Layer { nx: number; ny: number; d: number; x0: number; y0: numb
 
 export const OUTSIDE = 255;
 export const HALF_WIDTH = 35;
-export const HEIGHT: Record<Sex, number> = { male: 172.7, female: 178.4 };
+/** The lowest and highest point of each body, in cm above the soles. Only the pelvis of the man is kept. It is cut out by scripts/body/pelvis.py. */
+export const EXTENT: Record<Sex, readonly [number, number]> = { female: [0, 178.4], male: [70, 109] };
 
 interface Tumor { center: Point; radii: Point }
 export const TUMORS: Record<Sex, Partial<Record<TumorSite, Tumor>>> = {
-  male: {
-    lung: { center: [-7.3, 1.9, 128.8], radii: [1.7, 1.6, 1.8] },
-    brain: { center: [3, -4.8, 166], radii: [1.6, 1.8, 1.6] },
-  },
+  male: {},
   female: {
     lung: { center: [-6.7, 5.3, 139.1], radii: [1.6, 1.5, 1.7] },
     brain: { center: [2.2, -5.7, 172.6], radii: [1.5, 1.7, 1.5] },
@@ -38,7 +36,7 @@ export function tumorOf(sex: Sex, site: TumorSite): Tumor {
 }
 
 const HIP: Record<Sex, [Point, Point, Point, Point]> = {
-  male: [[8.3, 0.5, 87.9], [11.7, 1.5, 84.3], [11.2, 1, 77.2], [10.8, 0.5, 72.5]],
+  male: [[8, -2.3, 91.1], [11.2, -1.7, 87.6], [10.9, -1.7, 82], [10.5, -2.5, 76.5]],
   female: [[8.3, -1.3, 96.9], [11.6, -0.3, 93.2], [11.4, -0.7, 85.8], [11.2, -1.1, 80.8]],
 };
 const implant = (sex: Sex) => {

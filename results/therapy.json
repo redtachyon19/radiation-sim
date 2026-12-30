@@ -61,61 +61,79 @@
  "worstStoppingErrorPercent": 1.3,
  "cases": [
   {
-   "sex": "male",
+   "sex": "female",
    "case": "lung",
    "modality": "photon",
-   "passingPercent": 95.7,
-   "noisePercent": 2.18,
-   "engineDifferencePercent": 3.63,
+   "passingPercent": 96.4,
+   "noisePercent": 1.96,
+   "engineDifferencePercent": 4.02,
+   "targetMeanRatio": 1.017
+  },
+  {
+   "sex": "female",
+   "case": "lung",
+   "modality": "proton",
+   "passingPercent": 93.1,
+   "noisePercent": 1.18,
+   "engineDifferencePercent": 15.2,
+   "targetMeanRatio": 1.028
+  },
+  {
+   "sex": "female",
+   "case": "brain",
+   "modality": "photon",
+   "passingPercent": 99.5,
+   "noisePercent": 1.66,
+   "engineDifferencePercent": 1.26,
+   "targetMeanRatio": 1.017
+  },
+  {
+   "sex": "female",
+   "case": "brain",
+   "modality": "proton",
+   "passingPercent": 98.9,
+   "noisePercent": 0.981,
+   "engineDifferencePercent": 3.95,
+   "targetMeanRatio": 0.9989
+  },
+  {
+   "sex": "female",
+   "case": "breast",
+   "modality": "photon",
+   "passingPercent": 98,
+   "noisePercent": 1.57,
+   "engineDifferencePercent": 1.25,
+   "targetMeanRatio": 1.013
+  },
+  {
+   "sex": "female",
+   "case": "breast",
+   "modality": "proton",
+   "passingPercent": 98.8,
+   "noisePercent": 0.786,
+   "engineDifferencePercent": 3.31,
+   "targetMeanRatio": 1.002
+  },
+  {
+   "sex": "female",
+   "case": "cervix",
+   "modality": "photon",
+   "passingPercent": 97.2,
+   "noisePercent": 1.79,
+   "engineDifferencePercent": 0.92,
+   "targetMeanRatio": 1.001
+  },
+  {
+   "sex": "female",
+   "case": "cervix",
+   "modality": "proton",
+   "passingPercent": 99.7,
+   "noisePercent": 0.985,
+   "engineDifferencePercent": 2.92,
    "targetMeanRatio": 1.007
   },
   {
-   "sex": "male",
-   "case": "lung",
-   "modality": "proton",
-   "passingPercent": 94.4,
-   "noisePercent": 1.24,
-   "engineDifferencePercent": 11.5,
-   "targetMeanRatio": 1.026
-  },
-  {
-   "sex": "male",
-   "case": "brain",
-   "modality": "photon",
-   "passingPercent": 99.2,
-   "noisePercent": 1.71,
-   "engineDifferencePercent": 1.43,
-   "targetMeanRatio": 1.021
-  },
-  {
-   "sex": "male",
-   "case": "brain",
-   "modality": "proton",
-   "passingPercent": 98,
-   "noisePercent": 0.969,
-   "engineDifferencePercent": 3.88,
-   "targetMeanRatio": 1.003
-  },
-  {
-   "sex": "male",
-   "case": "prostate",
-   "modality": "photon",
-   "passingPercent": 96.4,
-   "noisePercent": 1.89,
-   "engineDifferencePercent": 0.871,
-   "targetMeanRatio": 0.995
-  },
-  {
-   "sex": "male",
-   "case": "prostate",
-   "modality": "proton",
-   "passingPercent": 99.5,
-   "noisePercent": 1.06,
-   "engineDifferencePercent": 3.75,
-   "targetMeanRatio": 1.005
-  },
-  {
-   "sex": "male",
+   "sex": "female",
    "case": "water",
    "modality": "photon",
    "passingPercent": 79.7,
@@ -124,7 +142,7 @@
    "targetMeanRatio": 1.003
   },
   {
-   "sex": "male",
+   "sex": "female",
    "case": "water",
    "modality": "proton",
    "passingPercent": 93.2,
@@ -133,40 +151,22 @@
    "targetMeanRatio": 1.001
   },
   {
-   "sex": "female",
-   "case": "breast",
+   "sex": "male",
+   "case": "prostate",
    "modality": "photon",
-   "passingPercent": 98.3,
-   "noisePercent": 1.52,
-   "engineDifferencePercent": 1.33,
-   "targetMeanRatio": 1.015
+   "passingPercent": 97.5,
+   "noisePercent": 1.81,
+   "engineDifferencePercent": 0.7,
+   "targetMeanRatio": 0.9959
   },
   {
-   "sex": "female",
-   "case": "breast",
+   "sex": "male",
+   "case": "prostate",
    "modality": "proton",
-   "passingPercent": 98.2,
-   "noisePercent": 0.757,
-   "engineDifferencePercent": 3.7,
-   "targetMeanRatio": 0.9973
-  },
-  {
-   "sex": "female",
-   "case": "cervix",
-   "modality": "photon",
-   "passingPercent": 97.4,
-   "noisePercent": 1.72,
-   "engineDifferencePercent": 0.901,
-   "targetMeanRatio": 0.993
-  },
-  {
-   "sex": "female",
-   "case": "cervix",
-   "modality": "proton",
-   "passingPercent": 99.4,
-   "noisePercent": 0.942,
-   "engineDifferencePercent": 3.12,
-   "targetMeanRatio": 1.01
+   "passingPercent": 99.6,
+   "noisePercent": 1.04,
+   "engineDifferencePercent": 2.51,
+   "targetMeanRatio": 1.011
   }
  ]
 }

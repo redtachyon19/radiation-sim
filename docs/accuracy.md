@@ -29,7 +29,7 @@ The scikit-image comparison takes the same measurements, rearranges them into pa
 
 Soft X-rays are absorbed first, so the middle of an object looks too dark. In a water disc the edge reads 30.1 HU higher than the center without correction, and 0.208 HU with it.
 
-The correction assumes everything is water, so bone still causes trouble. A chest scan without noise is off by 7.96 HU in soft tissue. With an imaginary beam of a single energy, which cannot harden, that drops to 6.82 HU.
+The correction assumes everything is water, so bone still causes trouble. A chest scan without noise is off by 8.3 HU in soft tissue. With an imaginary beam of a single energy, which cannot harden, that drops to 6.44 HU.
 
 ### Noise
 
@@ -47,8 +47,8 @@ The iterative method gets closer to the measurements every round. On noise-free 
 
 | Method | Soft tissue error, HU |
 | --- | --- |
-| Direct | 189 |
-| Iterative | 43.8 |
+| Direct | 185 |
+| Iterative | 42.7 |
 
 ## Radiation therapy
 
@@ -82,25 +82,25 @@ Dose along the middle of a 10 × 10 cm beam, as a percentage of the highest Mont
 Both engines calculate absolute dose, so nothing is scaled to make them match.
 
 - **Points that agree** counts points within 3% of the prescription or 3 mm. Monte Carlo noise lowers it.
-- The breast and cervix cases use the woman. The others use the man.
+- The prostate case uses the male pelvis. The others use the woman.
 - **Engine difference** is the typical gap where the dose is high, with the noise taken out.
 
 | Case | Radiation | Points that agree | Engine difference | Monte Carlo noise |
 | --- | --- | --- | --- | --- |
-| Lung | Photons | 95.7% | 3.63% | 2.18% |
-| Lung | Protons | 94.4% | 11.5% | 1.24% |
-| Brain | Photons | 99.2% | 1.43% | 1.71% |
-| Brain | Protons | 98% | 3.88% | 0.969% |
-| Prostate | Photons | 96.4% | 0.871% | 1.89% |
-| Prostate | Protons | 99.5% | 3.75% | 1.06% |
+| Lung | Photons | 96.4% | 4.02% | 1.96% |
+| Lung | Protons | 93.1% | 15.2% | 1.18% |
+| Brain | Photons | 99.5% | 1.26% | 1.66% |
+| Brain | Protons | 98.9% | 3.95% | 0.981% |
+| Breast | Photons | 98% | 1.25% | 1.57% |
+| Breast | Protons | 98.8% | 3.31% | 0.786% |
+| Cervix | Photons | 97.2% | 0.92% | 1.79% |
+| Cervix | Protons | 99.7% | 2.92% | 0.985% |
 | Water tank | Photons | 79.7% | 1.79% | 3.94% |
 | Water tank | Protons | 93.2% | 0.752% | 2.21% |
-| Breast | Photons | 98.3% | 1.33% | 1.52% |
-| Breast | Protons | 98.2% | 3.7% | 0.757% |
-| Cervix | Photons | 97.4% | 0.901% | 1.72% |
-| Cervix | Protons | 99.4% | 3.12% | 0.942% |
+| Prostate | Photons | 97.5% | 0.7% | 1.81% |
+| Prostate | Protons | 99.6% | 2.51% | 1.04% |
 
-The largest gap is protons in lung, at 11.5%. A proton that clips a rib or blood vessel stops earlier than its neighbor, and the fast engine cannot follow each path. Monte Carlo can, which is why the app offers it.
+The largest gap is protons in lung, at 15.2%. A proton that clips a rib or blood vessel stops earlier than its neighbor, and the fast engine cannot follow each path. Monte Carlo can, which is why the app offers it.
 
 ## Repeat the checks
 

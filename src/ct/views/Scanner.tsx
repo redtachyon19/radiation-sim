@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MATERIAL_NAMES } from '../../body/model/materials.ts';
-import { HEIGHT, type Sex } from '../../body/model/anatomy.ts';
+import { EXTENT, type Sex } from '../../body/model/anatomy.ts';
 import { useAnatomy } from '../../body/useAnatomy.ts';
 import { BodyMap } from '../../shared/BodyMap.tsx';
 import { Canvas, bitmap, fit } from '../../shared/Canvas.tsx';
 import { Check, NumberField, PresetList, Readouts, Segmented } from '../../shared/controls.tsx';
 import { LineChart } from '../../shared/LineChart.tsx';
 import { ACCENT, INK_2, SANS, SERIES } from '../../shared/theme.ts';
-import { GEOMETRY, PRESETS, WINDOWS, hipHeight, presetSettings, type FilterName, type Method, type ScanSettings, type WindowName } from '../model/settings.ts';
+import { GEOMETRY, WINDOWS, hipHeight, presetSettings, presetsFor, type FilterName, type Method, type ScanSettings, type WindowName } from '../model/settings.ts';
 import type { ScanMessage, ScanRequest } from '../worker/worker.ts';
 
 type Display = 'measured' | 'truth' | 'error';
@@ -33,8 +33,9 @@ function useScan(sex: Sex, settings: ScanSettings): { scan: ScanMessage | null; 
 }
 
 export function Scanner({ sex }: { sex: Sex }) {
-  const [preset, setPreset] = useState<string | null>('chest');
-  const [settings, setSettings] = useState<ScanSettings>(() => presetSettings(PRESETS[0], sex));
+  const presets = presetsFor(sex);
+  const [preset, setPreset] = useState<string | null>(presets[0].id);
+  const [settings, setSettings] = useState<ScanSettings>(() => presetSettings(presets[0], sex));
   const [windowName, setWindow] = useState<WindowName>('soft');
   const [display, setDisplay] = useState<Display>('measured');
   const [row, setRow] = useState(0);
@@ -105,8 +106,8 @@ export function Scanner({ sex }: { sex: Sex }) {
       <aside className="panel left" aria-label="Scan settings">
         <section>
           <h2>Experiment</h2>
-          <PresetList items={PRESETS} value={preset} onPick={(id) => {
-            const p = PRESETS.find((q) => q.id === id)!;
+          <PresetList items={presets} value={preset} onPick={(id) => {
+            const p = presets.find((q) => q.id === id)!;
             setPreset(id); setSettings(presetSettings(p, sex)); setWindow(p.window); setDisplay('measured');
           }} />
         </section>
@@ -220,7 +221,7 @@ export function Scanner({ sex }: { sex: Sex }) {
         <section className="plot">
           <h2>Where to scan</h2>
           <BodyMap sex={sex} anatomy={anatomy} z={settings.z} onChange={(z) => change({ z })} />
-          <NumberField label="Height, cm" value={settings.z} min={1} max={Math.floor(HEIGHT[sex])} step={0.5} onChange={(z) => change({ z })} />
+          <NumberField label="Height, cm" value={settings.z} min={EXTENT[sex][0] + 1} max={Math.floor(EXTENT[sex][1])} step={0.5} onChange={(z) => change({ z })} />
         </section>
         <section className="plot grow">
           <header><h2>Along the dashed line</h2>

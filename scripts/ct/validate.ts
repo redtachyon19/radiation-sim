@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { WATER, linearAttenuationKev, materialIndex } from '../../src/body/model/materials.ts';
-import { anatomy } from '../body/read.ts';
+import { woman as anatomy } from '../body/read.ts';
 import { backproject, createFilter } from '../../src/ct/model/fbp.ts';
 import { createIterative } from '../../src/ct/model/iterative.ts';
 import { measureQuality, toHounsfield, trueImage } from '../../src/ct/model/image.ts';

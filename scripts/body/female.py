@@ -183,28 +183,3 @@ def arrange(kind, points):
         from organs import join_canal
         return join_canal(make_room(points, 0.7))
     return points
-
-
-def tuft(body, line_noise):
-    up = opening()[2] - 727.0
-    from skimage import measure
-    from solids import LOW, STEP
-    from tissues import layer
-    k0, k1 = layer(735 + up), layer(830 + up)
-    i0, j1 = int(-70 - LOW[0]), int(-70 - LOW[1])
-    part = body[i0:i0 + 140, :j1, k0:k1]
-    fine = np.repeat(part, 2, axis=2)
-    away = ndi.gaussian_filter(ndi.distance_transform_edt(~fine) - ndi.distance_transform_edt(fine), 1)
-    corner = np.array([LOW[0] + i0, LOW[1], LOW[2] + 2 * k0])
-    near = np.argwhere(np.abs(away) < 8)
-    p = corner + near + 0.5
-    p[:, 2] -= up
-    width = np.interp(p[:, 2], [742, 760, 790, 806], [13, 22, 46, 52])
-    edge = smooth(1.0, 0.72, np.abs(p[:, 0]) / width) * smooth(738, 750, p[:, 2]) * smooth(812, 800, p[:, 2]) * (p[:, 1] < opening()[1] - 12)
-    curl = line_noise(p, (2.0, 2.0, 2.0), 41) + 0.6 * line_noise(p, (1.2, 1.2, 1.2), 42)
-    field = np.full(away.shape, -4.0, np.float32)
-    field[tuple(near.T)] = np.clip(edge * (2.6 + 1.6 * curl) - 0.6 - away[tuple(near.T)], -4, 4)
-    field[away < -3] = -4
-    field[tuple(near[edge < 0.05].T)] = -4
-    points, faces, _, _ = measure.marching_cubes(ndi.gaussian_filter(field, 0.5), 0.0)
-    return corner + points + 0.5, faces[:, ::-1]

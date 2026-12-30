@@ -6,11 +6,11 @@ import { CASES, buildPatient, isInside, type CaseId, type Patient } from '../../
 import * as P from '../../src/therapy/model/plan.ts';
 import { rangeFromEnergy, massStopping } from '../../src/therapy/model/proton.ts';
 import type { Sex } from '../../src/body/model/anatomy.ts';
-import { anatomy, female } from '../body/read.ts';
+import { pelvis, woman } from '../body/read.ts';
 import { WATER } from '../../src/body/model/materials.ts';
 import pstar from '../../tests/therapy/fixtures/pstar_water.json' with { type: 'json' };
 
-const BODIES = { male: anatomy, female };
+const BODIES = { male: pelvis, female: woman };
 interface Job { kind: 'tank' | 'case'; sex: Sex; id: CaseId; modality: Modality; histories: number; seed: number }
 
 const TANK = 'tank';
@@ -48,8 +48,8 @@ if (!isMainThread) {
   const round = (x: number, n = 3) => +x.toPrecision(n);
 
   const tank = async () => {
-    const job: Job = { kind: 'tank', sex: 'male', id: 'water', modality: 'photon', histories: 3_000_000, seed: 0 };
-    const p = buildPatient(anatomy, 'water');
+    const job: Job = { kind: 'tank', sex: 'female', id: 'water', modality: 'photon', histories: 3_000_000, seed: 0 };
+    const p = buildPatient(woman, 'water');
     const { fast } = factors(p, job, prepare(p, job));
     const [a, b] = await halves(job);
     const { nx, ny } = p.volume.grid;
@@ -93,7 +93,7 @@ if (!isMainThread) {
     };
   };
 
-  const tasks = [...CASES.male.map((c) => ['male', c.id] as const), ['female', 'breast'] as const, ['female', 'cervix'] as const]
+  const tasks = [...CASES.female.map((c) => ['female', c.id] as const), ['male', 'prostate'] as const]
     .flatMap(([sex, id]) => (['photon', 'proton'] as const).map((m) => compare(sex, id, m)));
   const [depthDose, ...cases] = await Promise.all([tank(), ...tasks]);
   const ranges = [70, 100, 150, 200, 230].map((mev) => {

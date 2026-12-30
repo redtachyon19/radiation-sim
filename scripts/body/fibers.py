@@ -11,6 +11,7 @@ from scipy.spatial import cKDTree
 
 import bones
 from parts import SEX
+from place import man
 
 # How far out along the body a bone lies. Fibers run from the lowest of these that a muscle touches to the highest.
 CHAIN = ((r'vertebra|atlas|axis|sacrum|coccyx', 0), (r'\brib$|sternum|manubrium|xiphoid|costal|occipital|parietal', 1), (r'hip bone', 2), (r'clavicle|scapula', 3),
@@ -27,9 +28,15 @@ SLANTS = ((r'external oblique', 0.6, -0.8), (r'internal oblique', 0.75, 0.6), (r
 
 
 @lru_cache
+def bone_kind(name):
+    from parts import source_parts
+    return next(kind for _, title, kind in source_parts() if title == name and kind in bones.KINDS)
+
+
+@lru_cache
 def skeleton():
     names = [n for n in bones.files() if not re.search(r'tooth|gingiva|disk|nasal', n)]
-    place = bones.place_bone if SEX == 'female' else lambda name, points: points
+    place = bones.place_bone if SEX == 'female' else lambda name, points: man(name, bone_kind(name), points.astype(float))
     clouds = [place(n, bones.cloud(n)[::3]) for n in names]
     level = [next(k for pattern, k in CHAIN if re.search(pattern, n)) for n in names]
     return cKDTree(np.concatenate(clouds)), np.repeat(level, [len(c) for c in clouds])
@@ -43,8 +50,8 @@ def step(a, b, x):
 @lru_cache
 def cuffs():
     """The wrists and ankles, and the way on from each into the hand or down to the foot."""
-    from human import joint, our_joints, person
-    find = (lambda n: joint(person('female'), n)) if SEX == 'female' else (lambda n: our_joints()[n])
+    from human import joint, person
+    find = lambda n: joint(person(SEX), n)
     out = []
     for side in 'LR':
         wrist, knuckle = find(f'wrist.{side} head'), find(f'finger3-1.{side} head')
@@ -130,7 +137,7 @@ def open_sheath(points, faces, belly):
 
 @lru_cache
 def heights():
-    place = bones.place_bone if SEX == 'female' else lambda name, points: points
+    place = bones.place_bone if SEX == 'female' else lambda name, points: man(name, bone_kind(name), points.astype(float))
     middle = lambda n: place(n, bones.cloud(n)).mean(0)[2]
     return [middle(n) for n in ('sacrum', 'fifth lumbar vertebra', 'third lumbar vertebra', 'eleventh thoracic vertebra', 'sixth thoracic vertebra', 'first thoracic vertebra', 'fifth cervical vertebra')]
 

@@ -63,6 +63,16 @@ if __name__ == '__main__':
         place.depth()
         place.depth(False)
         organs.prepare()
+    else:
+        import jason
+        import place
+        place.warp()
+        place.depth(False)
+        jason.privates()
+        for region in ('trunk', 'L', 'R'):
+            place.warp(region)
+        place.frame()
+        place.depth(False, True)
     wanted = [p for p in load_parts() if p[2] not in ('hair', 'omit')]
     if '--extra' in sys.argv:
         # Only the parts from extra.py are new.

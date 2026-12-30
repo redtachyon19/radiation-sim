@@ -1,4 +1,4 @@
-import { HALF_WIDTH, HEIGHT, cutLayer, type Anatomy } from '../body/model/anatomy.ts';
+import { EXTENT, HALF_WIDTH, cutLayer, type Anatomy } from '../body/model/anatomy.ts';
 import { AIR, MATERIALS, linearAttenuationKev } from '../body/model/materials.ts';
 import { bitmap } from './Canvas.tsx';
 
@@ -9,12 +9,13 @@ const cache = new WeakMap<Anatomy, OffscreenCanvas>();
 export function scoutImage(anatomy: Anatomy): OffscreenCanvas {
   const known = cache.get(anatomy);
   if (known) return known;
+  const [bottom, top] = EXTENT[anatomy.sex];
   const nx = Math.round((2 * HALF_WIDTH) / D);
-  const nz = Math.round(HEIGHT[anatomy.sex] / D);
+  const nz = Math.round((top - bottom) / D);
   const mu = MATERIALS.map((m, i) => (i === AIR ? 0 : linearAttenuationKev(m, 70) * anatomy.d * 2));
   const image = bitmap(nx, nz, (data) => {
     for (let k = 0; k < nz; k++) {
-      const z = (k + 0.5) * D;
+      const z = bottom + (k + 0.5) * D;
       const [all, trunk] = [true, false].map((arms) => {
         const { material } = cutLayer({ anatomy, arms }, z);
         const line = new Float64Array(nx);

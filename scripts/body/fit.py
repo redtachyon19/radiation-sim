@@ -6,7 +6,7 @@ from scipy.sparse.linalg import cg, splu
 from scipy.spatial import cKDTree
 from skimage import measure
 
-from human import ROOT, base, joint, our_joints, person, sample
+from human import ROOT, base, designed, joint, our_joints, person, sample
 from solids import LOW, SHAPE, STEP, solid
 
 CELL = 5.0
@@ -105,7 +105,7 @@ def surface_fit(body):
     index = np.full(len(base()[0]), -1)
     index[used] = np.arange(len(used))
     faces = index[quads]
-    start = person('male')
+    start = designed('male')
     ours = our_joints()
     names = list(ours)
     here = np.array([joint(start, n) for n in names])
@@ -132,16 +132,31 @@ def denser(points, quads):
     return np.concatenate(out)
 
 
+def on_arm():
+    from human import skeleton
+    _, order, weights = skeleton()
+    return weights[:, [i for i, n in enumerate(order) if n.startswith(('upperarm', 'lowerarm', 'wrist', 'finger', 'metacarpal'))]].sum(1)
+
+
 class Warp:
-    def __init__(self, sex):
+    def __init__(self, sex, region=None):
+        """A region is 'trunk', 'L' or 'R'. Arms and trunk touch in the armpits but do not move together there, so each can have a change of its own."""
         saved = np.load(FILE)
         source, new = saved['points'], person(sex, True)
         _, _, quads, _, groups = base()
         quads = quads[groups == 'body']
         free = mask_of('inside-mouth') > 0.3
         quads = quads[~free[quads].any(1)]
-        a, b = denser(source, quads), denser(new, quads)
+        whole = denser(source, quads)
         names = [n for n in our_joints()]
+        if region:
+            held = on_arm()
+            left = source[:, 0] > 0
+            mine = held < 0.6 if region == 'trunk' else (held > 0.35) & (left if region == 'L' else ~left)
+            quads = quads[mine[quads].all(1)]
+            hand = lambda n: n.startswith(('lowerarm', 'wrist', 'finger'))
+            names = [n for n in names if (not hand(n) if region == 'trunk' else f'.{region} ' in n and (hand(n) or n.startswith('upperarm')))]
+        a, b = denser(source, quads), denser(new, quads)
         anchors = np.array([our_joints()[n] for n in names])
         moved = np.array([joint(new, n) for n in names])
         a, b = np.concatenate([a, anchors]), np.concatenate([b, moved])
@@ -155,7 +170,9 @@ class Warp:
         known = np.stack([np.bincount(flat, move[:, i], shape.prod()) / np.maximum(1, count) for i in range(3)], 1)
         near = ndi.distance_transform_edt(~fixed.reshape(shape), return_distances=False, return_indices=True)
         guess = known.reshape(*shape, 3)[tuple(near)]
-        inside = ndi.binary_fill_holes(ndi.binary_closing(fixed.reshape(shape))) & ~fixed.reshape(shape)
+        shell = np.zeros(shape, bool)
+        shell[tuple(np.clip(np.floor((whole - self.low) / CELL).astype(int), 0, shape - 1).T)] = True
+        inside = (ndi.binary_fill_holes(ndi.binary_closing(shell | fixed.reshape(shape))) | shell) & ~fixed.reshape(shape) if region else ndi.binary_fill_holes(ndi.binary_closing(fixed.reshape(shape))) & ~fixed.reshape(shape)
         self.field = np.stack([relax(guess[..., i], inside) for i in range(3)])
 
     def back(self, points):

@@ -233,14 +233,15 @@ def aims(reach=1.0):
     return out, palms
 
 
-WRAPPED = ROOT / 'body/female/wrapped.npz'
+def wrapped_file(sex):
+    return ROOT / 'body' / sex / 'wrapped.npz'
 
 
 @lru_cache
 def person(sex, flat=False):
-    """The body that everything else is fitted to. The woman takes the shape of her visible skin once panam.py has wrapped her around it."""
-    if sex == 'female' and WRAPPED.exists():
-        return np.load(WRAPPED)['flat' if flat else 'points']
+    """The body that everything else is fitted to. It takes the shape of the visible skin once panam.py or jason.py has wrapped it around that."""
+    if wrapped_file(sex).exists():
+        return np.load(wrapped_file(sex))['flat' if flat else 'points']
     return designed(sex, flat)
 
 

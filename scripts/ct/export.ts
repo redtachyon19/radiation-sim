@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { DEFAULT_SCAN, GEOMETRY } from '../../src/ct/model/settings.ts';
-import { anatomy } from '../body/read.ts';
+import { woman as anatomy } from '../body/read.ts';
 import { backproject, createFilter } from '../../src/ct/model/fbp.ts';
 import { createScanner, viewAngle } from '../../src/ct/model/scanner.ts';
 import { singleEnergy } from '../../src/ct/model/spectrum.ts';

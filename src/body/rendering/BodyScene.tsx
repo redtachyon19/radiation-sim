@@ -21,7 +21,8 @@ export interface Picked { organ: OrganId; title: string }
 export type { Sweat };
 export type SkinStyle = 'solid' | 'half' | 'faint';
 
-interface Stage { body: Group; extras: Group; plane: Mesh; draw: () => void; renderer: WebGLRenderer; environment: () => Texture; studio: (look: SkinStyle) => void }
+interface Stage {
+  sex: Sex; body: Group; extras: Group; plane: Mesh; draw: () => void; renderer: WebGLRenderer; environment: () => Texture; studio: (look: SkinStyle) => void }
 
 const COVER: ReadonlySet<OrganId> = new Set(['skin', 'hair']);
 const GLOSS: Partial<Record<OrganId, number>> = { hair: 0.42, eyes: 0.2, skin: 0.62, muscle: 0.55, fat: 0.5 };
@@ -70,7 +71,7 @@ function pieceMesh(piece: Piece, s: Stage): Mesh {
     g.setAttribute('normal', new BufferAttribute(piece.normals, 3, true));
     g.setAttribute('uv', new BufferAttribute(piece.uv, 2));
     g.setIndex(new BufferAttribute(piece.indices, 1));
-    const mesh = new Mesh(g, texturedMaterial(piece.texture, s.renderer, s.environment(), s.draw));
+    const mesh = new Mesh(g, texturedMaterial(s.sex, piece.texture, s.renderer, s.environment(), s.draw));
     mesh.name = piece.organ;
     mesh.userData = { title: piece.title, painted: true, texture: piece.texture };
     if (isStrands(piece.texture)) {
@@ -206,7 +207,7 @@ export function BodyScene({ sex, tumor = null, visible, selected = null, colors,
       }
       return surroundings;
     };
-    stage.current = { body, extras: extraMarks, plane, draw, renderer, environment, studio };
+    stage.current = { sex, body, extras: extraMarks, plane, draw, renderer, environment, studio };
     return () => {
       observer.disconnect(); cancelAnimationFrame(id); controls.dispose();
       scene.traverse((o) => { if (o instanceof Mesh) { o.geometry.dispose(); disposeMaterial(o.material as MeshPhysicalMaterial); } });

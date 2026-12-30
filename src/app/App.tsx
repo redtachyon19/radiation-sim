@@ -18,7 +18,7 @@ export function App() {
     return () => removeEventListener('hashchange', f);
   }, []);
   useEffect(() => { window.scrollTo(0, 0); }, [route.tab, route.page]);
-  const [sex, setSex] = useState<Sex>('male');
+  const [sex, setSex] = useState<Sex>('female');
   const tab = TABS.find((t) => t.id === route.tab);
   const full = tab && route.page !== 'methods';
 
@@ -36,7 +36,7 @@ export function App() {
           {TABS.map((t) => <a key={t.id} href={`#/${t.id}`} aria-current={route.tab === t.id ? 'true' : undefined}>{t.name}</a>)}
         </nav>
         {full && (
-          <div className="who"><Segmented<Sex> label="Digital body" value={sex} options={[['male', 'Man'], ['female', 'Woman']]} onChange={setSex} /></div>
+          <div className="who"><Segmented<Sex> label="Digital body" value={sex} options={[['female', 'Woman'], ['male', 'Male pelvis']]} onChange={setSex} /></div>
         )}
         {tab && tab.pages.length > 0 && (
           <nav className="pages top-right" aria-label={`${tab.name} pages`}>
@@ -52,7 +52,7 @@ export function App() {
           {route.tab === 'therapy' && (route.page === 'methods' ? <PlannerMethods /> : <Planner key={sex} sex={sex} />)}
         </Suspense>
       </main>
-      <footer className="model-card">Educational models, not for medical use. Body adapted from BodyParts3D, © The Database Center for Life Science, <a href="https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en">CC BY-SA 2.1 JP</a>. Female skin from the Panam Palmer model by <a href="https://x.com/KenjjooNSFW">Kenjjoo</a>, used with permission, fitted with <a href="https://github.com/makehumancommunity/makehuman">MakeHuman</a>, CC0. Female organs from the <a href="https://humanatlas.io">Human Reference Atlas</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</footer>
+      <footer className="model-card">Educational models, not for medical use. Bodies adapted from BodyParts3D, © The Database Center for Life Science, <a href="https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en">CC BY-SA 2.1 JP</a>. Female skin from the Panam Palmer model by <a href="https://x.com/KenjjooNSFW">Kenjjoo</a>, used with permission. Male skin from the Jason Duval model. Both fitted with <a href="https://github.com/makehumancommunity/makehuman">MakeHuman</a>, CC0. Female organs from the <a href="https://humanatlas.io">Human Reference Atlas</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</footer>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 const CARDS = [
-  { id: 'body', step: 'The patient', name: 'Body', text: 'A digital man and woman, each with more than 900 separate parts and real tissue data. Rotate them, peel off layers and cut through.', small: 'Anatomy and tissue physics' },
+  { id: 'body', step: 'The patient', name: 'Body', text: 'A digital woman with more than 900 separate parts and real tissue data, and a male pelvis. Rotate them, peel off layers and cut through.', small: 'Anatomy and tissue physics' },
   { id: 'ct', step: 'See inside', name: 'CT scanner', text: 'Send X-rays through the body from hundreds of angles, then compute the picture inside from what comes out.', small: 'Image reconstruction' },
   { id: 'therapy', step: 'Treat', name: 'Radiation therapy', text: 'Aim photon or proton beams at a tumor, and see how much dose the organs around it receive.', small: 'Dose calculation and Monte Carlo' },
 ];

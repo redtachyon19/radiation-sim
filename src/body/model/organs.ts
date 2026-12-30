@@ -43,7 +43,7 @@ export const ORGANS = {
   bowel: { name: 'Bowel', group: 'organ', color: '#c79a78', note: 'Small and large intestine, with pockets of gas.' },
   bladder: { name: 'Bladder', group: 'organ', color: '#e2c35c', note: 'Filled with water here. In real patients it fills and empties, so it moves between treatments.' },
   rectum: { name: 'Rectum', group: 'organ', color: '#a9745a', note: 'Lies just behind the prostate in the man and the cervix in the woman, so those tumors are hard to treat.' },
-  prostate: { name: 'Prostate', group: 'target', color: '#ff7a59', note: 'The target of the prostate case.' },
+  prostate: { name: 'Prostate', group: 'target', color: '#ff7a59', note: 'The target of the prostate case. It wraps around the urethra, right under the bladder.' },
   testes: { name: 'Testes', group: 'organ', color: '#c9a0b4', note: 'Very sensitive to radiation, so even scattered dose is checked.' },
   reproductive: { name: 'Penis and seminal vesicles', group: 'organ', color: '#c08a86', note: 'The seminal vesicles lie against the prostate and are often treated with it.' },
   uterus: { name: 'Uterus', group: 'organ', color: '#d9668f', note: 'Leans forward over the bladder and rests on the cervix.' },
@@ -60,10 +60,9 @@ export const ORGANS = {
 } as const satisfies Record<string, Organ>;
 
 export type OrganId = keyof typeof ORGANS;
-const ONLY: Partial<Record<OrganId, Sex>> = {
-  prostate: 'male', testes: 'male', reproductive: 'male', uterus: 'female', cervix: 'female', ovaries: 'female', vagina: 'female', breasts: 'female',
-  ligaments: 'female', salivary: 'female', tongue: 'female', throat: 'female', thyroid: 'female', nerves: 'female', lymph: 'female',
-};
-export const belongsTo = (id: OrganId, sex: Sex) => (ONLY[id] ?? sex) === sex;
+const MALE: readonly OrganId[] = ['prostate', 'testes', 'reproductive'];
+/** What is left of the man, who is cut down to his pelvis. */
+const PELVIS: ReadonlySet<OrganId> = new Set([...MALE, 'skin', 'hair', 'muscle', 'fat', 'spine', 'pelvis', 'femurs', 'csf', 'kidneys', 'bowel', 'bladder', 'rectum', 'arteries', 'veins', 'tumor', 'tank']);
+export const belongsTo = (id: OrganId, sex: Sex) => (sex === 'male' ? PELVIS.has(id) : !MALE.includes(id));
 export const ORGAN_IDS = Object.keys(ORGANS) as OrganId[];
 export const organIndex = (id: OrganId) => ORGAN_IDS.indexOf(id);

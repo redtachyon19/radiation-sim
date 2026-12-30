@@ -20,18 +20,6 @@ export interface TreatmentCase {
 
 const at = (...angles: number[]): Beam[] => angles.map((angle) => ({ angle, weight: 1 }));
 
-const shared = (sex: Sex): TreatmentCase[] => [
-  {
-    id: 'lung', name: 'Lung', note: 'A solid tumor surrounded by air-filled tissue that hardly slows the beam.',
-    prescription: 60, target: 'tumor', isocenter: [...tumorOf(sex, 'lung').center], halfHeight: 8,
-    watch: ['lungs', 'heart', 'cord', 'esophagus'], beams: { photon: at(200, 260, 320), proton: at(200, 270) },
-  },
-  {
-    id: 'brain', name: 'Brain', note: 'A tumor near the front of the brain, with the brainstem and eyes nearby.',
-    prescription: 54, target: 'tumor', isocenter: [...tumorOf(sex, 'brain').center], halfHeight: 8,
-    watch: ['brain', 'brainstem', 'eyes'], beams: { photon: at(50, 110, 350), proton: at(50, 110) },
-  },
-];
 const TANK: TreatmentCase = {
   id: 'water', name: 'Water tank', note: 'A cube of water, the standard way to measure a beam. The target is a block in the middle.',
   prescription: 2, target: 'tumor', isocenter: [0, 0, 0], halfHeight: 15,
@@ -39,17 +27,17 @@ const TANK: TreatmentCase = {
 };
 
 export const CASES: Record<Sex, TreatmentCase[]> = {
-  male: [
-    ...shared('male'),
-    {
-      id: 'prostate', name: 'Prostate', note: 'A deep target between the bladder and the rectum.',
-      prescription: 78, target: 'prostate', isocenter: [-0.1, 1.7, 83], halfHeight: 9.6,
-      watch: ['rectum', 'bladder', 'femurs', 'testes'], beams: { photon: at(90, 270, 0, 180), proton: at(90, 270) },
-    },
-    TANK,
-  ],
   female: [
-    ...shared('female'),
+    {
+      id: 'lung', name: 'Lung', note: 'A solid tumor surrounded by air-filled tissue that hardly slows the beam.',
+      prescription: 60, target: 'tumor', isocenter: [...tumorOf('female', 'lung').center], halfHeight: 8,
+      watch: ['lungs', 'heart', 'cord', 'esophagus'], beams: { photon: at(200, 260, 320), proton: at(200, 270) },
+    },
+    {
+      id: 'brain', name: 'Brain', note: 'A tumor near the front of the brain, with the brainstem and eyes nearby.',
+      prescription: 54, target: 'tumor', isocenter: [...tumorOf('female', 'brain').center], halfHeight: 8,
+      watch: ['brain', 'brainstem', 'eyes'], beams: { photon: at(50, 110, 350), proton: at(50, 110) },
+    },
     {
       id: 'breast', name: 'Breast', note: 'A shallow tumor in the left breast. The beams skim past the lung and heart.',
       prescription: 50, target: 'tumor', isocenter: [...tumorOf('female', 'breast').center], halfHeight: 8,
@@ -59,6 +47,14 @@ export const CASES: Record<Sex, TreatmentCase[]> = {
       id: 'cervix', name: 'Cervix', note: 'A deep target with the bladder in front and the rectum behind.',
       prescription: 50, target: 'cervix', isocenter: [0, -0.3, 96.9], halfHeight: 9.6,
       watch: ['rectum', 'bladder', 'bowel', 'ovaries'], beams: { photon: at(90, 270, 0, 180), proton: at(90, 270) },
+    },
+    TANK,
+  ],
+  male: [
+    {
+      id: 'prostate', name: 'Prostate', note: 'A deep target between the bladder and the rectum.',
+      prescription: 78, target: 'prostate', isocenter: [0, -2.2, 88.9], halfHeight: 9.6,
+      watch: ['rectum', 'bladder', 'femurs', 'testes'], beams: { photon: at(90, 270, 0, 180), proton: at(90, 270) },
     },
     TANK,
   ],

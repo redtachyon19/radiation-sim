@@ -8,6 +8,6 @@ const open = (sex: Sex, name: string): ArrayBuffer => {
   return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
 };
 
-export const anatomy = readAnatomy(open('male', 'tissues'), 'male');
-export const female = readAnatomy(open('female', 'tissues'), 'female');
+export const woman = readAnatomy(open('female', 'tissues'), 'female');
+export const pelvis = readAnatomy(open('male', 'tissues'), 'male');
 export const pieces = (sex: Sex, name: LayerName) => readLayer(open(sex, name));

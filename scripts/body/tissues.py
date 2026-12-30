@@ -77,9 +77,6 @@ def back_map():
 
 @lru_cache(4)
 def source_place(k):
-    if SEX == 'male':
-        x, y = (LOW[i] + np.arange(SHAPE[i]) + 0.5 for i in (0, 1))
-        return *np.meshgrid(x, y, indexing='ij'), height(k)
     found = back_map()
     i = min(int(k // 4), found.shape[2] - 2)
     t = k / 4 - i
@@ -142,9 +139,6 @@ def carried_canal():
 
 
 def arm_in(o, inside, z, k, box):
-    if SEX == 'male':
-        import man
-        return man.arm_in(o, inside, reach[:, :, k][box], z, LOW[0] + box[0].start)
     a = np.zeros_like(inside)
     parts = reach[:, :, k][box]
     if z <= 1000:
@@ -156,6 +150,11 @@ def arm_in(o, inside, z, k, box):
     for i in range(1, n + 1):
         if arm[:, :, k][box][marks == i].mean() > 0.7:
             a |= marks == i
+    if SEX == 'male' and 1000 < z < 1335 and a.any():
+        # Crumbs that no longer touch the trunk go with the arm.
+        marks, n = ndi.label(inside & ~a)
+        if n > 1:
+            a |= (marks > 0) & (marks != np.bincount(marks.ravel())[1:].argmax() + 1)
     return a
 
 
@@ -172,7 +171,7 @@ def paint_layer(k):
     at_y = (LOW[1] + np.arange(SHAPE[1]) + 0.5)[None, box[1]]
     is_ = lambda *ids: np.isin(o, [ORGAN[i] for i in ids])
     gap = lambda: inside & (o == 0)
-    ear = (inside if SEX == 'male' else gap()) & ears[:, :, k][box]
+    ear = gap() & ears[:, :, k][box]
 
     def put(where, organ_name, material_name):
         o[where] = ORGAN[organ_name]
@@ -255,25 +254,28 @@ if __name__ == '__main__':
     material = np.zeros(SHAPE, np.uint8)
     body = np.zeros(SHAPE, bool)
 
-    def stamp(corners):
+    def stamp(corners, top=None):
         first, mask = solid(corners)
+        if top is not None:
+            mask = mask[:, :, :max(0, top - first[2])]
         body[tuple(slice(a, a + n) for a, n in zip(first, mask.shape))] |= mask
 
+    points, faces, _ = skin()
+    stamp(points[faces])
+    stamp(eyeball())
     if SEX == 'male':
-        import man
-        body, ears = man.outline(parts)
-        arm = np.zeros(SHAPE, bool)
-    else:
-        points, faces, _ = skin()
-        stamp(points[faces])
-        stamp(eyeball())
-        fill(body)
-        # Where the skin touches itself, a single slice can fail to close. Its neighbors know what is missing.
-        body[:, :, 1:-1] |= body[:, :, :-2] & body[:, :, 2:]
-        fill(body)
-        low, high = source_layer(740), source_layer(900)
-        body[:, :, low:high] = ndi.gaussian_filter(body[:, :, low:high].astype(np.float32), (1.2, 1.2, 0.6)) > 0.5
-        arm, leg, ears = nearest_skin()
+        # The neutral body that is wrapped around him has no penis or scrotum, and closes the cleft between the buttocks. Above the neck only the neutral body counts, because his mouth is open.
+        import jason
+        neck = layer(1400)
+        body[:, :, :neck] = False
+        stamp(jason.outer_skin(), neck)
+    fill(body)
+    # Where the skin touches itself, a single slice can fail to close. Its neighbors know what is missing.
+    body[:, :, 1:-1] |= body[:, :, :-2] & body[:, :, 2:]
+    fill(body)
+    low, high = source_layer(740), source_layer(900)
+    body[:, :, low:high] = ndi.gaussian_filter(body[:, :, low:high].astype(np.float32), (1.2, 1.2, 0.6)) > 0.5
+    arm, leg, ears = nearest_skin()
     reach = np.zeros(SHAPE, np.uint8)
     order = {kind: i for i, (kind, _, _) in enumerate(PAINT)}
     paint = {kind: (ORGAN[o], MATERIAL[m]) for kind, o, m in PAINT}
@@ -293,16 +295,13 @@ if __name__ == '__main__':
         elif kind in ('trachea', 'bronchi'):
             value[depth(mask) <= 1] = MATERIAL['soft']
         material[box][mask] = value[mask]
-        limb = any(word in name for word in man.UPPER_ARM) if SEX == 'male' else kind == 'arms' or any(word in name for word in UPPER_ARM) or (kind in ('muscle', 'tendons', 'arteries', 'veins', 'nerves', 'ligaments', 'cartilage', 'lymph') and arm[box][mask].mean() > 0.6)
+        limb = kind == 'arms' or any(word in name for word in UPPER_ARM) or (kind in ('muscle', 'tendons', 'arteries', 'veins', 'nerves', 'ligaments', 'cartilage', 'lymph') and arm[box][mask].mean() > 0.6)
         reach[box][mask] = 1 if limb else 2
-    if SEX == 'female':
-        back_map()
+    back_map()
     centers = canal_centers(organ == ORGAN['spine']) if SEX == 'male' else carried_canal()
     with Pool(5) as pool:
         for k, (o, m, a) in enumerate(pool.imap(paint_layer, range(SHAPE[2]), chunksize=8)):
             organ[:, :, k], material[:, :, k], arm[:, :, k] = o, m, a
-    if SEX == 'male':
-        arm = man.whole_arms(arm, organ > 0)
     np.savez(CACHE / 'tissues.npz', organ=organ, material=material, arm=arm, body=body)
     density = json.load(open(CACHE.parents[2] / 'src/body/model/materials.json'))['materials']
     density = np.array([density.get(name, {'density': 1})['density'] for name in MATERIALS])

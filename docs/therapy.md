@@ -59,7 +59,7 @@ Early results are noisy. It stops when the typical noise falls below 3%, then re
 
 ## Cases
 
-Lung, brain and the water tank are available for both bodies. Prostate is for the man, breast and cervix for the woman.
+The woman has the lung, brain, breast and cervix cases. The male pelvis has the prostate case. The water tank is available with both.
 
 | Case | Prescription | What makes it hard |
 |---|---|---|

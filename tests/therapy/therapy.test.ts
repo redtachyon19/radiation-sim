@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { anatomy, female } from '../../scripts/body/read.ts';
+import { pelvis, woman } from '../../scripts/body/read.ts';
 import { WATER, materialIndex } from '../../src/body/model/materials.ts';
 import { mulberry32 } from '../../src/shared/random.ts';
 import { SPECTRUM_6MV, beamFrame, squareAperture, waterAttenuation } from '../../src/therapy/model/beam.ts';
@@ -11,7 +11,7 @@ import { braggCurve, energyFromRange, massStopping, rangeFromEnergy, spreadPeak 
 import pstar from './fixtures/pstar_water.json' with { type: 'json' };
 
 const water = materialIndex('water');
-const tank = buildPatient(anatomy, 'water', 0.6);
+const tank = buildPatient(woman, 'water', 0.6);
 
 describe('photon physics', () => {
   it('scatters photons with the Klein–Nishina average energy', () => {
@@ -87,8 +87,8 @@ describe('proton physics', () => {
 });
 
 describe('treatment plans', () => {
-  it.each([anatomy, female].flatMap((a) => CASES[a.sex].flatMap((c) => (['photon', 'proton'] as const).map((m) => [a.sex, c.id, m] as const))))('%s %s with %ss reaches the prescription', (sex, id, modality) => {
-    const p = buildPatient(sex === 'male' ? anatomy : female, id, 0.6);
+  it.each([woman, pelvis].flatMap((a) => CASES[a.sex].flatMap((c) => (['photon', 'proton'] as const).map((m) => [a.sex, c.id, m] as const))))('%s %s with %ss reaches the prescription', (sex, id, modality) => {
+    const p = buildPatient(sex === 'male' ? pelvis : woman, id, 0.6);
     const beams = p.case.beams[modality];
     const doses = beams.map((b) => fastDose(p.volume, prepareBeam(p, modality, b.angle, DEFAULT_MARGIN[modality])));
     const dose = combine(doses, beamFactors(p, doses, beams, p.case.prescription), p.volume.material.length);

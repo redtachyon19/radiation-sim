@@ -15,14 +15,14 @@ from scipy import ndimage as ndi
 from skimage import measure
 
 import female
-import looks
 from parts import CACHE, SEX, load_parts, triangles, weld
 from place import depth, skin, warp
 from solids import LOW, STEP, solid
 from tissues import MATERIALS, ORGAN, ORGANS, PAINT, layer
 
 Pool = get_context('fork').Pool
-OUT = Path(__file__).resolve().parents[2] / 'src/body/data' / SEX
+# The app only shows the man's pelvis, so all of him goes to the cache and pelvis.py cuts it out.
+OUT = CACHE / 'full' if SEX == 'male' else Path(__file__).resolve().parents[2] / 'src/body/data' / SEX
 CENTER = np.array([0.0, -98.0, -14.0])
 LAYERS = {
     'muscles': (('muscle', 'tendons'), 270_000),
@@ -32,7 +32,6 @@ LAYERS = {
                 'cervix', 'tubes', 'ovaries', 'vagina', 'glandular', 'thyroid', 'salivary', 'tongue', 'throat'), 170_000 if SEX == 'male' else 200_000),
     'vessels': (('arteries', 'veins', 'nerves', 'lymph'), 60_000),
 }
-NIPPLES = np.array([[107.0, -214.0, 1226.5], [-107.0, -214.0, 1226.5]])
 SIZE = 1727 / 1656 if SEX == 'male' else 1784 / 1600
 STRUCTURE = {kind: organ for kind, organ, _ in PAINT}
 
@@ -155,90 +154,6 @@ def grid_file(tissue):
     print('grid', index.shape, len(pairs), 'labels', len(blob) // 1024, 'KB raw', (OUT / 'tissues.bin').stat().st_size // 1024, 'KB')
 
 
-def refine(points, faces, center, radius):
-    near = (np.linalg.norm(points[faces][..., :3] - center, axis=2) < radius).any(1)
-    edges = np.sort(np.concatenate([faces[near][:, [a, b]] for a, b in ((0, 1), (1, 2), (2, 0))]), axis=1)
-    edges = np.unique(edges, axis=0)
-    middle = {tuple(e): len(points) + i for i, e in enumerate(edges.tolist())}
-    points = np.concatenate([points, points[edges].mean(1)])
-    waiting, done = faces.tolist(), []
-    while waiting:
-        a, b, c = waiting.pop()
-        for u, v, w in ((a, b, c), (b, c, a), (c, a, b)):
-            m = middle.get((min(u, v), max(u, v)))
-            if m is not None:
-                waiting += [[u, m, w], [m, v, w]]
-                break
-        else:
-            done.append([a, b, c])
-    return points, np.array(done)
-
-
-def pigment(points, color, tissue):
-    amount = np.zeros(len(points))
-    for center in NIPPLES:
-        r = np.linalg.norm(points - center, axis=1) + 0.5 * looks.noise(points, (3, 3, 3), 31)
-        amount = np.maximum(amount, 0.75 * looks.smoothstep(13, 10, r) + 0.25 * looks.smoothstep(5.5, 4, r))
-    low, high = layer(660), layer(840)
-    front = int(-120 - LOW[1])
-    organ = tissue['organ'][:, :front, low:high]
-    away = ndi.distance_transform_edt(~np.isin(organ, [ORGAN['reproductive'], ORGAN['testes']]), sampling=STEP)
-    cell = np.floor((points - LOW) / STEP).astype(int) - [0, 0, low]
-    inside = ((cell >= 0) & (cell < away.shape)).all(1)
-    amount[inside] = np.maximum(amount[inside], 0.7 * looks.smoothstep(16, 7, away[tuple(cell[inside].T)]))
-    print('darkened', [int((amount > t).sum()) for t in (0.1, 0.5, 0.9)])
-    return color + amount[:, None] * (looks.DARK - color)
-
-
-def man_skin(tissue):
-    from face import paint_skin
-    head = np.load(CACHE / 'head.npz')
-    body = tissue['body']
-    seam = 1398
-    below = ndi.gaussian_filter(body[:, :, :layer(1412)].astype(np.float32), (1.0, 1.0, 0.6))
-    points, faces = contour(np.pad(below, ((0, 0), (0, 0), (1, 0))))
-    points[:, 2] -= STEP[2]
-    faces = faces[(points[faces, 2] < seam).all(1)]
-    points, faces = simplify(points, faces, 90_000)
-    for center in NIPPLES:
-        for radius in (18, 16):
-            points, faces = refine(points, faces, center, radius)
-    faces = outward(points, faces)
-    color = np.tile(looks.SKIN, (len(points), 1)) * (1 + 0.02 * looks.noise(points, (8, 8, 8), 11))[:, None]
-    color = pigment(points, color, tissue)
-    shades = dict(skin=paint_skin, lips=lambda p: head['lipsColors'], eyes=lambda p: head['eyesColors'],
-                  hair=lambda p: looks.HAIR * (0.95 + 0.25 * looks.noise(p, (1.3, 7, 6), 21))[:, None])
-    pieces = []
-    for name, organ, title in (('skin', 'skin', 'Head'), ('lips', 'skin', 'Lips'), ('eyes', 'eyes', 'Eyes')):
-        pieces.append((organ, title, head[name], outward(head[name], head[name + 'Faces']), shades[name](head[name])))
-    hair, hair_faces = simplify(head['hair'], head['hairFaces'].astype(np.int64), 70_000)
-    pieces.append(('hair', 'Hair', hair, outward(hair, hair_faces), shades['hair'](hair)))
-    curls, curl_faces = weld(triangles(next(f for f, name, _ in load_parts() if name == 'set of pubic hairs')))
-    pieces.append(('hair', 'Pubic hair', curls, outward(curls, curl_faces), shades['hair'](curls)))
-    save_layer('skin', [('skin', 'Skin', points, faces, color), *pieces])
-
-
-def woman_skin(tissue):
-    body = tissue['body']
-    points, faces, uv = skin()
-    eyes = [looks.eye(SEX, side) for side in 'lr']
-    lips = points[looks.sample('lips', uv) > 0.6].mean(0)
-    joined = np.concatenate([points, uv], 1)
-    joined, faces = refine(joined, faces, lips, 24)
-    print('skin points', len(points), len(joined))
-    points, uv = joined[:, :3], joined[:, 3:]
-    pieces = [('skin', 'Skin', points, outward(points, faces), looks.paint(SEX, points, uv))]
-    corners = np.cumsum([0, *[len(e[0]) for e in eyes]])
-    ball = np.concatenate([e[0] for e in eyes])
-    pieces.append(('eyes', 'Eyes', ball, np.concatenate([outward(e[0], e[1]) + c for e, c in zip(eyes, corners)]), np.concatenate([e[2] for e in eyes])))
-    shade = lambda p: looks.HAIR * (0.95 + 0.25 * looks.noise(p, (1.3, 7, 6), 21))[:, None]
-    for title, (p, f) in zip(('Hair', 'Eyebrows and lashes'), looks.hair(SEX, warp())):
-        pieces.append(('hair', title, p, outward(p, f), shade(p)))
-    curls, curl_faces = simplify(*female.tuft(body, looks.noise), 24_000)
-    pieces.append(('hair', 'Pubic hair', curls, outward(curls, curl_faces), shade(curls)))
-    save_layer('skin', pieces)
-
-
 def anatomy(tissue, only=None):
     parts = [p for p in load_parts() if not any(p[2] == k for k in ('skin', 'hair', 'omit', 'gums', 'ventricles')) and p[1] != 'eyeball']
     if SEX == 'female':
@@ -246,6 +161,17 @@ def anatomy(tissue, only=None):
         depth()
         depth(False)
         organs.prepare()
+    else:
+        import jason
+        warp()
+        depth(False)
+        jason.privates()
+        from place import frame
+        for region in ('trunk', 'L', 'R'):
+            warp(region)
+        frame()
+        from place import depth as inside
+        inside(False, True)
     import fibers
     fibers.skeleton()
     with Pool(5) as pool:
@@ -287,7 +213,7 @@ def anatomy(tissue, only=None):
 
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    stages = sys.argv[1:] or ['grid', 'skin', 'anatomy']
+    stages = sys.argv[1:] or ['grid', 'anatomy']
     # One or more layers of the 3D view on their own, such as: export.py organs vessels
     if set(stages) <= set(LAYERS):
         anatomy(dict(np.load(CACHE / 'tissues.npz')) if 'organs' in stages else None, stages)
@@ -295,7 +221,5 @@ if __name__ == '__main__':
     tissue = dict(np.load(CACHE / 'tissues.npz'))
     if 'grid' in stages:
         grid_file(tissue)
-    if 'skin' in stages:
-        (man_skin if SEX == 'male' else woman_skin)(tissue)
     if 'anatomy' in stages:
         anatomy(tissue)

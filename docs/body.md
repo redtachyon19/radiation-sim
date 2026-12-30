@@ -2,13 +2,13 @@
 
 [README](../README.md) / Body
 
-Two digital bodies, a man and a woman, are used by the whole project. The scanner images them and the therapy simulator treats them.
+Two digital bodies, a complete woman and a male pelvis, are used by the whole project. The scanner images them and the therapy simulator treats them.
 
-![The digital man without his skin: skeleton, organs and vessels](images/body.png)
+![The digital woman without her skin: skeleton, organs and vessels](images/body-female.png)
 
 ## What is in it
 
-An adult man, 173 cm tall (5 ft 8) and 76 kg, and an adult woman, 178 cm tall (5 ft 10) and 60 kg.
+An adult woman, 178 cm tall (5 ft 10) and 60 kg, who has everything in the table. The male pelvis is 39 cm long, from just under the ribs to the upper thighs, and has only the parts that lie there.
 
 | Layer | Contents |
 |---|---|
@@ -19,14 +19,14 @@ An adult man, 173 cm tall (5 ft 8) and 76 kg, and an adult woman, 178 cm tall (5
 | Vessels | The main arteries and veins |
 | Filling | Fat, bone marrow, blood, and the fluid around the brain and spinal cord |
 
-A tumor can be added to the brain or the right lung, and to the woman's left breast. A titanium hip can replace the left one, for the scanner only.
+A tumor can be added to the woman's brain, right lung or left breast. A titanium hip can replace the left one, for the scanner only.
 
 ## Two versions of the same body
 
 | | Surfaces | Tissue grid |
 |---|---|---|
 | Used by | The 3D view | Both simulators and all cross-sections |
-| Made of | About 900,000 triangles | About 150 million cells of about 1 × 1 × 2 mm |
+| Made of | Triangles | Cells of about 1 × 1 × 2 mm |
 | Each piece knows | Its name | Its organ and its material |
 
 Surfaces look smooth but are hollow. Physics needs to know what is at every point inside, and that is what the grid is for. Both are made from the same shapes, and a test checks that they line up. The outline of the woman's grid follows her visible skin to within about 1 mm almost everywhere.
@@ -36,13 +36,23 @@ Surfaces look smooth but are hollow. Physics needs to know what is at every poin
 | Part | Source | License |
 |---|---|---|
 | The woman's visible skin, face, eyes and hair | [Panam Palmer model](https://x.com/KenjjooNSFW) by Kenjjoo (@KenjjooNSFW) | Used with the artist's permission |
-| The go-between that carries the anatomy into her shape | [MakeHuman](https://github.com/makehumancommunity/makehuman) | CC0 |
-| The whole man, and the woman's bones, muscles, organs and vessels | [BodyParts3D](https://github.com/Kevin-Mattheus-Moerman/BodyParts3D) | CC BY-SA 2.1 JP |
+| The skin of the male pelvis | Jason Duval model | Its files name no author and no license |
+| The go-between that carries the anatomy into their shapes | [MakeHuman](https://github.com/makehumancommunity/makehuman) | CC0 |
+| The bones, muscles, organs and vessels of both | [BodyParts3D](https://github.com/Kevin-Mattheus-Moerman/BodyParts3D) | CC BY-SA 2.1 JP |
 | The woman's uterus, cervix, ovaries, tubes and milk glands | [Human Reference Atlas](https://github.com/hubmapconsortium/ccf-releases) | CC BY 4.0 |
 
-The man is the BodyParts3D body, colored and enlarged by 4.3% in every direction, from 166 cm to 173 cm. His face, hair and shape are those of the source, and his grid cells are 4.3% larger too.
+BodyParts3D has everything inside a man, but a plain skin, and it has no woman. The two skin models have nothing inside. So this project joins them.
 
-BodyParts3D has no woman. MakeHuman has a good female skin and nothing inside. So this project joins them.
+## How the male pelvis is made
+
+A whole man is built first, because the fit needs his whole skin. Then his pelvis is cut out.
+
+1. **Choose the person.** He is the Jason Duval model, without its cap, clothes, long beard, body hair and tattoo. It is scaled evenly. Its arms are lowered and bent a little at the elbows, its legs are brought in, and its penis is lowered to a resting pose and made shorter. Where the upper arms press against the chest, both are flattened halfway, which is out of sight.
+2. **Match the surface.** A MakeHuman man is wrapped tightly around the original BodyParts3D body, and around the model. Every point on one skin now has a partner on the other.
+3. **Carry the inside along.** This works as it does for the woman, below. The arms and the trunk are carried separately, because they touch at the armpits but do not move together. The bones of the limbs, the hips and the shoulders are only turned, moved and stretched as a whole. The penis and testes move into the model's own.
+4. **Cut out the pelvis.** Everything above 109 cm and below 70 cm is cut off, along with the hands. The cut ends get a flat face that shows the tissues there. This takes his files from 41 MB to under 5 MB.
+
+The code is in `jason.py`, `fit.py`, `place.py` and `pelvis.py`. To cut him somewhere else, change the two heights in `pelvis.py` and in `anatomy.ts`, then run `npm run data:pelvis`. It takes seconds.
 
 ## How the woman is made
 
@@ -76,33 +86,33 @@ The code is in `scripts/body/`. The browser reads the result with `src/body/mode
 
 For both bodies, this project altered the sources or added the following:
 
-- **Shape:** the man is enlarged evenly. The woman's parts are moved and stretched to fit her skin.
-- **Coloring:** the man has brown skin, black hair and eyebrows, brown eyes, natural lips, and darker nipples and genital skin. The woman's colors come from her skin model.
-- **Hair:** the woman's hair, eyebrows and eyelashes come with her skin model.
+- **Shape:** all parts are moved and stretched to fit the two skins. The man is then enlarged by 4.3%.
+- **Coloring:** the colors come from the skin models, made a little darker.
+- **Hair:** hair, eyebrows and eyelashes come with the skin models.
 - **Skin thickness:** a real 2 mm layer.
 - **Added tissue:** fat, marrow, blood, brain and spinal fluid, spinal cord, air in the airway and gas in the bowel.
-- **Repairs:** five slices near the knees where the man's source skin did not close, and gaps between neighboring organs.
+- **Repairs:** gaps between neighboring organs.
 - **Simplification:** fewer triangles, so that the page loads quickly.
 
 ## How they compare with typical adults
 
-ICRP Publication 89 describes a reference man of 176 cm and a reference woman of 163 cm. The man here is a little shorter. The woman is taller but slim, with a narrow chest, so her lungs are smaller than the reference.
+ICRP Publication 89 describes a reference woman of 163 cm. The woman here is taller but slim, with a narrow chest, so her lungs are smaller than the reference.
 
-| | Man here | Reference man | Woman here | Reference woman |
-|---|---|---|---|---|
-| Weight | 76 kg | 73 kg | 60 kg | 60 kg |
-| Muscle | 28.4 kg | 29 kg | 20.0 kg | 17.5 kg |
-| Skin | 3.5 kg | 3.3 kg | 3.4 kg | 2.3 kg |
-| Brain | 1.45 kg | 1.45 kg | 1.10 kg | 1.3 kg |
-| Liver | 1.90 kg | 1.8 kg | 1.31 kg | 1.4 kg |
-| Lungs | 0.91 kg | 1.2 kg | 0.53 kg | 0.95 kg |
-| Kidneys | 0.30 kg | 0.31 kg | 0.20 kg | 0.28 kg |
-| Spleen | 0.21 kg | 0.15 kg | 0.14 kg | 0.13 kg |
-| Uterus with cervix | | | 0.05 kg | 0.08 kg |
+| | Woman here | Reference woman |
+|---|---|---|
+| Weight | 60 kg | 60 kg |
+| Muscle | 20.0 kg | 17.5 kg |
+| Skin | 3.4 kg | 2.3 kg |
+| Brain | 1.10 kg | 1.3 kg |
+| Liver | 1.31 kg | 1.4 kg |
+| Lungs | 0.53 kg | 0.95 kg |
+| Kidneys | 0.20 kg | 0.28 kg |
+| Spleen | 0.14 kg | 0.13 kg |
+| Uterus with cervix | 0.05 kg | 0.08 kg |
 
 The 3D view has a layer for the fat under the skin, made from the tissue grid by `fat.py`. It is at least 2.4 mm thick everywhere, so it can cover a muscle that lies closer to the skin than that.
 
-Fat is 34% of the man's weight and 36% of the woman's, more than is typical. Every space the source leaves empty is filled with fat, including some that would hold small vessels, nerves and connective tissue.
+Fat is 36% of her weight, more than is typical. Every space the source leaves empty is filled with fat, including some that would hold small vessels, nerves and connective tissue.
 
 ## What was added to the woman
 
@@ -133,9 +143,9 @@ Each of the 14 materials has a density and a list of chemical elements, taken fr
 
 ## What it leaves out
 
-- The man is one particular body, not an average. The woman is a designed body, not a real person.
-- The woman's bones, muscles and organs are male ones, stretched to fit a skin they were not measured with.
-- The smallest vessels and nerves are missing. The man has only the vessels of his trunk, and no nerves, ligaments or lymph nodes.
+- Both are designed bodies, not real people.
+- The bones, muscles and organs of both come from one man, stretched to fit skins they were not measured with.
+- The smallest vessels and nerves are missing. The male pelvis has only the main vessels, and no nerves, ligaments or lymph nodes.
 - The woman's limb vessels, nerves, ligaments and lymph nodes are placed by rule, not scanned. They follow the usual course, but no real person's exact one.
 - Each organ has one or two materials. Real organs vary inside.
 - Curved edges are made of 1 mm steps. [Accuracy](accuracy.md#measuring) shows how little this changes a ray.
@@ -189,4 +199,10 @@ blender -b --factory-startup --disable-autoexec ".cache/Panam/Panam Palmer.blend
 npm run data:skin
 ```
 
-The last command rebuilds only the visible skin. `npm run data:female` rebuilds everything inside her as well.
+The male pelvis needs the Jason Duval model, which is not included either. This reads it without Blender:
+
+```bash
+mkdir -p .cache/Jason && cp -r "path/to/Jason_Duval_model/textures" .cache/Jason/ && python3 scripts/body/jason_blend.py "path/to/Jason_Duval_model/Jason Duval nude.blend" .cache/Jason/jason.npz
+```
+
+`npm run data:skin` rebuilds only the woman's visible skin. `npm run data:female` rebuilds everything inside her as well.

@@ -1,0 +1,8 @@
+{
+ "use": "normal",
+ "sizes": {
+  "small": { "length": 7.5, "girth": 8.5, "base": 0.75, "tip": 0.95, "angles": [45, 68, 80, 84, 86, 86, 86], "foreskin": 5, "cover": 1 },
+  "normal": { "length": 9, "girth": 9.3, "base": 0.75, "tip": 0.95, "angles": [45, 68, 80, 84, 86, 86, 86], "foreskin": 5, "cover": 1 },
+  "large": { "length": 11, "girth": 10.2, "base": 0.75, "tip": 0.95, "angles": [45, 68, 80, 84, 86, 86, 86], "foreskin": 5, "cover": 1 }
+ }
+}

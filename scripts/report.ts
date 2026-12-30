@@ -86,7 +86,7 @@ ${table(['Depth, cm', 'Fast engine', 'Monte Carlo'], therapy.depthDose.map((d) =
 Both engines calculate absolute dose, so nothing is scaled to make them match.
 
 - **Points that agree** counts points within 3% of the prescription or 3 mm. Monte Carlo noise lowers it.
-- The breast and cervix cases use the woman. The others use the man.
+- The prostate case uses the male pelvis. The others use the woman.
 - **Engine difference** is the typical gap where the dose is high, with the noise taken out.
 
 ${table(['Case', 'Radiation', 'Points that agree', 'Engine difference', 'Monte Carlo noise'], therapy.cases.map((c) => [name(c.case), plural(c.modality), `${c.passingPercent}%`, `${c.engineDifferencePercent}%`, `${c.noisePercent}%`]))}

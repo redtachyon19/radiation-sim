@@ -52,14 +52,28 @@ test('planner responds to beams, radiation type and patient', async ({ page }) =
   await expect(lungs).not.toHaveText(before!, { timeout: 20_000 });
   await page.getByRole('radio', { name: 'Protons' }).check();
   await expect(page.getByRole('columnheader', { name: 'Average, photons' })).toBeVisible();
-  await page.getByRole('button', { name: 'Prostate' }).click();
-  await expect(page.getByRole('row', { name: /^Rectum/ })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('radio', { name: 'Male pelvis' }).check();
+  await expect(page.getByRole('row', { name: /^Testes/ })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(/Fast dose ready/)).toBeVisible({ timeout: 40_000 });
 });
 
-test('the woman has her own body, scan and treatment cases', async ({ page }) => {
+test('the male pelvis has only its own organs, scans and cases', async ({ page }) => {
   await page.goto('/#/body');
-  await page.getByRole('radio', { name: 'Woman' }).check();
+  await page.getByRole('radio', { name: 'Male pelvis' }).check();
+  await expect(page.locator('.scene')).toHaveAttribute('data-layers', '4', { timeout: 30_000 });
+  await expect(page.getByRole('checkbox', { name: 'Show Prostate' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Show Brain' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'CT scanner' }).click();
+  await expect(page.getByRole('button', { name: /^Chest/ })).toHaveCount(0);
+  await expect(page.getByText('Scan complete')).toBeVisible({ timeout: 40_000 });
+  await page.getByRole('link', { name: 'Radiation therapy' }).click();
+  await expect(page.getByRole('button', { name: 'Lung' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Prostate' })).toBeVisible();
+});
+
+test('the woman comes first, with her own body, scan and treatment cases', async ({ page }) => {
+  await page.goto('/#/body');
+  await expect(page.getByRole('radio', { name: 'Woman' })).toBeChecked();
   await expect(page.locator('.scene')).toHaveAttribute('data-layers', '4', { timeout: 30_000 });
   await expect(page.getByRole('checkbox', { name: 'Show Uterus' })).toBeChecked();
   await expect(page.getByRole('checkbox', { name: 'Show Prostate' })).toHaveCount(0);
@@ -136,17 +150,14 @@ test('only the woman has sweat modes', async ({ page }) => {
   await page.getByRole('radio', { name: 'Woman' }).check();
   await page.getByRole('radio', { name: 'Wet' }).check();
   await expect(page.getByRole('radio', { name: 'Wet' })).toBeChecked();
-  await page.getByRole('radio', { name: 'Man', exact: true }).check();
+  await page.getByRole('radio', { name: 'Male pelvis' }).check();
   await expect(page.getByRole('radio', { name: 'Wet' })).toHaveCount(0);
 });
 
-test('cartilage can be turned off on its own for both bodies', async ({ page }) => {
+test('cartilage can be turned off on its own', async ({ page }) => {
   await page.goto('/#/body');
-  for (const name of ['Man', 'Woman']) {
-    await page.getByRole('radio', { name, exact: true }).check();
-    const cartilage = page.getByRole('checkbox', { name: 'Show Cartilage' });
-    await expect(cartilage).toBeChecked();
-    await cartilage.uncheck();
-    await expect(page.getByRole('checkbox', { name: 'Show Skull and jaw' })).toBeChecked();
-  }
+  const cartilage = page.getByRole('checkbox', { name: 'Show Cartilage' });
+  await expect(cartilage).toBeChecked();
+  await cartilage.uncheck();
+  await expect(page.getByRole('checkbox', { name: 'Show Skull and jaw' })).toBeChecked();
 });

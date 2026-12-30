@@ -8,7 +8,7 @@ The same two bodies feed both simulators. The physics never depends on the inter
 
 ```mermaid
 flowchart LR
-  body[body<br>man and woman, materials] --> ct[ct<br>measure and reconstruct]
+  body[body<br>woman and male pelvis, materials] --> ct[ct<br>measure and reconstruct]
   body --> therapy[therapy<br>dose engines]
   body --> view3d[3D view]
   ct --> workers[background workers]
