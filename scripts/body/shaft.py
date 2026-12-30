@@ -3,7 +3,7 @@
 The source's parts lie along a smooth arch. Each cut across that arch moves as a whole to the same place along the middle of the model's own shape,
 so parts that touch each other still do. The roots stay on the pubic bones.
 
-The line below was drawn in one resting shape, DRAWN. For any other that hangs down, the parts then follow the bones of the model from there."""
+The line below was drawn in one resting shape, DRAWN. For any other, the parts then follow the bones of the model from there."""
 from functools import lru_cache
 
 import numpy as np
@@ -258,7 +258,7 @@ def place(name, points):
     from place import tuck
     first, start = jason.placed()[1]['shaft1'], follow.model()[1][0]
     now = resting.chosen()
-    goal = DRAWN if follow.rises(now) else now
+    goal = now
     bent = lambda p: follow.in_source(first + (p - start) * (1656 / 1864.743), None, goal, first)
     if name in PARTS:
         # These are built anew, so the triangles of the source do not count.

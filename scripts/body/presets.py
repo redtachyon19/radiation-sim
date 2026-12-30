@@ -107,18 +107,15 @@ def work_out():
         change = moved[:, skin[near[root]]][:, strand]
         used = np.flatnonzero(np.linalg.norm(change, axis=2).max(0) > 0.005)
         out.append(('skin', number, used, change[:, used], None))
-    # The inside of the penis follows its bones, in any shape that hangs down. In others it only goes along with the skin.
-    bones = True
-    if bones:
-        shift, own_skin = shifts[0], model['body_quads'][is_(model, 'Torso', 'Legs', 'Jason')]
-        bare = [resting.rest(points, line, share, girth, shapes, hooded, s)[0][own_skin][:, [[0, 1, 2], [0, 2, 3]]].reshape(-1, 3, 3) for s in steps]
-    print('The inside of the penis follows', 'the bones' if bones else 'the skin, because a preset points above level')
+    # The inside of the penis follows its bones, in any shape.
+    shift, own_skin = shifts[0], model['body_quads'][is_(model, 'Torso', 'Legs', 'Jason')]
+    bare = [resting.rest(points, line, share, girth, shapes, hooded, s)[0][own_skin][:, [[0, 1, 2], [0, 2, 3]]].reshape(-1, 3, 3) for s in steps]
     for name, wanted in INSIDE.items():
         parts, inner, *_ = layer(name)
         for number, (organ, title, a, n, *_) in enumerate(parts):
             if wanted and not any(w in title for w in wanted):
                 continue
-            if bones and name == 'organs':
+            if name == 'organs':
                 here = inner[a:a + n]
                 goals = [follow.seated((follow.in_app(here, built, s, shift) - shift) / CM, skin_now) * CM + shift for s, skin_now in zip(steps, bare)]
                 change = np.stack(goals) - here
@@ -149,7 +146,7 @@ if __name__ == '__main__':
         old, which, new = PRESETS.read_text(), sys.argv[2], json.load(sys.stdin)
         presets = json.loads(old)
         presets[which] = {k: new[k] for k in presets['1']}
-        resting.check(presets[which], resting.straight(np.load(ROOT / '.cache/Jason/jason.npz')))
+        resting.check(presets[which])
         PRESETS.write_text(json.dumps(presets, indent=1) + '\n')
         try:
             work_out()

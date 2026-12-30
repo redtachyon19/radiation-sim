@@ -25,9 +25,6 @@
   .views { position: absolute; top: 14px; left: 14px; }
   .views button { flex: none; }
   #note { position: absolute; left: 14px; bottom: 14px; margin: 0; padding: 7px 10px; border-radius: 6px; background: #1d2227; }
-  #why p { margin: 0 0 8px; }
-  #why[hidden] { display: none; }
-  #why { max-width: calc(100% - 28px); position: absolute; top: 60px; left: 14px; margin: 0; padding: 7px 10px; border-radius: 6px; background: #1d2227; }
   #note.bad { color: #ffb27a; }
   details { margin: 0 0 10px; }
   summary { cursor: pointer; margin-bottom: 8px; }
@@ -49,7 +46,7 @@
   <details open><summary>Adjust each part</summary><p>Degrees below level. 90 is straight down. What you change here stays when you curve the whole thing.</p><div id="angles"></div></details>
   <h2>Foreskin</h2><div id="hood"></div><p>Cover slides the skin forward until it closes over the tip. Below are the model's own five shapes, which only move the fold a little. They fade out as Cover goes up.</p><div id="foreskin"></div>
   <div class="row"><button id="copy">Use this curve and foreskin for all sizes</button></div>
-  <h2>Skin</h2><p>The skin shows at any size, straight or curved, while the shape points down. These settings are the same for all sizes.</p>
+  <h2>Skin</h2><p>These settings are the same for all sizes.</p>
   <div class="row" id="show"></div><div id="skin" style="margin-top:10px"></div>
   <h2>Pubic hair</h2><p>The model has one set of hair. These styles trim it.</p>
   <div class="row" id="styles"></div><div id="hair" style="margin-top:10px"></div>
@@ -61,20 +58,30 @@
   <div class="row"><button id="model">Back to the model's shape</button><button id="reset">Undo changes</button><button id="save">Save</button></div>
   <p id="status" role="status"></p>
 </aside>
-<main><div class="row views" id="views"></div><div id="why" hidden><p id="reason"></p><button id="lower">Lower it and show the skin</button></div><p id="note"></p></main>
+<main><div class="row views" id="views"></div><p id="note"></p></main>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const el = (id) => document.getElementById(id);
 const get = async (url) => { const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error(url); return r.json(); };
-const [skin, saved, RULES] = await Promise.all([get('/.cache/editor/resting-skin.json'), get('/scripts/body/resting.json'), get('/scripts/body/resting-rules.json')]).catch((e) => {
+const [skin, saved] = await Promise.all([get('/.cache/editor/resting-skin.json'), get('/scripts/body/resting.json')]).catch((e) => {
   el('status').textContent = 'The skin is missing. Run: python3 scripts/body/resting.py';
   throw e;
 });
 const NAMES = { small: 'Small', normal: 'Normal', large: 'Large' };
 saved.look = { ...skin.look, ...saved.look };
-const { sliders: RANGE, curve: CURVE, hangs: { atLeast: DOWN } } = RULES;
+// Lowest, highest and step of each slider. Length, girth and hair are in cm, scale is in percent. Angles are degrees below level: 0 is level, 90 is straight down.
+const RANGE = {
+  length: [2, 30, 0.1], girth: [2, 30, 0.1], scale: [10, 200, 1], base: [0.2, 3, 0.01], tip: [0.3, 2, 0.01],
+  curveDown: [-100, 100, 1], curveLength: [1, 7, 0.1], partAngle: [-100, 110, 1], hairHighest: [0, 20, 0.5], hairWidth: [0, 20, 0.5],
+};
+// The bend grows evenly over the first `length` parts and then stays the same to the tip. The buttons set the angles of the seven parts, from base to tip.
+const CURVE = {
+  length: 4,
+  curvedButton: { small: [20, 40, 60, 80, 80, 80, 80], normal: [20, 40, 60, 80, 80, 80, 80], large: [10, 25, 45, 65, 75, 75, 75] },
+  straightButton: [35, 35, 35, 35, 35, 35, 35],
+};
 let state = structuredClone(saved);
 let last = structuredClone(saved);
 let show = 'skin';
@@ -230,18 +237,6 @@ function sunk() {
   return worst;
 }
 
-/** How far below level the line from the base to the tip points, in degrees. */
-function points(s) {
-  let [out, down] = [0, 0];
-  s.angles.forEach((degrees, k) => {
-    const long = Math.hypot(...skin.line[k + 1].map((v, i) => v - skin.line[k][i]));
-    out += long * Math.cos((degrees * Math.PI) / 180);
-    down += long * Math.sin((degrees * Math.PI) / 180);
-  });
-  // Rounded, so that exactly the lowest angle still counts.
-  return +((Math.atan2(down, out) * 180) / Math.PI).toFixed(6);
-}
-
 function shape() {
   const s = state.sizes[size];
   const moved = rest(s);
@@ -249,12 +244,8 @@ function shape() {
   geometry.attributes.position.needsUpdate = true;
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
-  // Skin shows while the shape as a whole points down, straight or curved. The rule is in scripts/body/resting-rules.json.
-  const resting = points(s) >= DOWN;
-  const real = show === 'skin' && resting;
+  const real = show === 'skin';
   clay.visible = !real;
-  el('why').hidden = real || show === 'clay';
-  el('reason').textContent = `Plain clay: it points ${Math.floor(points(s))}° below level. The skin shows from ${DOWN}°, straight or curved.`;
   const normal = geometry.attributes.normal.array;
   for (const { mesh, source } of dressed) {
     mesh.visible = real;
@@ -379,7 +370,7 @@ el('hang').onclick = () => {
   el('status').textContent = 'Not saved yet';
   panel();
 };
-el('plain').onclick = el('lower').onclick = () => {
+el('plain').onclick = () => {
   state.sizes[size].angles = [...CURVE.straightButton];
   el('status').textContent = 'Not saved yet';
   panel();

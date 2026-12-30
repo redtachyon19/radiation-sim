@@ -15,8 +15,6 @@ CHOICES = Path(__file__).with_name('resting.json')
 # The two shapes of the app, and the one that its body was built with.
 PRESETS = Path(__file__).with_name('resting-presets.json')
 BUILT = ROOT / '.cache/body/male/built.json'
-# The rules for the shape, which the editor reads as well.
-RULES = json.loads(Path(__file__).with_name('resting-rules.json').read_text())
 # From the least to the most forward. The numbers are those in the names of the model's shapes.
 FORESKIN = (2, 3, 4, 1, 5)
 # The first bone starts this many cm behind the skin. The length counts from the skin.
@@ -32,14 +30,10 @@ def chosen():
     return size
 
 
-def check(s, line):
-    """Stops if the shape, from base to tip, does not hang down as far as resting-rules.json asks."""
-    size, turn = np.linalg.norm(np.diff(line, axis=0), axis=1), np.radians(s['angles'])
-    down = np.degrees(np.arctan2(size @ np.sin(turn), size @ np.cos(turn)))
-    least = RULES['hangs']['atLeast']
-    # Written so that a value that is not a number fails as well.
-    if not down >= least - RULES['hangs']['buildAllowsLess']:
-        raise SystemExit(f'The shape points {down:.0f} degrees below level. It has to be at least {least}. Bend it down and save again.')
+def check(s):
+    """Stops if an angle is not a number, before it can spoil a preset. Any angle is fine."""
+    if not np.isfinite(np.asarray(s['angles'], float)).all():
+        raise SystemExit('An angle is missing or is not a number.')
 
 
 # How the skin and hair look. This is the same for all sizes. These numbers are the model as it comes.

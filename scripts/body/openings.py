@@ -22,7 +22,7 @@ from scipy import ndimage as ndi
 FILE = Path(__file__).with_name('openings.json')
 # The middle of each channel, from just below its organ up: depth and height, then half the width from side to side and from front to back.
 LINES = {
-    'vagina': [[-110, 780, 2.4, 5.2], [-110, 788, 2.4, 5.2], [-107.5, 800, 2.4, 3.7], [-103.5, 812, 3.2, 4.5], [-102, 821, 5, 5], [-101.5, 827, 4, 4]],
+    'vagina': [[-110, 780, 3.2, 8], [-110.3, 788, 3.2, 7.8], [-110, 793, 4.2, 6.6], [-108.6, 799, 3.2, 4.7], [-104.8, 812, 3.4, 4.8], [-102.5, 821, 5, 5], [-101.5, 827, 4, 4]],
     'urethra': [[-121.6, 779, 1.5, 1.5], [-118, 802, 1.5, 1.5], [-116, 818, 1.5, 1.5]],
     'rectum': [[-77.5, 784, 2.4, 2.4], [-81.5, 790, 2.4, 2.4], [-86.5, 796, 3.5, 4], [-88, 803, 6.5, 7], [-84.5, 810, 8, 8.5], [-80, 818, 7, 7]],
 }
@@ -156,6 +156,17 @@ def opened(key, v, corners=None):
     return low, out
 
 
+def eased(low, away, others):
+    """The wall of the vagina gives way where the urethra and the rectum lie against it."""
+    near = np.argwhere(away < 1.0)
+    for key, (start, field_) in others.items():
+        at = (low + (near + 0.5) * STEP['vagina'] - start) / STEP[key] - 0.5
+        there = ndi.map_coordinates(field_, at.T, order=1, cval=6.0)
+        spot = tuple(near.T)
+        away[spot] = np.maximum(away[spot], 0.2 - there)
+    return low, away
+
+
 def surface(key, low, away):
     from skimage.measure import marching_cubes
     points, faces, _, _ = marching_cubes(np.pad(away, 1, constant_values=6.0), 0.0)
@@ -164,7 +175,11 @@ def surface(key, low, away):
 
 def hollow(key, corners):
     """Triangles of a filled organ with its channel bored into it."""
-    points, faces = surface(key, *opened(key, values()[key], corners))
+    given = values()
+    shape = opened(key, given[key], corners)
+    if key == 'vagina':
+        shape = eased(*shape, {k: opened(k, given[k]) for k in ('urethra', 'rectum')})
+    points, faces = surface(key, *shape)
     return points[faces]
 
 
@@ -179,6 +194,7 @@ def made(given):
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(3) as pool:
         fields = dict(zip(LINES, pool.map(lambda k: opened(k, given[k]), LINES)))
+    fields['vagina'] = eased(*fields['vagina'], {k: fields[k] for k in ('urethra', 'rectum')})
     meshes, touching = {}, []
     for key in LINES:
         meshes[key] = light(key, *surface(key, *fields[key]))

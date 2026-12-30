@@ -1,6 +1,6 @@
 """Moves the inside of the man's penis with the seven bones of its shaft, just as `resting.rest` moves the skin.
 
-So the erectile tissue, the glans and the urethra fit any resting shape that hangs down, without a new build of the body."""
+So the erectile tissue, the glans and the urethra fit any resting shape, without a new build of the body."""
 from functools import lru_cache
 
 import numpy as np
@@ -48,10 +48,6 @@ def shaped(s):
     seeds, share = inside()
     still = np.zeros((len(resting.STAGES), len(seeds), 3)), np.zeros((len(resting.STAGES), len(seeds), 7))
     return resting.rest(seeds, line, share, girth, [np.zeros_like(seeds)] * len(resting.FORESKIN), still, s)[0]
-
-
-def rises(s):
-        return False
 
 
 def follow(points, before, after):
