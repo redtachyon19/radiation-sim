@@ -1,0 +1,140 @@
+"""The two resting presets of the man, and the smooth change between them in the 3D view.
+
+    python3 presets.py          works out the change again
+    python3 presets.py save 1   reads new values for a preset, as the editor sends them, and does the same
+
+The body in the app was built with one shape. For nine steps from preset 1 to preset 2, this works out how far each point of that body has to move.
+Each step bends the model anew, because points that move straight from one curve to another would make the shape thinner halfway."""
+import gzip
+import json
+import sys
+
+import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
+
+import resting
+from resting import CM, PRESETS, ROOT
+
+OUT = ROOT / 'src/body/data/male'
+STEPS = 9
+# What lies inside and moves along: these parts of each layer.
+INSIDE = {'organs': ('penis', 'Urethra'), 'vessels': (), 'fat': ()}
+
+
+def layer(name):
+    blob = gzip.decompress((OUT / f'{name}.bin').read_bytes())
+    n = int.from_bytes(blob[:4], 'little')
+    meta, start = json.loads(blob[4:4 + n]), 4 + n
+    v, i = meta['vertices'], meta['indices']
+    points = np.frombuffer(blob, '<u2', v * 3, start).reshape(-1, 3) * meta['scale'] + meta['origin']
+    faces = np.frombuffer(blob, '<u2', i, start + v * 6).reshape(-1, 3).astype(int)
+    uv = np.frombuffer(blob, '<u2', v * 2, start + v * 6 + i * 2).reshape(-1, 2) * meta['uv'][2] + meta['uv'][:2] if 'uv' in meta else None
+    normals = np.frombuffer(blob, '<i2', v * 3, start + v * 10 + i * 2).reshape(-1, 3) / 32767 if 'uv' in meta else None
+    return meta['parts'], points, faces, uv, normals
+
+
+def between(a, b, t):
+    mix = lambda x, y: [mix(p, q) for p, q in zip(x, y)] if isinstance(x, list) else x + t * (y - x)
+    return {k: mix(a[k], b[k]) for k in a}
+
+
+def work_out():
+    from jason import SKIN, is_
+    from mesh import finer, normals_of
+    presets = json.loads(PRESETS.read_text())
+    built = json.loads(resting.BUILT.read_text())
+    model = dict(np.load(ROOT / '.cache/Jason/jason.npz'))
+    points, line, share = model['body_points'].astype(float), resting.straight(model), resting.shares(model)
+    shapes, girth = [model[f'foreskin_{n}'] for n in resting.FORESKIN], resting.around(line, points, share)
+    hooded = resting.hood(points, resting.own_quads(model), share, shapes[-1])
+    steps = [between(presets['1'], presets['2'], t) for t in np.linspace(0, 1, STEPS)]
+    rows = is_(model, *SKIN)
+
+    def shaped(s):
+        fine, quads, corners, kind = finer(model, resting.rest(points, line, share, girth, shapes, hooded, s)[0], 'body', rows, 1)
+        return fine * CM, normals_of(fine, quads), quads, corners, kind
+    base, facing, quads, corners, kind = shaped(built)
+    own = finer(dict(model, body_uv=model['body_uv Dicktator UVs v2']), points, 'body', rows, 1)[2]
+    ways = [shaped(s)[:2] for s in steps]
+    move, turn = np.stack([p - base for p, _ in ways]), np.stack([n - facing for _, n in ways])
+    names = model['body_materials'].tolist()
+    # Near the body the skin also follows the legs, which are turned in later, so only the free part can be compared.
+    free = finer(model, share, 'body', rows, 1)[0].sum(1) > 0.98
+
+    parts, app, faces, uv, normals = layer('skin')
+    out, moved, curls = [], np.zeros((STEPS, len(app), 3)), []
+    for number, (organ, title, a, n, b, m, texture) in enumerate(parts):
+        if texture == 'curls':
+            curls.append((number, a, n, faces[b // 3:(b + m) // 3]))
+        starts = {'groin': 'Jason', 'torso': 'Torso'}.get(texture)
+        if not starts:
+            continue
+        # The app keeps the place of each point in its picture, which tells which point of the model it is.
+        mine = np.isin(kind, [i for i, t in enumerate(names) if t.startswith(starts)])
+        places = (own if texture == 'groin' else corners)[mine].reshape(-1, 2)
+        far, at = cKDTree(places - np.floor(places.min(0) + 1e-6)).query(uv[a:a + n])
+        ids = quads[mine].ravel()[at]
+        change = np.where((far < 1e-4)[None, :, None], move[:, ids], 0)
+        used = np.flatnonzero(np.linalg.norm(change, axis=2).max(0) > 0.005)
+        # Both bodies must have the same shape here, apart from where they stand.
+        held = np.flatnonzero(free[ids] & (far < 1e-4))
+        if len(held):
+            gap = app[a:a + n][held] - base[ids[held]]
+            gap = np.linalg.norm(gap - np.median(gap, 0), axis=1)
+            print(texture, len(used), 'points move. The free part differs from the built body by', np.percentile(gap, [50, 95, 100]).round(3), 'cm')
+            if np.percentile(gap, 95) > 0.15:
+                raise SystemExit('The body in the app was built with another shape than expected. Run: npm run data:male')
+        moved[:, a:a + n] = change
+        tilt = normals[a:a + n][used] + turn[:, ids[used]]
+        out.append(('skin', number, used, change[:, used], tilt / np.maximum(np.linalg.norm(tilt, axis=2), 1e-9)[..., None]))
+    skin = np.concatenate([np.arange(a, a + n) for _, _, a, n, _, _, t in parts if t in ('groin', 'torso')])
+    tree = cKDTree(app[skin])
+    for number, a, n, f in curls:
+        # Each strand goes along with the skin that it grows from.
+        sides = np.concatenate([f[:, [0, 1]], f[:, [1, 2]]])
+        _, strand = connected_components(coo_matrix((np.ones(len(sides)), sides.T), (n, n)), directed=False)
+        far, near = tree.query(app[a:a + n])
+        order = np.lexsort((far, strand))
+        root = order[np.unique(strand[order], return_index=True)[1]]
+        change = moved[:, skin[near[root]]][:, strand]
+        used = np.flatnonzero(np.linalg.norm(change, axis=2).max(0) > 0.005)
+        out.append(('skin', number, used, change[:, used], None))
+    for name, wanted in INSIDE.items():
+        parts, inner, *_ = layer(name)
+        for number, (organ, title, a, n, *_) in enumerate(parts):
+            if wanted and not any(w in title for w in wanted):
+                continue
+            # What lies inside moves with the skin around it.
+            far, near = tree.query(inner[a:a + n], k=16)
+            weight = 1 / (far + 0.05) ** 2
+            change = np.einsum('ij,sijk->sik', weight / weight.sum(1, keepdims=True), moved[:, skin[near]])
+            used = np.flatnonzero(np.linalg.norm(change, axis=2).max(0) > 0.02)
+            if len(used):
+                out.append((name, number, used, change[:, used], None))
+    scale = max(np.abs(c).max(initial=0) for *_, c, _ in out) / 32767 or 1
+    header, blobs = [], []
+    for name, number, used, change, tilt in out:
+        header.append([name, number, len(used), tilt is not None])
+        blobs += [used.astype('<u2').tobytes(), np.round(change / scale).astype('<i2').tobytes()] + ([np.round(tilt * 32767).astype('<i2').tobytes()] if tilt is not None else [])
+    meta = json.dumps(dict(steps=STEPS, scale=float(scale), scanned=built == presets['1'], parts=header)).encode()
+    meta += b' ' * (-(len(meta) + 4) % 4)
+    (OUT / 'presets.bin').write_bytes(gzip.compress(b''.join([len(meta).to_bytes(4, 'little'), meta, *blobs]), 9, mtime=0))
+    print('presets', header, (OUT / 'presets.bin').stat().st_size // 1024, 'KB')
+
+
+if __name__ == '__main__':
+    if sys.argv[1:2] == ['save']:
+        old, which, new = PRESETS.read_text(), sys.argv[2], json.load(sys.stdin)
+        presets = json.loads(old)
+        presets[which] = {k: new[k] for k in presets['1']}
+        resting.check(presets[which], resting.straight(np.load(ROOT / '.cache/Jason/jason.npz')))
+        PRESETS.write_text(json.dumps(presets, indent=1) + '\n')
+        try:
+            work_out()
+        except BaseException:
+            PRESETS.write_text(old)
+            raise
+    else:
+        work_out()

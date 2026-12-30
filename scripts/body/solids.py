@@ -15,6 +15,9 @@ Pool = get_context('fork').Pool
 LOW = np.array([-340.0, -274.0, -18.0])
 STEP = np.array([1.0, 1.0, 2.0])
 SHAPE = (680, 328, 880)
+if SEX == 'male':
+    # Room in front of him for a long resting shape.
+    LOW, SHAPE = LOW - [0, 130, 0], (680, 458, 880)
 
 
 @nb.njit(cache=True)

@@ -130,6 +130,8 @@ def grid_file(tissue):
     solid = organ > 0
     span = [np.flatnonzero(solid.any(axes)) for axes in ((1, 2), (0, 2), (0, 1))]
     first = [int(s[0]) - 1 for s in span]
+    if min(first) < 0:
+        raise SystemExit('The body reaches the edge of the CT grid. Make the shape shorter, or give the grid more room in scripts/body/solids.py.')
     last = [int(s[-1]) + 2 for s in span]
     index = index[tuple(slice(a, b) for a, b in zip(first, last))]
     runs, offsets = [], [0]

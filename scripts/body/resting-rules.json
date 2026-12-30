@@ -1,0 +1,31 @@
+{
+ "about": "All the rules for the resting shape. The editor (tools/resting.html) and the build (scripts/body/resting.py) both read them from here. Angles are degrees below level: 0 is level, 90 is straight down. The shape that was chosen is in resting.json.",
+ "hangs": {
+  "about": "The whole shape, from base to tip, has to point at least this far down. The editor shows the skin from there. The build measures it a little less exactly, so it allows a few degrees less.",
+  "atLeast": -100,
+  "buildAllowsLess": 5
+ },
+ "curve": {
+  "about": "The bend grows evenly over the first `length` parts and then stays the same to the tip. A length of 1 is a straight shape. The buttons in the editor set the angles of the seven parts, from the base to the tip.",
+  "length": 4,
+  "curvedButton": {
+   "small": [20, 40, 60, 80, 80, 80, 80],
+   "normal": [20, 40, 60, 80, 80, 80, 80],
+   "large": [10, 25, 45, 65, 75, 75, 75]
+  },
+  "straightButton": [35, 35, 35, 35, 35, 35, 35]
+ },
+ "sliders": {
+  "about": "Lowest, highest and step of each slider. Length, girth and hair are in cm, scale is in percent.",
+  "length": [2, 30, 0.1],
+  "girth": [2, 30, 0.1],
+  "scale": [10, 200, 1],
+  "base": [0.2, 3, 0.01],
+  "tip": [0.3, 2, 0.01],
+  "curveDown": [-100, 100, 1],
+  "curveLength": [1, 7, 0.1],
+  "partAngle": [-100, 110, 1],
+  "hairHighest": [0, 20, 0.5],
+  "hairWidth": [0, 20, 0.5]
+ }
+}

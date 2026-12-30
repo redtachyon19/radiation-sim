@@ -5,6 +5,7 @@ The model keeps its shape. It is scaled evenly, its arms are lowered and its leg
     python3 jason.py wrap    wraps the MakeHuman body around the model, so that the source's anatomy can be carried into it
     python3 jason.py save    writes the skin, eyes, hair and textures for the 3D view
 """
+import json
 import os
 import sys
 
@@ -18,6 +19,7 @@ from scipy.interpolate import PchipInterpolator, RBFInterpolator
 from scipy.spatial import cKDTree
 
 import human
+import resting
 from human import ROOT, split, wrapped_file
 from mesh import ARM, around, arranged, cut, finer, matches, normals_of, picture, triangles, write
 
@@ -546,6 +548,7 @@ def save(pictures=True):
             add('hair', title, texture, points, *triangles(quads[mine], corners[mine]), soft)
     for h in write(OUT / 'skin.bin', pieces):
         print(h)
+    resting.BUILT.write_text(json.dumps(resting.chosen()))
     if pictures:
         textures(OUT / 'textures')
         print('textures', sum(f.stat().st_size for f in (OUT / 'textures').iterdir()) // 1024, 'KB')

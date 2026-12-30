@@ -6,11 +6,12 @@ import {
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { ACCENT } from '../../shared/theme.ts';
-import { loadLayer } from '../load.ts';
+import { loadLayer, loadPresets } from '../load.ts';
 import { tumorOf, type Sex, type TumorSite } from '../model/anatomy.ts';
 import type { LayerName, Piece } from '../model/layers.ts';
 import type { Mesh as Surface } from '../model/mesh.ts';
 import { ORGANS, type OrganId } from '../model/organs.ts';
+import { applyPreset, type Presets } from '../model/presets.ts';
 import { drawLobules } from './fat.ts';
 import { drawFibers } from './fibers.ts';
 import { surfaceMaterial } from './surface.ts';
@@ -107,9 +108,10 @@ function pieceMesh(piece: Piece, s: Stage): Mesh {
   return mesh;
 }
 
-export function BodyScene({ sex, tumor = null, visible, selected = null, colors, extras = [], cut = null, focus, skin = 'faint', sweat = 'dry', onPick }: {
+export function BodyScene({ sex, tumor = null, visible, selected = null, colors, extras = [], cut = null, focus, skin = 'faint', sweat = 'dry', preset = null, onPick }: {
   sex: Sex; tumor?: TumorSite | null; visible: ReadonlySet<OrganId>; selected?: Picked | null; colors?: Partial<Record<OrganId, string>>;
-  extras?: Extra[]; cut?: number | null; focus: [number, number, number, number]; skin?: SkinStyle; sweat?: Sweat; onPick?: (p: Picked | null) => void;
+  extras?: Extra[]; cut?: number | null; focus: [number, number, number, number]; skin?: SkinStyle; sweat?: Sweat;
+  /** Where he is between his two resting presets, from 0 to 1. */ preset?: number | null; onPick?: (p: Picked | null) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage | null>(null);
@@ -117,6 +119,7 @@ export function BodyScene({ sex, tumor = null, visible, selected = null, colors,
   pick.current = onPick;
   const asked = useRef(new Set<LayerName>());
   const [ready, setReady] = useState(0);
+  const [presets, setPresets] = useState<Presets | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
 
   useEffect(() => {
@@ -227,11 +230,42 @@ export function BodyScene({ sex, tumor = null, visible, selected = null, colors,
       asked.current.add(name);
       loadLayer(sex, name).then((pieces) => {
         if (stage.current !== s) return;
-        for (const piece of pieces) s.body.add(pieceMesh(piece, s));
+        pieces.forEach((piece, part) => {
+          // The loaded points are shared between views, so a body that moves gets its own.
+          const own = sex === 'male' ? { ...piece, positions: piece.positions.slice(), normals: piece.normals && piece.normals.slice() } : piece;
+          const mesh = pieceMesh(own, s);
+          Object.assign(mesh.userData, { layer: name, part, built: piece.positions });
+          s.body.add(mesh);
+        });
         setReady((n) => n + 1);
       }, () => { asked.current.delete(name); if (stage.current === s) setFailed('The body could not be loaded. Check your connection and reload the page.'); });
     }
   }, [visible]);
+
+  useEffect(() => {
+    if (preset === null) return;
+    let here = true;
+    loadPresets().then((p) => { if (here) setPresets(p); }, () => { if (here) setFailed('The presets could not be loaded. Run: npm run data:pelvis'); });
+    return () => { here = false; };
+  }, [preset === null]);
+
+  useEffect(() => {
+    const s = stage.current;
+    if (!s || !presets || preset === null) return;
+    for (const mesh of s.body.children as Mesh[]) {
+      const { layer, part, built } = mesh.userData;
+      // Hidden parts wait until they are shown.
+      if (!layer || !visible.has(mesh.name as OrganId)) continue;
+      const { position, normal } = mesh.geometry.attributes;
+      const turned = normal.array instanceof Int16Array ? normal.array : null;
+      if (!applyPreset(presets, layer, part, preset, built, position.array as Float32Array, turned)) continue;
+      position.needsUpdate = true;
+      if (turned) normal.needsUpdate = true;
+      else mesh.geometry.computeVertexNormals();
+      mesh.geometry.boundingSphere = null;
+    }
+    s.draw();
+  }, [preset, presets, ready, visible]);
 
   useEffect(() => {
     const s = stage.current;

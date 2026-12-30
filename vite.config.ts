@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
@@ -8,6 +9,18 @@ const restingEditor: Plugin = {
   name: 'resting-editor',
   apply: 'serve',
   configureServer(server) {
+    // The values are checked in presets.py, which also works out the change between the presets.
+    server.middlewares.use('/save-preset', (request, response) => {
+      const answer = (code: number, text: string) => { response.statusCode = code; response.end(text); };
+      const which = request.url?.replace(/^\//, '');
+      if (request.method !== 'POST' || request.headers.origin !== `http://${request.headers.host}` || !['1', '2'].includes(which ?? '')) return answer(403, 'Not allowed');
+      const run = spawn('.venv/bin/python', ['-W', 'ignore', 'scripts/body/presets.py', 'save', which!], { cwd: import.meta.dirname });
+      let said = '';
+      run.stderr.on('data', (part) => { said += part; });
+      run.on('error', () => answer(500, 'Python could not start'));
+      run.on('close', (code) => { if (!response.writableEnded) answer(code ? 400 : 200, code ? said.trim().split('\n').pop() ?? '' : 'Saved'); });
+      request.pipe(run.stdin);
+    });
     server.middlewares.use('/save-resting', (request, response) => {
       const answer = (code: number, text: string) => { response.statusCode = code; response.end(text); };
       if (request.method !== 'POST' || request.headers.origin !== `http://${request.headers.host}`) return answer(403, 'Not allowed');

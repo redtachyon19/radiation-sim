@@ -46,7 +46,7 @@
   <h2>Size to edit</h2><div class="row" id="sizes"></div>
   <h2>Measurements</h2><div id="measures"></div><p id="result"></p>
   <h2>Curve</h2><p>Starts straight, as in the model. The buttons are shortcuts, if you want them.</p><div class="row" style="margin-bottom:10px"><button id="hang">Curved, hanging</button><button id="plain">Straight, hanging</button></div><div id="curve"></div>
-  <details><summary>Adjust each part</summary><p>Degrees below level. 90 is straight down.</p><div id="angles"></div></details>
+  <details open><summary>Adjust each part</summary><p>Degrees below level. 90 is straight down. What you change here stays when you curve the whole thing.</p><div id="angles"></div></details>
   <h2>Foreskin</h2><div id="hood"></div><p>Cover slides the skin forward until it closes over the tip. Below are the model's own five shapes, which only move the fold a little. They fade out as Cover goes up.</p><div id="foreskin"></div>
   <div class="row"><button id="copy">Use this curve and foreskin for all sizes</button></div>
   <h2>Skin</h2><p>The skin shows at any size, straight or curved, while the shape points down. These settings are the same for all sizes.</p>
@@ -55,8 +55,10 @@
   <div class="row" id="styles"></div><div id="hair" style="margin-top:10px"></div>
   <label>Color <input type="color" id="color" style="grid-column:auto;width:48px" /></label>
   <h2>Finish</h2>
-  <label style="display:block">Size that the app uses <select id="use"></select></label>
-  <div class="row"><button id="model">Back to the model's shape</button><button id="reset">Undo changes</button><button id="save" class="main">Save</button></div>
+  <p>The app has two presets. Each button saves what you see now. Preset 1 is also the shape for the CT scan.</p>
+  <div class="row" style="margin-bottom:10px"><button id="save1" class="main">Save to Preset 1</button><button id="save2" class="main">Save to Preset 2</button><button id="open1">Open Preset 1</button><button id="open2">Open Preset 2</button></div>
+  <p>Save keeps your three sizes in the editor, with the skin and hair.</p>
+  <div class="row"><button id="model">Back to the model's shape</button><button id="reset">Undo changes</button><button id="save">Save</button></div>
   <p id="status" role="status"></p>
 </aside>
 <main><div class="row views" id="views"></div><div id="why" hidden><p id="reason"></p><button id="lower">Lower it and show the skin</button></div><p id="note"></p></main>
@@ -66,14 +68,13 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const el = (id) => document.getElementById(id);
 const get = async (url) => { const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error(url); return r.json(); };
-const [skin, saved] = await Promise.all([get('/.cache/editor/resting-skin.json'), get('/scripts/body/resting.json')]).catch((e) => {
+const [skin, saved, RULES] = await Promise.all([get('/.cache/editor/resting-skin.json'), get('/scripts/body/resting.json'), get('/scripts/body/resting-rules.json')]).catch((e) => {
   el('status').textContent = 'The skin is missing. Run: python3 scripts/body/resting.py';
   throw e;
 });
 const NAMES = { small: 'Small', normal: 'Normal', large: 'Large' };
 saved.look = { ...skin.look, ...saved.look };
-// Gentle curves that clear the scrotum. Only used when the button is pressed.
-const HANG = { small: [20, 40, 60, 80, 80, 80, 80], normal: [20, 40, 60, 80, 80, 80, 80], large: [10, 25, 45, 65, 75, 75, 75] };
+const { sliders: RANGE, curve: CURVE, hangs: { atLeast: DOWN } } = RULES;
 let state = structuredClone(saved);
 let last = structuredClone(saved);
 let show = 'skin';
@@ -230,7 +231,6 @@ function sunk() {
 }
 
 /** How far below level the line from the base to the tip points, in degrees. */
-const DOWN = 30;
 function points(s) {
   let [out, down] = [0, 0];
   s.angles.forEach((degrees, k) => {
@@ -238,7 +238,7 @@ function points(s) {
     out += long * Math.cos((degrees * Math.PI) / 180);
     down += long * Math.sin((degrees * Math.PI) / 180);
   });
-  // Rounded, so that exactly 30 counts as 30.
+  // Rounded, so that exactly the lowest angle still counts.
   return +((Math.atan2(down, out) * 180) / Math.PI).toFixed(6);
 }
 
@@ -249,7 +249,7 @@ function shape() {
   geometry.attributes.position.needsUpdate = true;
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
-  // Skin shows while the shape as a whole points down, straight or curved. `chosen` in scripts/body/resting.py has the same rule.
+  // Skin shows while the shape as a whole points down, straight or curved. The rule is in scripts/body/resting-rules.json.
   const resting = points(s) >= DOWN;
   const real = show === 'skin' && resting;
   clay.visible = !real;
@@ -274,8 +274,7 @@ function shape() {
   hairShape.computeVertexNormals();
   draw();
   const { length, girth, scale } = s;
-  const large = Math.max(length, girth) * scale > 13;
-  el('result').textContent = `Final size: ${(length * scale).toFixed(1)} cm long, ${(girth * scale).toFixed(1)} cm around.${large ? ' The app takes up to 13 cm, so scale it down when the proportions are right.' : ''}`;
+  el('result').textContent = `Final size: ${(length * scale).toFixed(1)} cm long, ${(girth * scale).toFixed(1)} cm around.`;
   const deep = sunk();
   el('note').className = deep > 1.5 ? 'bad' : '';
   el('note').textContent = deep > 1.5 ? `Sinks about ${deep.toFixed(0)} mm into the scrotum. Give it a longer curve or lower it less.` : 'Clear of the scrotum.';
@@ -323,11 +322,25 @@ function looks() {
   });
   share(el('hair'), 'Amount', 'amount');
   share(el('hair'), 'Length', 'long');
-  part(el('hair'), 'Highest point above the base', 'high', 0, 20, 0.5, ' cm');
-  part(el('hair'), 'Width', 'wide', 0, 20, 0.5, ' cm');
+  part(el('hair'), 'Highest point above the base', 'high', ...RANGE.hairHighest, ' cm');
+  part(el('hair'), 'Width', 'wide', ...RANGE.hairWidth, ' cm');
   share(el('hair'), 'Fine hair painted on the skin', 'painted');
   el('color').value = l.color;
   el('color').oninput = (e) => { l.color = e.target.value; el('status').textContent = 'Not saved yet'; shape(); };
+}
+
+/** The bend grows evenly along the curve and then stays the same to the tip. `own` is what each part was set apart from that, and it stays when the whole curve moves. */
+const even = (c, k) => Math.round(c.down * Math.min(1, (k + 1) / c.reach));
+const bent = (c) => c.own.map((d, k) => Math.min(RANGE.partAngle[1], Math.max(RANGE.partAngle[0], even(c, k) + d)));
+const curves = {};
+function curveOf(s) {
+  const known = curves[size];
+  if (known && bent(known).every((a, k) => a === s.angles[k])) return known;
+  // The angles came from somewhere else, such as a button or the saved file.
+  const down = s.angles[6];
+  const c = { down, reach: down ? Math.max(1, s.angles.findIndex((a) => a >= down) + 1) : CURVE.length };
+  c.own = s.angles.map((a, k) => a - even(c, k));
+  return (curves[size] = c);
 }
 
 function panel() {
@@ -336,43 +349,38 @@ function panel() {
   const field = (box, name, key, ...range) => slider(box, name, ...range, () => s[key], (v) => { s[key] = v; });
   for (const id of ['measures', 'curve', 'hood', 'foreskin', 'angles']) el(id).replaceChildren();
   press(el('sizes'), Object.entries(NAMES), size, (id) => { size = id; panel(); });
-  // Large sizes are for working out the proportions. The app only takes a resting size.
-  field(el('measures'), 'Length', 'length', 2, 30, 0.1, ' cm');
-  field(el('measures'), 'Girth', 'girth', 2, 30, 0.1, ' cm');
-  slider(el('measures'), 'Scale both together', 10, 200, 1, '%', () => Math.round(s.scale * 100), (v) => { s.scale = v / 100; });
-  field(el('measures'), 'Thickness where it meets the body', 'base', 0.2, 3, 0.01, '');
-  field(el('measures'), 'Tip compared with the shaft', 'tip', 0.3, 2, 0.01, '');
-  // The bend grows evenly along the curve and then stays the same to the tip.
-  const curve = { down: s.angles[6], reach: Math.max(1, s.angles.findIndex((a) => a >= s.angles[6]) + 1) };
-  if (!curve.down) curve.reach = 4;
-  const bend = () => { s.angles = s.angles.map((_, k) => Math.round(curve.down * Math.min(1, (k + 1) / curve.reach))); parts(); };
-  slider(el('curve'), 'How far down it hangs', 0, 100, 1, '°', () => curve.down, (v) => { curve.down = v; bend(); });
-  slider(el('curve'), 'Length of the curve', 1, 7, 0.1, ' parts', () => curve.reach, (v) => { curve.reach = v; bend(); });
+  field(el('measures'), 'Length', 'length', ...RANGE.length, ' cm');
+  field(el('measures'), 'Girth', 'girth', ...RANGE.girth, ' cm');
+  slider(el('measures'), 'Scale both together', ...RANGE.scale, '%', () => Math.round(s.scale * 100), (v) => { s.scale = v / 100; });
+  field(el('measures'), 'Thickness where it meets the body', 'base', ...RANGE.base, '');
+  field(el('measures'), 'Tip compared with the shaft', 'tip', ...RANGE.tip, '');
+  const curve = curveOf(s);
+  const bend = () => { s.angles = bent(curve); parts(); };
+  slider(el('curve'), 'Curve the whole thing', ...RANGE.curveDown, '°', () => curve.down, (v) => { curve.down = v; bend(); });
+  slider(el('curve'), 'Length of the curve', ...RANGE.curveLength, ' parts', () => curve.reach, (v) => { curve.reach = v; bend(); });
   const parts = () => {
     el('angles').replaceChildren();
-    s.angles.forEach((_, k) => slider(el('angles'), k === 0 ? 'Base' : k === 6 ? 'Tip' : `Part ${k + 1}`, 0, 110, 1, '°', () => s.angles[k], (v) => { s.angles[k] = v; }));
+    s.angles.forEach((_, k) => slider(el('angles'), k === 0 ? 'Base' : k === 6 ? 'Tip' : `Part ${k + 1}`, ...RANGE.partAngle, '°', () => s.angles[k], (v) => { s.angles[k] = v; curve.own[k] = v - even(curve, k); }));
   };
   parts();
   slider(el('hood'), 'Cover', 0, 100, 1, '%', () => Math.round(s.hood * 100), (v) => { s.hood = v / 100; });
   s.foreskin.forEach((_, k) => slider(el('foreskin'), `Shape ${k + 1}${k === 0 ? ', least forward' : k === 4 ? ', most forward' : ''}`, 0, 100, 1, '%', () => Math.round(s.foreskin[k] * 100), (v) => { s.foreskin[k] = v / 100; }));
-  el('use').replaceChildren(...Object.entries(NAMES).map(([id, text]) => new Option(text, id, false, id === state.use)));
   shape();
 }
 
 press(el('views'), Object.keys(VIEWS).map((v) => [v, v]), undefined, look);
-el('use').onchange = (e) => { state.use = e.target.value; el('status').textContent = 'Not saved yet'; };
 el('copy').onclick = () => {
   const { angles, foreskin, hood } = state.sizes[size];
   for (const s of Object.values(state.sizes)) Object.assign(s, { angles: [...angles], foreskin: [...foreskin], hood });
   el('status').textContent = 'Copied to all sizes. Not saved yet';
 };
 el('hang').onclick = () => {
-  state.sizes[size].angles = [...HANG[size]];
+  state.sizes[size].angles = [...CURVE.curvedButton[size]];
   el('status').textContent = 'Not saved yet';
   panel();
 };
 el('plain').onclick = el('lower').onclick = () => {
-  state.sizes[size].angles = Array(7).fill(35);
+  state.sizes[size].angles = [...CURVE.straightButton];
   el('status').textContent = 'Not saved yet';
   panel();
 };
@@ -385,8 +393,20 @@ el('reset').onclick = () => { state = structuredClone(last); el('status').textCo
 el('save').onclick = async () => {
   const r = await fetch('/save-resting', { method: 'POST', body: JSON.stringify(state) }).catch(() => null);
   if (r?.ok) last = structuredClone(state);
-  el('status').textContent = r?.ok ? (points(state.sizes[state.use]) < DOWN ? 'Saved. It does not hang down yet, so it cannot go into the app.' : Math.max(state.sizes[state.use].length, state.sizes[state.use].girth) * state.sizes[state.use].scale > 13 ? 'Saved. It is over 13 cm, so scale it down before it goes into the app.' : 'Saved. Tell Claude to build it into the app.') : `Could not save. ${r ? await r.text() : 'Is localhost running?'}`;
+  el('status').textContent = r?.ok ? 'Saved in the editor. The app shows the presets.' : `Could not save. ${r ? await r.text() : 'Is localhost running?'}`;
 };
+for (const n of ['1', '2']) {
+  el(`save${n}`).onclick = async () => {
+    el('status').textContent = `Saving Preset ${n}…`;
+    const r = await fetch(`/save-preset/${n}`, { method: 'POST', body: JSON.stringify(state.sizes[size]) }).catch(() => null);
+    el('status').textContent = r?.ok ? `Saved to Preset ${n}. The app shows it now.${n === '1' ? ' To update the CT scan as well, run: npm run data:male' : ''}` : `Not saved. ${r ? await r.text() : 'Is localhost running?'}`;
+  };
+  el(`open${n}`).onclick = async () => {
+    Object.assign(state.sizes[size], structuredClone((await get('/scripts/body/resting-presets.json'))[n]));
+    el('status').textContent = `This is Preset ${n}`;
+    panel();
+  };
+}
 panel();
 look('Angle');
 </script>

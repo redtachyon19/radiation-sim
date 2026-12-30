@@ -54,6 +54,12 @@ A whole man is built first, because the fit needs his whole skin. Then his pelvi
 
 The code is in `jason.py`, `fit.py`, `place.py` and `pelvis.py`. To cut him somewhere else, change the two heights in `pelvis.py` and in `anatomy.ts`, then run `npm run data:pelvis`. It takes seconds.
 
+### The two resting presets
+
+The man has two resting shapes, and the 3D view can move smoothly from one to the other. Set them in the editor at `/tools/resting.html` while the dev server runs, with **Save to Preset 1** and **Save to Preset 2**. A preset has to hang down at least 30 degrees below level.
+
+`presets.py` bends the model anew for nine steps between the two and saves how far each point of the skin, the hair and the inside moves. This takes about a second, and saving a preset does it by itself. The CT scan, the dose and the cross-section always use preset 1. They only follow a new preset 1 after `npm run data:male`, which takes about 9 minutes.
+
 ## How the woman is made
 
 1. **Choose the person.** She is the Panam Palmer model. Its shape is kept: it is only scaled evenly, its arms are lowered and its legs brought in, each in one piece. A MakeHuman woman is then posed the same way and wrapped tightly around it, because the next steps need her numbered points. This is in `panam.py` and `human.py`.

@@ -8,12 +8,14 @@ import femaleVessels from './data/female/vessels.bin?url';
 import maleFat from './data/male/fat.bin?url';
 import maleMuscles from './data/male/muscles.bin?url';
 import maleOrgans from './data/male/organs.bin?url';
+import malePresets from './data/male/presets.bin?url';
 import maleSkeleton from './data/male/skeleton.bin?url';
 import maleSkin from './data/male/skin.bin?url';
 import maleTissues from './data/male/tissues.bin?url';
 import maleVessels from './data/male/vessels.bin?url';
 import { readAnatomy, type Anatomy, type Sex } from './model/anatomy.ts';
 import { readLayer, type LayerName, type Piece } from './model/layers.ts';
+import { readPresets, type Presets } from './model/presets.ts';
 
 const FILES: Record<Sex, Record<LayerName | 'tissues', string>> = {
   male: { skin: maleSkin, fat: maleFat, muscles: maleMuscles, skeleton: maleSkeleton, organs: maleOrgans, vessels: maleVessels, tissues: maleTissues },
@@ -40,3 +42,7 @@ const layers = new Map<string, Promise<Piece[]>>();
 
 export const loadAnatomy = (sex: Sex) => remember(bodies, FILES[sex].tissues, (b) => readAnatomy(b, sex));
 export const loadLayer = (sex: Sex, name: LayerName) => remember(layers, FILES[sex][name], readLayer);
+
+const presets = new Map<string, Promise<Presets>>();
+/** The change between the two resting presets of the man. */
+export const loadPresets = () => remember(presets, malePresets, readPresets);

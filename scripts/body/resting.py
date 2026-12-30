@@ -12,30 +12,34 @@ from scipy.spatial import ConvexHull, cKDTree
 
 ROOT = Path(__file__).resolve().parents[2]
 CHOICES = Path(__file__).with_name('resting.json')
+# The two shapes of the app, and the one that its body was built with.
+PRESETS = Path(__file__).with_name('resting-presets.json')
+BUILT = ROOT / '.cache/body/male/built.json'
+# The rules for the shape, which the editor reads as well.
+RULES = json.loads(Path(__file__).with_name('resting-rules.json').read_text())
 # From the least to the most forward. The numbers are those in the names of the model's shapes.
 FORESKIN = (2, 3, 4, 1, 5)
 # The first bone starts this many cm behind the skin. The length counts from the skin.
 INSIDE = 1.5
-# The editor can go far beyond this while the proportions are worked out, but the app only takes a resting size, in cm.
-LARGEST = 13
-# The whole shape has to point at least this many degrees below level, straight or curved.
-DOWN = 30
 # How far the foreskin has come over the tip in each stage of `hood`.
 STAGES = (0.25, 0.5, 0.75, 1)
 # Finished cm for each mm of the model.
 CM = 1656 / 1864.743 * 1727 / 1656 / 10
 
-
 def chosen():
-    choices = json.loads(CHOICES.read_text())
-    size = choices['sizes'][choices['use']]
-    # The parts are close enough to the same length for this. The editor measures it exactly.
-    turn = np.radians(size['angles'])
-    if np.degrees(np.arctan2(np.sin(turn).sum(), np.cos(turn).sum())) < DOWN - 5:
-        raise SystemExit('The shape does not hang down yet. Bend it in tools/resting.html and save it first.')
-    if max(size['length'], size['girth']) * size['scale'] > LARGEST:
-        raise SystemExit(f'The shape is larger than {LARGEST} cm. Scale it down in tools/resting.html and save it first.')
+    """The shape that the body and the CT scan are built with: preset 1."""
+    size = json.loads(PRESETS.read_text())['1']
     return size
+
+
+def check(s, line):
+    """Stops if the shape, from base to tip, does not hang down as far as resting-rules.json asks."""
+    size, turn = np.linalg.norm(np.diff(line, axis=0), axis=1), np.radians(s['angles'])
+    down = np.degrees(np.arctan2(size @ np.sin(turn), size @ np.cos(turn)))
+    least = RULES['hangs']['atLeast']
+    # Written so that a value that is not a number fails as well.
+    if not down >= least - RULES['hangs']['buildAllowsLess']:
+        raise SystemExit(f'The shape points {down:.0f} degrees below level. It has to be at least {least}. Bend it down and save again.')
 
 
 # How the skin and hair look. This is the same for all sizes. These numbers are the model as it comes.

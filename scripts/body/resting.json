@@ -1,7 +1,7 @@
 {
  "use": "normal",
  "look": {
-  "tone": 0.273,
+  "tone": 0,
   "painted": 0,
   "amount": 1,
   "long": 1,
@@ -35,18 +35,18 @@
    "scale": 1
   },
   "normal": {
-   "length": 9,
-   "girth": 9.3,
-   "base": 1,
-   "tip": 1,
+   "length": 11.2,
+   "girth": 10.2,
+   "base": 0.77,
+   "tip": 1.07,
    "angles": [
-    35,
-    35,
-    35,
-    35,
-    35,
-    35,
-    35
+    -9,
+    -17,
+    -26,
+    -34,
+    -43,
+    -50,
+    -43
    ],
    "foreskin": [
     0,
@@ -56,21 +56,21 @@
     0
    ],
    "hood": 0,
-   "scale": 1
+   "scale": 1.21
   },
   "large": {
-   "length": 11,
-   "girth": 10.2,
-   "base": 1,
-   "tip": 1,
+   "length": 11.7,
+   "girth": 13.9,
+   "base": 0.73,
+   "tip": 1.01,
    "angles": [
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0
+    28,
+    28,
+    28,
+    28,
+    28,
+    28,
+    28
    ],
    "foreskin": [
     0,
@@ -80,7 +80,7 @@
     0
    ],
    "hood": 0,
-   "scale": 1
+   "scale": 1.36
   }
  }
 }
