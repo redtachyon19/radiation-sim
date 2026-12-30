@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import dijkstra
-from scipy.spatial import ConvexHull
+from scipy.spatial import ConvexHull, cKDTree
 
 ROOT = Path(__file__).resolve().parents[2]
 CHOICES = Path(__file__).with_name('resting.json')
@@ -18,6 +18,8 @@ FORESKIN = (2, 3, 4, 1, 5)
 INSIDE = 1.5
 # The editor can go far beyond this while the proportions are worked out, but the app only takes a resting size, in cm.
 LARGEST = 13
+# The whole shape has to point at least this many degrees below level, straight or curved.
+DOWN = 30
 # How far the foreskin has come over the tip in each stage of `hood`.
 STAGES = (0.25, 0.5, 0.75, 1)
 # Finished cm for each mm of the model.
@@ -27,11 +29,37 @@ CM = 1656 / 1864.743 * 1727 / 1656 / 10
 def chosen():
     choices = json.loads(CHOICES.read_text())
     size = choices['sizes'][choices['use']]
-    if min(size['angles'][3:]) < 45:
+    # The parts are close enough to the same length for this. The editor measures it exactly.
+    turn = np.radians(size['angles'])
+    if np.degrees(np.arctan2(np.sin(turn).sum(), np.cos(turn).sum())) < DOWN - 5:
         raise SystemExit('The shape does not hang down yet. Bend it in tools/resting.html and save it first.')
     if max(size['length'], size['girth']) * size['scale'] > LARGEST:
         raise SystemExit(f'The shape is larger than {LARGEST} cm. Scale it down in tools/resting.html and save it first.')
     return size
+
+
+# How the skin and hair look. This is the same for all sizes. These numbers are the model as it comes.
+LOOK = dict(tone=0.273, painted=0, amount=1, long=1, high=20, wide=20, color='#1d140e')
+
+
+def looks():
+    return {**LOOK, **json.loads(CHOICES.read_text()).get('look', {})}
+
+
+def curls(points, shift, middle, look):
+    """The strands of pubic hair, 8 points each, and which of them stay. `shift` is how far the skin under each root has moved."""
+    strands = points.reshape(-1, 8, 3).astype(float)
+    root = strands[:, :2].mean(1)
+    # Every strand has its own fixed number, so that a smaller amount leaves out the same ones each time.
+    number = np.arange(len(strands)) * 0.6180339887498949 % 1
+    # The edge of the hair is uneven by up to 6 mm each way.
+    uneven = (number * 7 % 1 - 0.5) * 1.2
+    stay = (number < look['amount']) & (np.linalg.norm(shift, axis=1) < 6) & (look['long'] > 0)
+    stay &= ((root[:, 2] - middle) * CM + uneven < look['high']) & (np.abs(root[:, 0]) * 2 * CM + uneven < look['wide'])
+    # A shorter strand keeps its thickness.
+    center = (strands[:, ::2] + strands[:, 1::2]) / 2
+    moved = root[:, None] + look['long'] * (center - root[:, None]) + shift[:, None]
+    return (strands + np.repeat(moved - center, 2, axis=1)).reshape(-1, 3), stay
 
 
 def shares(model):
@@ -175,6 +203,31 @@ def rest(points, line, share, girth, foreskin, hooded, s):
     return out, np.array(new)
 
 
+def pictures(model, out):
+    """The pictures of the skin for the editor."""
+    from PIL import Image
+
+    from jason import as_relief, baked, corners_of, is_, look_up, read, relief, warmer
+    out.mkdir(exist_ok=True)
+    save = lambda name, image: Image.fromarray(np.clip(image, 0, 255).astype(np.uint8)).save(out / f'{name}.webp', quality=90)
+    colors = {part: warmer(read(f'DefaultMale_{part}_D01.jpg', 2048)) for part in ('Torso', 'Legs')}
+    slopes = {part: relief(f'{part}N.jpg', size=2048) for part in colors}
+    # White where a hair is painted.
+    hairs = {part: read(f'JPBH81-{name}.jpg', 2048) for part, name in (('Torso', 'TorsoNG-L07a'), ('Legs', 'LegsNG'))}
+    for part in colors:
+        save(f'{part.lower()}-color', colors[part])
+        save(f'{part.lower()}-relief', as_relief(slopes[part]))
+        save(f'{part.lower()}-hair', hairs[part])
+    _, places = corners_of(model, 'body', is_(model, 'Jason'))
+    there = baked(model['body_uv Dicktator UVs v2'][places] % 1, model['body_uv'][places] % 1, 2048)
+    share = read('Dicktator_DK_TM.jpg', 2048, 'L')[..., None] / 255
+    around_ = look_up(colors['Torso'], there) * (1 - share)
+    save('groin-light', around_ + share * warmer(read('DicktatorWhiteTextureWarp.png', 2048)))
+    save('groin-dark', around_ + share * warmer(read('Dicktator_DK_S1_DifM01a.jpg', 2048)))
+    save('groin-relief', as_relief(relief('PenisNormal.jpg', size=2048) * share + look_up(slopes['Torso'], there) * (1 - share)))
+    save('groin-hair', look_up(hairs['Torso'], there) * (1 - share))
+
+
 if __name__ == '__main__':
     model = np.load(ROOT / '.cache/Jason/jason.npz')
     points, line, share = model['body_points'].astype(float), straight(model), shares(model)
@@ -187,9 +240,23 @@ if __name__ == '__main__':
     slid, changed = hood(points, own_quads(model), share, model[f'foreskin_{FORESKIN[-1]}'])
     out = ROOT / '.cache/editor'
     out.mkdir(exist_ok=True)
+    pictures(model, out / 'textures')
+    # A point lies at several places in the pictures where two parts of the skin meet, so each such place gets a point of its own.
+    kinds, parts = model['body_materials'].tolist(), {}
+    for part, starts in (('groin', 'Jason'), ('torso', 'Torso'), ('legs', 'Legs')):
+        mine = np.isin(model['body_material'], [i for i, n in enumerate(kinds) if n.startswith(starts)]) & near[model['body_quads']].all(1)
+        uv = model['body_uv Dicktator UVs v2' if part == 'groin' else 'body_uv'][model['body_maps'][mine]].reshape(-1, 2)
+        both, back = np.unique(np.concatenate([np.searchsorted(used, model['body_quads'][mine]).reshape(-1, 1), uv.round(5)], 1), axis=0, return_inverse=True)
+        back = back.reshape(-1, 4)
+        parts[part] = dict(source=both[:, 0].astype(int).tolist(), uv=both[:, 1:].round(5).ravel().tolist(), triangles=np.concatenate([back[:, :3], back[:, [0, 2, 3]]]).ravel().tolist())
+    strands = model['curls_points']
+    far, root = cKDTree(points[used]).query(strands.reshape(-1, 8, 3)[:, :2].mean(1))
+    strands, root = strands.reshape(-1, 8, 3)[far < 10], root[far < 10]
+    print(len(far) - len(root), 'strands lie outside the picture')
     out = out / 'resting-skin.json'
     out.write_text(json.dumps(dict(
         cm=CM, inside=INSIDE, girth=around(line, points, share), line=line.round(3).tolist(), points=points[used].round(2).ravel().tolist(), share=share[used].round(4).ravel().tolist(),
         triangles=np.concatenate([quads[:, :3], quads[:, [0, 2, 3]]]).ravel().tolist(), foreskin=[model[f'foreskin_{n}'][used].round(2).ravel().tolist() for n in FORESKIN],
+        parts=parts, curls=strands.round(2).ravel().tolist(), roots=root.tolist(), look=LOOK,
         stages=STAGES, hood=slid[:, used].round(2).reshape(len(STAGES), -1).tolist(), hoodShare=changed[:, used].round(4).reshape(len(STAGES), -1).tolist())))
     print(out, out.stat().st_size // 1024, 'KB')

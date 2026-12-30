@@ -5,6 +5,7 @@ import gzip
 import json
 import os
 import re
+import shutil
 from pathlib import Path
 
 os.environ['SEX'] = 'male'
@@ -258,6 +259,7 @@ def cover(name, low, size, pieces, above):
 
 def textures(pieces):
     """Keeps the pictures of the skin that is left. The rest of each picture is made plain, which takes almost no space."""
+    shutil.copy(WHOLE / 'textures/curls-color.webp', OUT / 'textures')
     for part in SKIN[:3]:
         mask = Image.new('L', (1024, 1024))
         draw = ImageDraw.Draw(mask)

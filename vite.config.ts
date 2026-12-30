@@ -15,13 +15,14 @@ const restingEditor: Plugin = {
       request.on('data', (part) => { body += part; });
       request.on('end', () => {
         try {
-          const { use, sizes } = JSON.parse(body);
+          const { use, look, sizes } = JSON.parse(body);
           const good = ['small', 'normal', 'large'].every((name) => {
             const { angles, foreskin, ...rest } = sizes[name];
             return angles.length === 7 && foreskin.length === 5 && [...angles, ...foreskin, ...['length', 'girth', 'scale', 'base', 'tip', 'hood'].map((k) => rest[k])].every(Number.isFinite);
           });
-          if (!good || !sizes[use]) return answer(400, 'Some numbers are missing');
-          writeFileSync(new URL('./scripts/body/resting.json', import.meta.url), `${JSON.stringify({ use, sizes }, null, 1)}\n`);
+          const seen = ['tone', 'painted', 'amount', 'long', 'high', 'wide'].every((k) => Number.isFinite(look[k])) && /^#[0-9a-f]{6}$/.test(look.color);
+          if (!good || !seen || !sizes[use]) return answer(400, 'Some numbers are missing');
+          writeFileSync(new URL('./scripts/body/resting.json', import.meta.url), `${JSON.stringify({ use, look, sizes }, null, 1)}\n`);
           answer(200, 'Saved');
         } catch { answer(400, 'Not valid'); }
       });

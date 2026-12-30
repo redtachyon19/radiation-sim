@@ -25,6 +25,7 @@
   .views { position: absolute; top: 14px; left: 14px; }
   .views button { flex: none; }
   #note { position: absolute; left: 14px; bottom: 14px; margin: 0; padding: 7px 10px; border-radius: 6px; background: #1d2227; }
+  #why { position: absolute; top: 60px; left: 14px; margin: 0; padding: 7px 10px; border-radius: 6px; background: #1d2227; }
   #note.bad { color: #ffb27a; }
   details { margin: 0 0 10px; }
   summary { cursor: pointer; margin-bottom: 8px; }
@@ -42,16 +43,21 @@
   <p>Each size keeps its own settings. Drag the picture to turn it, scroll to zoom.</p>
   <h2>Size to edit</h2><div class="row" id="sizes"></div>
   <h2>Measurements</h2><div id="measures"></div><p id="result"></p>
-  <h2>Curve</h2><p>Starts straight, as in the model. Lower it here to make it hang.</p><div id="curve"></div>
+  <h2>Curve</h2><p>Starts straight, as in the model. The buttons are shortcuts, if you want them.</p><div class="row" style="margin-bottom:10px"><button id="hang">Curved, hanging</button><button id="plain">Straight, hanging</button></div><div id="curve"></div>
   <details><summary>Adjust each part</summary><p>Degrees below level. 90 is straight down.</p><div id="angles"></div></details>
   <h2>Foreskin</h2><div id="hood"></div><p>Cover slides the skin forward until it closes over the tip. Below are the model's own five shapes, which only move the fold a little. They fade out as Cover goes up.</p><div id="foreskin"></div>
   <div class="row"><button id="copy">Use this curve and foreskin for all sizes</button></div>
+  <h2>Skin</h2><p>The skin shows at any size, straight or curved, while the shape points down. These settings are the same for all sizes.</p>
+  <div class="row" id="show"></div><div id="skin" style="margin-top:10px"></div>
+  <h2>Pubic hair</h2><p>The model has one set of hair. These styles trim it.</p>
+  <div class="row" id="styles"></div><div id="hair" style="margin-top:10px"></div>
+  <label>Color <input type="color" id="color" style="grid-column:auto;width:48px" /></label>
   <h2>Finish</h2>
   <label style="display:block">Size that the app uses <select id="use"></select></label>
   <div class="row"><button id="model">Back to the model's shape</button><button id="reset">Undo changes</button><button id="save" class="main">Save</button></div>
   <p id="status" role="status"></p>
 </aside>
-<main><div class="row views" id="views"></div><p id="note"></p></main>
+<main><div class="row views" id="views"></div><p id="why">Plain clay for now. The skin shows when it hangs down.</p><p id="note"></p></main>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -63,8 +69,12 @@ const [skin, saved] = await Promise.all([get('/.cache/editor/resting-skin.json')
   throw e;
 });
 const NAMES = { small: 'Small', normal: 'Normal', large: 'Large' };
+saved.look = { ...skin.look, ...saved.look };
+// Gentle curves that clear the scrotum. Only used when the button is pressed.
+const HANG = { small: [20, 40, 60, 80, 80, 80, 80], normal: [20, 40, 60, 80, 80, 80, 80], large: [10, 25, 45, 65, 75, 75, 75] };
 let state = structuredClone(saved);
 let last = structuredClone(saved);
+let show = 'skin';
 let size = state.use;
 
 const count = skin.points.length / 3;
@@ -121,7 +131,71 @@ const place = new Float32Array(count * 3);
 geometry.setAttribute('position', new THREE.BufferAttribute(place, 3));
 geometry.setIndex(skin.triangles);
 // Plain clay, so that only the shape is judged.
-scene.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: '#b9a99c', roughness: 0.8, side: THREE.DoubleSide })));
+const clay = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: '#b9a99c', roughness: 0.8, side: THREE.DoubleSide }));
+scene.add(clay);
+
+const loader = new THREE.TextureLoader();
+const picture = (name) => {
+  const t = loader.load(`/.cache/editor/textures/${name}.webp`, () => draw());
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+};
+const tint = { tone: { value: 0 }, painted: { value: 0 }, hairColor: { value: new THREE.Vector3() } };
+const dressed = Object.entries(skin.parts).map(([part, { source, uv, triangles }]) => {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(source.length * 3), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(source.length * 3), 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(triangles);
+  const groin = part === 'groin';
+  const material = new THREE.MeshStandardMaterial({ map: picture(groin ? 'groin-light' : `${part}-color`), normalMap: picture(`${part}-relief`), roughness: 0.6, side: THREE.DoubleSide });
+  const own = { ...tint, hairMap: { value: picture(`${part}-hair`) }, darkMap: { value: groin ? picture('groin-dark') : null } };
+  // The same mixing as `textures` in scripts/body/jason.py, which works on the stored colors.
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, own);
+    shader.fragmentShader = `uniform float tone, painted;\nuniform vec3 hairColor;\nuniform sampler2D hairMap, darkMap;\n${shader.fragmentShader}`.replace('#include <map_fragment>', `
+      vec3 stored = texture2D( map, vMapUv ).rgb;
+      ${groin ? 'stored = mix( stored, texture2D( darkMap, vMapUv ).rgb, tone );' : ''}
+      stored = mix( stored, hairColor, painted * texture2D( hairMap, vMapUv ).r );
+      diffuseColor.rgb *= pow( stored, vec3( 2.2 ) );`);
+  };
+  material.customProgramCacheKey = () => (groin ? 'groin' : 'skin');
+  const mesh = new THREE.Mesh(g, material);
+  scene.add(mesh);
+  return { mesh, source };
+});
+
+// Every strand has 8 points: four pairs from the root to the end.
+const strands = skin.roots.length;
+const hairPlace = new Float32Array(strands * 24);
+const hairShape = new THREE.BufferGeometry();
+hairShape.setAttribute('position', new THREE.BufferAttribute(hairPlace, 3));
+const hair = new THREE.Mesh(hairShape, new THREE.MeshStandardMaterial({ roughness: 0.7, side: THREE.DoubleSide }));
+hair.frustumCulled = false;
+scene.add(hair);
+
+/** The same sums as `curls` in scripts/body/resting.py. `moved` is the skin from `rest`. Gives the strands that stay. */
+function curls(moved, l) {
+  const { cm, curls: p, roots, line } = skin;
+  const stay = [];
+  for (let n = 0; n < strands; n++) {
+    const shift = [0, 1, 2].map((a) => moved[roots[n] * 3 + a] - skin.points[roots[n] * 3 + a]);
+    const root = [0, 1, 2].map((a) => (p[n * 24 + a] + p[n * 24 + 3 + a]) / 2);
+    const number = (n * 0.6180339887498949) % 1;
+    const uneven = (((number * 7) % 1) - 0.5) * 1.2;
+    if (number < l.amount && Math.hypot(...shift) < 6 && l.long > 0 && (root[2] - line[0][2]) * cm + uneven < l.high && Math.abs(root[0]) * 2 * cm + uneven < l.wide) stay.push(n);
+    for (let k = 0; k < 4; k++) for (let a = 0; a < 3; a++) {
+      const [i, j] = [n * 24 + k * 6 + a, n * 24 + k * 6 + 3 + a];
+      const center = (p[i] + p[j]) / 2;
+      const by = root[a] + l.long * (center - root[a]) + shift[a] - center;
+      hairPlace[i] = (p[i] + by) * cm;
+      hairPlace[j] = (p[j] + by) * cm;
+    }
+  }
+  return stay;
+}
+window.curls = (moved, l) => ({ stay: curls(moved, l), place: hairPlace });
 scene.add(new THREE.HemisphereLight('#ffffff', '#555a60', 1.6));
 const lamp = new THREE.DirectionalLight('#ffffff', 2.2);
 lamp.position.set(-25, -40, 35);
@@ -153,13 +227,50 @@ function sunk() {
   return worst;
 }
 
+/** How far below level the line from the base to the tip points, in degrees. */
+const DOWN = 30;
+function points(s) {
+  let [out, down] = [0, 0];
+  s.angles.forEach((degrees, k) => {
+    const long = Math.hypot(...skin.line[k + 1].map((v, i) => v - skin.line[k][i]));
+    out += long * Math.cos((degrees * Math.PI) / 180);
+    down += long * Math.sin((degrees * Math.PI) / 180);
+  });
+  return (Math.atan2(down, out) * 180) / Math.PI;
+}
+
 function shape() {
-  rest(state.sizes[size]).forEach((v, i) => { place[i] = v * skin.cm; });
+  const s = state.sizes[size];
+  const moved = rest(s);
+  moved.forEach((v, i) => { place[i] = v * skin.cm; });
   geometry.attributes.position.needsUpdate = true;
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
+  // Skin shows while the shape as a whole points down, straight or curved. `chosen` in scripts/body/resting.py has the same rule.
+  const resting = points(s) >= DOWN;
+  const real = show === 'skin' && resting;
+  clay.visible = !real;
+  el('why').hidden = real || show === 'clay';
+  el('why').textContent = `Plain clay: it points ${Math.floor(points(s))}° below level. The skin shows from ${DOWN}°, straight or curved.`;
+  const normal = geometry.attributes.normal.array;
+  for (const { mesh, source } of dressed) {
+    mesh.visible = real;
+    if (!real) continue;
+    const [to, way] = [mesh.geometry.attributes.position, mesh.geometry.attributes.normal];
+    source.forEach((from, i) => { for (let a = 0; a < 3; a++) { to.array[i * 3 + a] = place[from * 3 + a]; way.array[i * 3 + a] = normal[from * 3 + a]; } });
+    to.needsUpdate = way.needsUpdate = true;
+    mesh.geometry.computeBoundingSphere();
+  }
+  const l = state.look;
+  tint.tone.value = l.tone;
+  tint.painted.value = l.painted;
+  tint.hairColor.value.set(...[1, 3, 5].map((k) => parseInt(l.color.slice(k, k + 2), 16) / 255));
+  hair.material.color.set(l.color);
+  hairShape.setIndex(curls(moved, l).flatMap((n) => [0, 2, 4].flatMap((k) => [0, 1, 3, 0, 3, 2].map((c) => n * 8 + k + c))));
+  hairShape.attributes.position.needsUpdate = true;
+  hairShape.computeVertexNormals();
   draw();
-  const { length, girth, scale } = state.sizes[size];
+  const { length, girth, scale } = s;
   const large = Math.max(length, girth) * scale > 13;
   el('result').textContent = `Final size: ${(length * scale).toFixed(1)} cm long, ${(girth * scale).toFixed(1)} cm around.${large ? ' The app takes up to 13 cm, so scale it down when the proportions are right.' : ''}`;
   const deep = sunk();
@@ -186,7 +297,38 @@ const press = (box, items, chosen, pick) => box.replaceChildren(...items.map(([i
   return b;
 }));
 
+// The hair as the model has it, and four ways to trim it.
+const STYLES = {
+  'As in the model': skin.look,
+  None: { painted: 0, amount: 0, long: 1, high: 20, wide: 20 },
+  Short: { painted: 0.6, amount: 0.6, long: 0.25, high: 20, wide: 20 },
+  Trimmed: { painted: 0.3, amount: 0.9, long: 0.5, high: 8, wide: 12 },
+  Narrow: { painted: 0, amount: 1, long: 0.6, high: 8, wide: 5 },
+};
+function looks() {
+  const l = state.look;
+  const part = (box, name, key, ...range) => slider(box, name, ...range, () => l[key], (v) => { l[key] = v; });
+  const share = (box, name, key) => slider(box, name, 0, 100, 1, '%', () => Math.round(l[key] * 100), (v) => { l[key] = v / 100; });
+  for (const id of ['skin', 'hair']) el(id).replaceChildren();
+  press(el('show'), [['skin', 'Skin pictures'], ['clay', 'Plain clay']], show, (id) => { show = id; panel(); });
+  share(el('skin'), 'How dark the genital skin is', 'tone');
+  press(el('styles'), Object.keys(STYLES).map((k) => [k, k]), undefined, (id) => {
+    const { painted, amount, long, high, wide } = STYLES[id];
+    Object.assign(l, { painted, amount, long, high, wide });
+    el('status').textContent = 'Not saved yet';
+    panel();
+  });
+  share(el('hair'), 'Amount', 'amount');
+  share(el('hair'), 'Length', 'long');
+  part(el('hair'), 'Highest point above the base', 'high', 0, 20, 0.5, ' cm');
+  part(el('hair'), 'Width', 'wide', 0, 20, 0.5, ' cm');
+  share(el('hair'), 'Fine hair painted on the skin', 'painted');
+  el('color').value = l.color;
+  el('color').oninput = (e) => { l.color = e.target.value; el('status').textContent = 'Not saved yet'; shape(); };
+}
+
 function panel() {
+  looks();
   const s = state.sizes[size];
   const field = (box, name, key, ...range) => slider(box, name, ...range, () => s[key], (v) => { s[key] = v; });
   for (const id of ['measures', 'curve', 'hood', 'foreskin', 'angles']) el(id).replaceChildren();
@@ -221,6 +363,16 @@ el('copy').onclick = () => {
   for (const s of Object.values(state.sizes)) Object.assign(s, { angles: [...angles], foreskin: [...foreskin], hood });
   el('status').textContent = 'Copied to all sizes. Not saved yet';
 };
+el('hang').onclick = () => {
+  state.sizes[size].angles = [...HANG[size]];
+  el('status').textContent = 'Not saved yet';
+  panel();
+};
+el('plain').onclick = () => {
+  state.sizes[size].angles = Array(7).fill(35);
+  el('status').textContent = 'Not saved yet';
+  panel();
+};
 el('model').onclick = () => {
   Object.assign(state.sizes[size], { base: 1, tip: 1, hood: 0, angles: Array(7).fill(0), foreskin: Array(5).fill(0) });
   el('status').textContent = 'Not saved yet';
@@ -230,7 +382,7 @@ el('reset').onclick = () => { state = structuredClone(last); el('status').textCo
 el('save').onclick = async () => {
   const r = await fetch('/save-resting', { method: 'POST', body: JSON.stringify(state) }).catch(() => null);
   if (r?.ok) last = structuredClone(state);
-  el('status').textContent = r?.ok ? (Math.min(...state.sizes[state.use].angles.slice(3)) < 45 ? 'Saved. It does not hang down yet, so it cannot go into the app.' : Math.max(state.sizes[state.use].length, state.sizes[state.use].girth) * state.sizes[state.use].scale > 13 ? 'Saved. It is over 13 cm, so scale it down before it goes into the app.' : 'Saved. Tell Claude to build it into the app.') : `Could not save. ${r ? await r.text() : 'Is localhost running?'}`;
+  el('status').textContent = r?.ok ? (points(state.sizes[state.use]) < DOWN ? 'Saved. It does not hang down yet, so it cannot go into the app.' : Math.max(state.sizes[state.use].length, state.sizes[state.use].girth) * state.sizes[state.use].scale > 13 ? 'Saved. It is over 13 cm, so scale it down before it goes into the app.' : 'Saved. Tell Claude to build it into the app.') : `Could not save. ${r ? await r.text() : 'Is localhost running?'}`;
 };
 panel();
 look('Angle');

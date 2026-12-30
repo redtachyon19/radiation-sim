@@ -1,5 +1,14 @@
 {
  "use": "normal",
+ "look": {
+  "tone": 0.273,
+  "painted": 0,
+  "amount": 1,
+  "long": 1,
+  "high": 20,
+  "wide": 20,
+  "color": "#1d140e"
+ },
  "sizes": {
   "small": {
    "length": 7.5,

@@ -126,7 +126,7 @@ export function texturedMaterial(sex: Sex, texture: string, renderer: WebGLRende
     material.roughness = 0.55;
     material.envMapIntensity = 0.2;
   } else if (texture === 'curls') {
-    material.color.set('#1d140e');
+    if (!material.map) material.color.set('#1d140e');
     material.roughness = 0.7;
     material.envMapIntensity = 0.2;
   } else {

@@ -57,9 +57,9 @@ def load():
     model['hair_points'] = lifted(model, skin)
     model['hair_points'] = styled(model, skin)
     # The curls keep to the skin that they grow from.
-    near = cKDTree(before).query(model['curls_points'], k=1)[1]
-    pubis = ~np.isin(near, np.flatnonzero(np.linalg.norm(model['body_points'] - before, axis=1) > 6))
-    whole = pubis[model['curls_quads']].all(1)
+    near = cKDTree(before).query(model['curls_points'].reshape(-1, 8, 3)[:, :2].mean(1), k=1)[1]
+    model['curls_points'], stay = resting.curls(model['curls_points'], (model['body_points'] - before)[near], resting.straight(np.load(FILES / 'jason.npz'))[0, 2], resting.looks())
+    whole = stay[model['curls_quads'][:, 0] // 8]
     for part in ('quads', 'maps', 'material'):
         model[f'curls_{part}'] = model[f'curls_{part}'][whole]
     return model
@@ -426,7 +426,12 @@ def textures(out):
     out.mkdir(parents=True, exist_ok=True)
     for old in out.glob('*.webp'):
         old.unlink()
-    model = load()
+    model, looks = load(), resting.looks()
+
+    def furry(color, name):
+        """Adds the hair that is painted on the skin."""
+        hair = looks['painted'] * read(f'JPBH81-{name}.jpg', 4096)[..., :1] / 255
+        return color * (1 - hair) + np.array([int(looks['color'][k:k + 2], 16) for k in (1, 3, 5)]) * hair
     save_ = lambda name, image, quality: Image.fromarray(np.clip(image, 0, 255).astype(np.uint8)).save(out / f'{name}.webp', quality=quality)
     grain = ndi.gaussian_filter(np.random.default_rng(4).normal(size=(4096, 4096)), 1.1)
     grain /= grain.std()
@@ -460,22 +465,25 @@ def textures(out):
     neck = read('Jason head.jpg', 4096)
     share = read('G8Male Texture Bake Mask.png', 4096, 'L')[..., None] / 255
     plain = warmer(read('DefaultMale_Torso_D01.jpg', 4096))
-    torso = plain + share * (neck - plain)
+    torso = furry(plain + share * (neck - plain), 'TorsoNG-L07a')
     slope = relief('TorsoN.jpg', size=4096)
     slope += share * (relief('Jason head N.jpg', size=4096, flips=('Jason head N.jpg',)) - slope)
     color, hair = haired(torso, 'Torso')
     finish('torso', color, slope, hair)
     for part in ('Legs', 'Arms'):
-        finish(part.lower(), warmer(read(f'DefaultMale_{part}_D01.jpg', 4096)), relief(f'{part}N.jpg', size=4096))
+        color = warmer(read(f'DefaultMale_{part}_D01.jpg', 4096))
+        finish(part.lower(), furry(color, 'LegsNG') if part == 'Legs' else color, relief(f'{part}N.jpg', size=4096))
 
     # The penis and scrotum have their own picture, which fades into the skin around them.
     _, places = corners_of(model, 'body', is_(model, 'Jason'))
     own = model['body_uv Dicktator UVs v2'][places]
     there = baked(own % 1, model['body_uv'][places] % 1, 2048)
     warp = read('DicktatorWhiteTextureWarp.png', 2048)
-    color = warmer(read('Dicktator_DK_S1_DifM01a.jpg', 2048) * 0.273 + warp * 0.727)
+    color = warmer(read('Dicktator_DK_S1_DifM01a.jpg', 2048) * looks['tone'] + warp * (1 - looks['tone']))
     share = read('Dicktator_DK_TM.jpg', 2048, 'L')[..., None] / 255
     finish('groin', look_up(torso, there) * (1 - share) + color * share, relief('PenisNormal.jpg', size=2048) * share + look_up(slope, there) * (1 - share))
+
+    save_('curls-color', np.tile([int(looks['color'][k:k + 2], 16) for k in (1, 3, 5)], (8, 8, 1)), 100)
 
     save_('eyes-color', read('G8MBaseEyesMap02D_1007.jpg', 1024), 90)
     for page in range(4):
@@ -533,6 +541,8 @@ def save(pictures=True):
             soft /= np.linalg.norm(soft, axis=1)[:, None]
         for texture in dict.fromkeys(t for t in looks_like if t):
             mine = np.isin(model[f'{key}_material'], [i for i, t in enumerate(looks_like) if t == texture])
+            if not mine.any():
+                continue
             add('hair', title, texture, points, *triangles(quads[mine], corners[mine]), soft)
     for h in write(OUT / 'skin.bin', pieces):
         print(h)
