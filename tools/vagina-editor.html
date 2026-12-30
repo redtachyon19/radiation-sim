@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Vagina Editor</title>
+<style>
+  :root { color-scheme: dark; font: 14px/1.45 system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: 340px 1fr; background: #14171b; color: #e4e7ea; }
+  aside { overflow-y: auto; padding: 20px; border-right: 1px solid #2b3138; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  h2 { font-size: 13px; margin: 22px 0 8px; color: #a9b2bb; font-weight: 600; }
+  p { margin: 0 0 8px; color: #a9b2bb; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  button { flex: 1; padding: 7px 8px; border: 1px solid #39414a; border-radius: 6px; background: #1d2227; color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }
+  button:hover { background: #262d34; }
+  button[aria-pressed=true] { background: #2b6cb0; border-color: #2b6cb0; }
+  button.main { background: #2f855a; border-color: #2f855a; }
+  label { display: grid; grid-template-columns: 1fr auto; margin: 0 0 8px; }
+  label input { grid-column: 1 / 3; width: 100%; margin: 3px 0 0; }
+  output { font-variant-numeric: tabular-nums; }
+  main { position: relative; overflow: hidden; }
+  canvas { display: block; }
+  .views { position: absolute; top: 14px; left: 14px; }
+  .views button { flex: none; }
+  #note { position: absolute; left: 14px; bottom: 14px; margin: 0; padding: 7px 10px; border-radius: 6px; background: #1d2227; }
+  #why p { margin: 0 0 8px; }
+  #why[hidden] { display: none; }
+  #why { max-width: calc(100% - 28px); position: absolute; top: 60px; left: 14px; margin: 0; padding: 7px 10px; border-radius: 6px; background: #1d2227; }
+  #note.bad { color: #ffb27a; }
+  details { margin: 0 0 10px; }
+  summary { cursor: pointer; margin-bottom: 8px; }
+  #status { min-height: 1.5em; margin-top: 8px; }
+  @media (max-width: 800px) {
+    body { grid-template: 45vh 1fr / 1fr; }
+    main { order: -1; }
+    aside { border-right: 0; }
+  }
+</style>
+</head>
+<body>
+<aside></aside>
+<main>
+  <div class="row views" id="views"></div>
+  <p id="note" role="status"></p>
+</main>
+<script type="module">
+try {
+  const { preview } = await import('/scripts/body/panam-preview.js');
+  await preview();
+} catch (error) {
+  document.querySelector('#note').textContent = error.message;
+}
+</script>
+</body>
+</html>

@@ -120,16 +120,20 @@ def hip(side):
     a = Around([0, -185, 780], [140, -30, 985], side)
     h, f, s = 'SIDE hip bone', 'SIDE femur', 'sacrum'
     ball = bone(f, side)
-    ball = ball[(ball[:, 2] > 835) & (ball[:, 0] < 92)]
-    c = (ball.min(0) + ball.max(0)) / 2
+    # The ball is round, so its innermost points say how high and how far back its middle is.
+    ball = ball[(ball[:, 2] > 800) & (ball[:, 0] < ball[ball[:, 2] > 800][:, 0].min() + 5)]
+    c = ball.mean(0) * [0, 1, 1] + [ball[:, 0].min() + 22, 0, 0]
     spine = on(h, side, [100, -150, 905])
     line = lambda guess: on(f, side, guess)
     out = [a.band('iliofemoral ligament', [on(h, side, c + [10, -14, 34]), c + [14, -26, 6], line([106, -120, 812])], [14, 20, 22, 20], 2.4),
            a.band('iliofemoral ligament (upper part)', [on(h, side, c + [14, -10, 34]), c + [26, -18, 14], line([112, -112, 830])], [12, 15, 15, 14], 2.2),
            a.band('pubofemoral ligament', [on(h, side, c + [-18, -26, 6]), c + [4, -24, -18], line([98, -112, 800])], [12, 14, 12], 1.8),
            a.band('ischiofemoral ligament', [on(h, side, c + [-2, 28, -8]), c + [18, 24, 2], line([108, -92, 832])], [16, 18, 14], 2.0)]
-    tuber = on(h, side, [58, -62, 806])
-    thorn = on(h, side, [44, -72, 852])
+    hipbone = bone(h, side)
+    tuber = hipbone[hipbone[:, 2].argmin()] + [0, 0, 6]
+    # The spine of the seat bone is the innermost point of the back edge.
+    back = hipbone[(hipbone[:, 1] > -92) & (hipbone[:, 2] > 832) & (hipbone[:, 2] < 872)]
+    thorn = back[back[:, 0].argmin()]
     edge = lambda z, x: on(s, side, [x, -50, z])
     out += [a.band('sacrotuberous ligament', [edge(872, 32), (edge(872, 32) + tuber) / 2 + [0, 6, 0], tuber], [26, 13, 12, 18], 1.8),
             a.band('sacrospinous ligament', [edge(858, 26), thorn], [22, 14, 8], 1.4),

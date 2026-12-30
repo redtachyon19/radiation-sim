@@ -37,7 +37,7 @@ export function tumorOf(sex: Sex, site: TumorSite): Tumor {
 
 const HIP: Record<Sex, [Point, Point, Point, Point]> = {
   male: [[7.8, -2.3, 91.7], [11.2, -1.5, 88.4], [10.9, -1.5, 82.7], [10.6, -2.4, 77.1]],
-  female: [[8.3, -1.3, 96.9], [11.6, -0.3, 93.2], [11.4, -0.7, 85.8], [11.2, -1.1, 80.8]],
+  female: [[9.9, -3.0, 95.4], [12.6, -2.0, 91.9], [12.5, -2.1, 85.8], [12.1, -2.5, 80.8]],
 };
 const implant = (sex: Sex) => {
   const [ball, neck, stem, tip] = HIP[sex];

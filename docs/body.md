@@ -38,8 +38,8 @@ Surfaces look smooth but are hollow. Physics needs to know what is at every poin
 | The woman's visible skin, face, eyes and hair | [Panam Palmer model](https://x.com/KenjjooNSFW) by Kenjjoo (@KenjjooNSFW) | Used with the artist's permission |
 | The skin of the male pelvis | Jason Duval model | Its files name no author and no license |
 | The go-between that carries the anatomy into their shapes | [MakeHuman](https://github.com/makehumancommunity/makehuman) | CC0 |
-| The bones, muscles, organs and vessels of both | [BodyParts3D](https://github.com/Kevin-Mattheus-Moerman/BodyParts3D) | CC BY-SA 2.1 JP |
-| The woman's uterus, cervix, ovaries, tubes and milk glands | [Human Reference Atlas](https://github.com/hubmapconsortium/ccf-releases) | CC BY 4.0 |
+| The other bones, muscles, organs and vessels of both | [BodyParts3D](https://github.com/Kevin-Mattheus-Moerman/BodyParts3D) | CC BY-SA 2.1 JP |
+| The woman's hip bones and sacrum, uterus, cervix, ovaries, tubes, kidneys, ureters, milk glands and the insides of her eyes | [Human Reference Atlas](https://github.com/hubmapconsortium/ccf-releases) | CC BY 4.0 |
 
 BodyParts3D has everything inside a man, but a plain skin, and it has no woman. The two skin models have nothing inside. So this project joins them.
 
@@ -61,9 +61,13 @@ The code is in `jason.py`, `girdle.py`, `fit.py`, `place.py`, `brawn.py`, `outle
 
 ### The two resting presets
 
-The man has two resting shapes, and the 3D view can move smoothly from one to the other. Set them in the editor at `/tools/resting.html` while the dev server runs, with **Save to Preset 1** and **Save to Preset 2**. 
+The man has two resting shapes, and the 3D view can move smoothly from one to the other. Set them in the editor at `/tools/penis-editor.html` while the dev server runs, with **Save to Preset 1** and **Save to Preset 2**.
 
 `presets.py` bends the model anew for nine steps between the two and saves how far each point of the skin, the hair and the inside moves. This takes about a second, and saving a preset does it by itself. The CT scan, the dose and the cross-section always use preset 1. They only follow a new preset 1 after `npm run data:male`, which takes about 9 minutes.
+
+### The openings of the woman's organs
+
+The vaginal channel defaults to 100% and the anal channel to 0%. Opening scales the channel diameters. The external mesh preview is at `/tools/vagina-editor.html`. Internal channel dimensions are stored separately in `scripts/body/openings.json`. A full build assigns air to CT voxel centers inside each channel within its original organ. Sub-voxel openings may disappear. The urethra stays filled on CT. The external skin rig is unchanged.
 
 ## How the woman is made
 
@@ -73,13 +77,18 @@ The man has two resting shapes, and the 3D view can move smoothly from one to th
 4. **Carry the inside along.** The movement of the skin is spread smoothly through the space inside, the way heat spreads through metal. Each bone, muscle and organ moves with it. This is in `place.py`.
 5. **Keep everything under the skin.** Anything that ends up closer than 2.5 mm to the surface is pushed in.
    Her bones do not go through that warp. Each keeps its shape and is only turned, moved and sized between her joints, in `bones.py`.
+   Her hip bones, sacrum and tailbone are those of a real woman, from HuBMAP. `basin.py` seats them in her and works out how each spot of the man's bones moves to the same spot on hers, so that the muscles on them come along.
    Her muscles do not either. In `flesh.py` each one moves with the bones it lies on and is then fitted under her skin. The abs follow the grooves of the model's belly, the muscles around the mouth follow her lips, and the muscles of the arm and trunk are kept apart at the armpit. `fibers.py` works out which way the fibers of every muscle run and where it turns into white tendon.
    In `hips.py` the muscles of her hips and upper thighs grow outward from the thigh bone until only a normal layer of fat is left under her skin.
    In `groin.py` the lower edge of her belly wall ends on the ligament of the groin, with the muscles that bend the hip right behind it.
    Her organs move with the bones around them too, in `organs.py`: the brain with the skull, the lungs with the ribs. The milk glands are made in `glands.py`: round lobes around the nipple, between her skin and chest muscles, each with a duct that ends at the nipple.
 6. **Draw the visible skin.** The 3D view shows the model itself, with its own color, relief and roughness textures, and hair with see-through strands. A switch above the view adds sweat, using the model's own sweat maps. This is in `panam.py` and `src/body/rendering/skin.ts`.
 
-Her ribs follow the chest wall and not the breasts. The prostate, testes, seminal vesicles and penis are removed, the uterus, cervix, ovaries, tubes and milk glands are lined up using the pubic bone and sacrum, and the vagina and urethra are shaped here to connect them. The bladder and bowel are moved so that they do not run through the uterus.
+Her ribs follow the chest wall and not the breasts. The prostate, testes, seminal vesicles and penis are removed.
+
+Her uterus, cervix, ovaries, tubes and ureters keep the places that they had in the pelvis they came with. That woman was old, so the uterus and ovaries are enlarged to the size they have in a younger adult. The bladder and urethra are shaped here to fit between them, and the bowel is lifted to lie on top. This is in `female.py`.
+
+The skin model has its own vulva, vaginal canal and anal canal, and her organs are joined to those. The vulva is only part of the skin, with the model's own texture, so the half view shows the ends of the vagina and urethra where the skin is cut away. The vagina is a wall around the model's canal up to the cervix, and the rectum and its ring muscle are bent around the model's anal canal in `outlet.py`. If the model changes there, the vagina follows after a rebuild. The rectum follows a list of places in `outlet.py`.
 
 ![The digital woman without her skin](images/body-female.png)
 
@@ -112,18 +121,18 @@ ICRP Publication 89 describes a reference woman of 163 cm. The woman here is tal
 | | Woman here | Reference woman |
 |---|---|---|
 | Weight | 60 kg | 60 kg |
-| Muscle | 20.0 kg | 17.5 kg |
+| Muscle | 25.4 kg | 17.5 kg |
 | Skin | 3.4 kg | 2.3 kg |
-| Brain | 1.10 kg | 1.3 kg |
-| Liver | 1.31 kg | 1.4 kg |
-| Lungs | 0.53 kg | 0.95 kg |
-| Kidneys | 0.20 kg | 0.28 kg |
-| Spleen | 0.14 kg | 0.13 kg |
-| Uterus with cervix | 0.05 kg | 0.08 kg |
+| Brain | 1.17 kg | 1.3 kg |
+| Liver | 1.20 kg | 1.4 kg |
+| Lungs | 0.60 kg | 0.95 kg |
+| Kidneys | 0.30 kg | 0.28 kg |
+| Spleen | 0.13 kg | 0.13 kg |
+| Uterus with cervix | 0.07 kg | 0.08 kg |
 
 The 3D view has a layer for the fat under the skin, made from the tissue grid by `fat.py`. It is at least 2.4 mm thick everywhere, so it can cover a muscle that lies closer to the skin than that.
 
-Fat is 36% of her weight, more than is typical. Every space the source leaves empty is filled with fat, including some that would hold small vessels, nerves and connective tissue.
+Fat is 28% of her weight. Every space the source leaves empty is filled with fat, including some that would hold small vessels, nerves and connective tissue.
 
 ## What was added to the woman
 
@@ -134,9 +143,10 @@ The sources lack some parts, so `extra.py` builds them after everything else is 
 | `throat.py` | Thyroid, salivary glands, tongue, throat, voice box, aortic valve | Simple shapes pressed into the room between the bones and muscles. The voice box and the valve come from HuBMAP. |
 | `net.py` | Vessels of the limbs, head, chest wall, gut and liver, and the main nerves | Each one takes the cheapest way between landmarks, where gaps between muscles are cheap and bone is expensive (`ways.py`). The liver's vessels come from HuBMAP. |
 | `lymph.py` | Lymph nodes by group, the channels between them and the thoracic duct | Each node starts at the usual place of its group and moves to the nearest free spot. It needs the vessels from `net.py`. |
+| `inner.py` | Bile ducts, the cavity and ligaments of the uterus, inner ears, tear glands, the bag around the heart, the omentum | Simple shapes between landmarks on the organs and bones around them. The insides of the eyes come from HuBMAP. |
 | `joints.py` | Ligaments, the pads in the knees, joint cartilage | Bands between two places on two bones, and thin layers where two bones face each other |
 
-`solids.py` runs `extra.py` by itself. To change only these parts, run `extra.py` with `throat`, `net`, `joints` or `lymph`, then `solids.py --extra`.
+`solids.py` runs `extra.py` by itself. To change only these parts, run `extra.py` with `throat`, `net`, `joints`, `lymph` or `inner`, then `solids.py --extra`.
 
 The bumps, color patches and wet film on the organs in the 3D view are drawn by `src/body/rendering/surface.ts`. They are for looks only.
 
@@ -155,7 +165,8 @@ Each of the 14 materials has a density and a list of chemical elements, taken fr
 ## What it leaves out
 
 - Both are designed bodies, not real people.
-- The bones, muscles and organs of both come from one man, stretched to fit skins they were not measured with.
+- Most bones, muscles and organs of both come from one man, stretched to fit skins they were not measured with. The woman's pelvis, kidneys and reproductive organs come from one woman.
+- The small parts in `inner.py` are simplified. The inner ear and the bile ducts show where things are and how they connect, not their exact shape.
 - The smallest vessels and nerves are missing. The male pelvis has only the main vessels, and no nerves, ligaments or lymph nodes.
 - The woman's limb vessels, nerves, ligaments and lymph nodes are placed by rule, not scanned. They follow the usual course, but no real person's exact one.
 - Each organ has one or two materials. Real organs vary inside.

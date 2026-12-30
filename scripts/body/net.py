@@ -9,6 +9,7 @@ from scipy import ndimage as ndi
 import bones
 from ways import CELL, Net, curve, ground, nearest, resample, solids, sweep, unpack
 from solids import LOW, STEP
+from tissues import CORD_END
 
 WORD = {1: 'left', -1: 'right'}
 A, V, N = 'arteries', 'veins', 'nerves'
@@ -261,13 +262,20 @@ def arteries(net, w, side):
     digits(net, f'{w} digital arteries of foot', sole, side, 0.7, A, foot=True)
     # Pelvis and buttock.
     inn = bone('SIDE internal iliac artery', side)
-    low = lambda z: inn[np.abs(inn[:, 2] - z) < 4].mean(0)
+    low = lambda z: inn[np.abs(inn[:, 2] - max(z, inn[:, 2].min() + 2)) < 4].mean(0)
     net.run(f'{w} superior gluteal artery', [low(905), [46, -52, 884], [72, -42, 890], [92, -48, 906]], 1.7, 0.8, A)
     net.run(f'{w} inferior gluteal artery', [low(892), [48, -56, 858], [66, -44, 836], [72, -46, 800]], 1.5, 0.7, A)
     net.run(f'{w} obturator artery', [low(910), [40, -96, 872], [42, -128, 846], [46, -134, 826], [50, -128, 800]], 1.1, 0.7, A)
     womb = solid_points('cervix').mean(0)
     net.run(f'{w} uterine artery', [low(905), [30, -84, 876], [16, womb[1], womb[2] + 6], [18, womb[1] - 6, womb[2] + 34]], 1.2, 0.7, A)
     ovary = bone('SIDE ovary', side).mean(0)
+    net.run(f'{w} internal pudendal artery', [low(892), [48, -58, 856], [50, -72, 830], [38, -92, 808], [18, -118, 800]], 1.2, 0.6, A)
+    # Up behind the straight muscle of the belly.
+    net.run(f'{w} inferior epigastric artery', [ext + [-1, 0, 4], [48, -172, 872], [40, -186, 920], [34, -190, 980], [34, -190, 1040]], 1.1, 0.6, A)
+    for n, name in enumerate(SPINE[-6:-2]):
+        z = bone(name)[np.abs(bone(name)[:, 0]) < 12][:, 2].mean()
+        start = aorta[np.abs(aorta[:, 2] - max(z, aorta[:, 2].min() + 2)) < 4].mean(0)
+        net.run(f'{w} lumbar arteries', [start, [26, front(z) + 10, z], [34, front(z) + 30, z], [58, front(z) + 34, z - 2]], 0.9, 0.5, A, straight=True)
     net.run(f'{w} ovarian artery', [aorta[np.abs(aorta[:, 2] - 1038) < 4].mean(0), [30, -138, 1000], [42, -140, 940], ovary], 0.9, 0.6, A)
 
 
@@ -353,7 +361,7 @@ def nerves(net, w, side):
         """A nerve from the cord, down its canal and out between two bones. Below the end of the cord they hang down side by side."""
         z = gaps()[root(level)]
         turn = 0.6 * int(level[1:])
-        path = [in_canal(z + 5, 5.5)] if z > 1112 else [in_canal(1118, 3 + np.cos(turn)), *[in_canal(h, 3.5 + 1.5 * np.sin(turn)) for h in np.arange(1090, z + 14, -30)], in_canal(z + 6, 6.0)]
+        path = [in_canal(z + 5, 5.5)] if z > CORD_END - 6 else [in_canal(CORD_END + 5, 2 + np.cos(turn)), *[in_canal(h, 3.5 + 1.5 * np.sin(turn)) for h in np.arange(CORD_END - 22, z + 14, -30)], in_canal(z + 6, 6.0)]
         door = in_canal(z, 0) + [19 if level[0] == 'C' else 17 if level[0] == 'T' else 22, -4 if level[0] != 'C' else -6, -3]
         name = f'{w} {NTH[int(level[1:]) - 1]} {names[level[0]]} nerve'
         out[level] = net.run(name, [*path, door, *stops], r, end or r, N, straight=level[0] != 'L')
@@ -416,9 +424,9 @@ def nerves(net, w, side):
     gate = np.array([46.0, -64, 872])
     s = bone('sacrum')
     roots = []
-    for n, z in enumerate((930, 908, 889, 873)):
+    for n, z in enumerate((923, 913, 904, 896)):
         face = s[(np.abs(np.abs(s[:, 0]) - 20) < 4) & (np.abs(s[:, 2] - z) < 4)][:, 1].min()
-        path = [in_canal(1118, 1.0 + 0.5 * n), *[in_canal(h, 1.0 + 0.7 * n) for h in range(1090, z + 22, -30)], in_canal(z + 10, 5), [16, face + 6, z + 2], [25 - n, face - 3, z - 3]]
+        path = [in_canal(CORD_END + 5, 1.0 + 0.4 * n), *[in_canal(h, 1.0 + 0.7 * n) for h in np.arange(CORD_END - 22, z + 22, -30)], in_canal(z + 10, 5), [16, face + 6, z + 2], [25 - n, face - 3, z - 3]]
         roots.append(net.run(f'{w} {NTH[n]} sacral nerve', path, 1.2, 1.7 - 0.25 * n, N, straight=True))
     sac = f'{w} sacral plexus'
     net.run(sac, [out['L5'][-1], roots[0][-1] + [4, -2, 0], gate], 2.0, 2.4, N)
@@ -453,6 +461,16 @@ def nerves(net, w, side):
     net.run(f'{w} lingual nerve', [third[-1], [27, -132, 1432], [19, -142, 1418], [10, -156, 1419]], 0.9, 0.5, N, straight=True)
     net.run(f'{w} hypoglossal nerve', [[12, -96, 1456], [26, -99, 1440], [30, -108, 1416], [22, -122, 1410], [10, -138, 1412]], 0.9, 0.6, N)
     net.run(f'{w} accessory nerve', [[17, -95, 1458], [32, -88, 1440], [44, -78, 1412], [50, -62, 1376], [60, -48, 1340], [62, -38, 1300]], 1.0, 0.7, N)
+    # To the muscles that turn the eye, to the ear, to the throat and to the nose.
+    eye = solid_points('eyeball')
+    eye = eye[eye[:, 0] * side > 0] * [side, 1, 1]
+    globe = (eye.min(0) + eye.max(0)) / 2
+    door = np.array([17.0, -128, globe[2] - 1])
+    for title, start, off, r in (('oculomotor', [4, -110, 1497], [0, 6, -13], 0.9), ('trochlear', [9, -98, 1497], [-3, 4, 14], 0.5), ('abducens', [3, -109, 1479], [13, 6, 0], 0.6)):
+        net.run(f'{w} {title} nerve', [start, [12, -118, 1490], door, (door + globe + off) / 2 + np.array(off) * 0.3, globe + off], r, r * 0.7, N, straight=True)
+    net.run(f'{w} vestibulocochlear nerve', [[12, -101, 1474], [18, -102, 1473], [24, -103, 1473]], 1.1, 0.9, N, straight=True)
+    net.run(f'{w} glossopharyngeal nerve', [[14, -98, 1464], [23, -99, 1450], [26, -108, 1432], [18, -122, 1418]], 0.8, 0.5, N)
+    net.run(f'{w} olfactory tract', [[7, -132, 1507], [5, -146, 1509], [4, -158, 1510]], 1.2, 1.7, N, straight=True)
     net.run(f'{w} greater occipital nerve', [out['C2'][-1], [16, -58, 1430], [16, -44, 1462], [24, -36, 1500], [28, -40, 1536]], 0.9, 0.5, N)
 
 

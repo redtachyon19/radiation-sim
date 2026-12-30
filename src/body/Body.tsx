@@ -23,12 +23,14 @@ const BOX = { nx: 700, ny: 330, nz: 1, d: 0.1, x0: -HALF_WIDTH, y0: -16.5, z0: 0
 type View = 'half' | 'skin' | 'muscles' | 'skeleton' | 'organs';
 const COVER: OrganId[] = ['skin', 'hair'];
 const SWEAT: readonly (readonly [Sweat, string])[] = [['dry', 'Dry'], ['light', 'Light sweat'], ['wet', 'Wet']];
+/** These cover what lies behind them, so a view starts without them. */
+const shown = (...groups: OrganGroup[]) => inGroup(...groups).filter((id) => id !== 'linings');
 const VIEWS: Record<View, { name: string; skin: SkinStyle; show: OrganId[] }> = {
-  half: { name: 'Half', skin: 'half', show: [...COVER, ...inGroup('skeleton', 'organ', 'vessel')] },
+  half: { name: 'Half', skin: 'half', show: [...COVER, ...shown('skeleton', 'organ', 'vessel')] },
   skin: { name: 'Skin', skin: 'solid', show: COVER },
   muscles: { name: 'Muscles', skin: 'solid', show: ['muscle', ...inGroup('skeleton'), 'eyes'] },
   skeleton: { name: 'Skeleton', skin: 'faint', show: ['skin', ...inGroup('skeleton')] },
-  organs: { name: 'Organs', skin: 'faint', show: ['skin', ...inGroup('organ', 'vessel')] },
+  organs: { name: 'Organs', skin: 'faint', show: ['skin', ...shown('organ', 'vessel')] },
 };
 
 const ABOUT: Record<Sex, string> = {

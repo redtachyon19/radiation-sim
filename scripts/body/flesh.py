@@ -178,7 +178,7 @@ def build():
     held = fixed | rim
     field = first + np.stack([relax(r[tuple(ndi.distance_transform_edt(~held, return_distances=False, return_indices=True))], inside & ~held) for r in rest])
     field = field[(slice(None), *ndi.distance_transform_edt(~inside, return_distances=False, return_indices=True))]
-    np.savez(SAVED, field=field.astype(np.float32), bone=bone_field(bones.place_bone), his=bone_field(lambda name, points: points), inside=inside, start=start, fitted=fitted, skin=skin, faces=faces, free=free)
+    np.savez(SAVED, field=field.astype(np.float32), bone=bone_field(bones.shape), his=bone_field(lambda name: bones.cloud(name).reshape(-1, 3, 3)), inside=inside, start=start, fitted=fitted, skin=skin, faces=faces, free=free)
 
 
 def bone_field(place):
@@ -187,7 +187,7 @@ def bone_field(place):
     for name, file in bones.files().items():
         if name.endswith('tooth') or 'gingiva' in name or 'nasal cart' in name:
             continue
-        first, mask = solids.solid(place(name, bones.cloud(name)).reshape(-1, 3, 3))
+        first, mask = solids.solid(place(name))
         at = np.argwhere(mask) + first
         whole[at[:, 0] // 2, at[:, 1] // 2, at[:, 2]] = True
     away = np.empty(whole.shape, np.float32)
@@ -202,7 +202,7 @@ def bone_field(place):
 def saved():
     from pathlib import Path
     here = Path(__file__).parent
-    if not SAVED.exists() or SAVED.stat().st_mtime < max(f.stat().st_mtime for f in (FILE, CACHE / 'wrapped.npz', here / 'flesh.py', here / 'bones.py')):
+    if not SAVED.exists() or SAVED.stat().st_mtime < max(f.stat().st_mtime for f in (FILE, CACHE / 'wrapped.npz', here / 'flesh.py', here / 'bones.py', here / 'basin.py')):
         build()
     kept = np.load(SAVED)
     return kept['field'], kept['bone'].astype(np.float32), kept['his'].astype(np.float32)
@@ -503,16 +503,15 @@ def shape_abs(points):
     return points
 
 
-# The ring muscle around the lower end of the canal that the model has, and the sling behind its upper end.
-RING = np.array([[-19.0, -103.0, 793.0], [19.0, -61.0, 810.0]])
-
-
-def around_canal(points, name):
+def around_canal(points, name, faces):
+    """The model has the canals of the bowel and of the vagina. The ring muscle lies around the first, and the muscles of the pelvic floor go around both."""
+    import outlet
+    from place import tuck
     if name == 'external anal sphincter':
-        low, high = points.min(0), points.max(0)
-        return RING[0] + (points - low) / (high - low) * (RING[1] - RING[0])
-    back = np.clip((points[:, 1] + 128) / 73, 0, 1)
-    return points - np.stack([0 * back, 8 * back, 0 * back], 1)
+        out = points.copy()
+        out[faces.ravel()] = outlet.ring(points[faces.ravel()])
+        return tuck(out, 2.0, 5.0)
+    return outlet.around(outlet.around(points, front=True))
 
 
 def prepare():
@@ -565,8 +564,8 @@ def fit(corners, name=''):
         points = shape_middle(points)
     if name and groin.touches(name):
         points = groin.close(points, name)
-    if name == 'external anal sphincter' or name.endswith('puborectalis'):
-        points = around_canal(points, name)
+    if name == 'external anal sphincter' or name.endswith(('puborectalis', 'pubococcygeus', 'iliococcygeus')):
+        points = around_canal(points, name, faces)
     if name and re.search(truth.FACE, name):
         points = into_lips(points, name, source)
     if name:

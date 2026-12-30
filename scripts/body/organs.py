@@ -10,6 +10,8 @@ import flesh
 from female import smooth
 
 HEAD = r'pituitary|pineal|optic'
+# The middle of her brain. It is a little small for her, and this is as far as it can grow inside her skull.
+BRAIN = np.array([-0.5, -108.0, 1505.0])
 
 
 @lru_cache
@@ -49,7 +51,8 @@ def prepare():
     import female
     import glands
     flesh.prepare()
-    field(), skull_base(), glands.left('lobes'), glands.left('ducts'), female.womb(), female.opening()
+    field(), skull_base(), glands.left('lobes'), glands.left('ducts'), female.womb(), female.roof()
+    [female.pivot(k) for k in female.RESIZED]
     in_head(np.array([[0.0, -100, skull_base()]]))
     bones.moves(), bones.jaw(np.zeros((1, 3))), bones.trunk(np.zeros((1, 3)))
 
@@ -66,7 +69,9 @@ def in_head(points):
 
 def fit(name, kind, points):
     from place import tuck
-    if kind in ('brain', 'brainstem', 'ventricles') or re.search(HEAD, name):
+    if kind in ('brain', 'brainstem', 'ventricles'):
+        return BRAIN + 1.03 * (in_head(points) - BRAIN)
+    if re.search(HEAD, name):
         return in_head(points)
     own = flesh.clearance(flesh.saved()[2], points)
     points = tuck(carried(points), 5.0, 14.0)
@@ -78,25 +83,6 @@ def fit(name, kind, points):
         import hips
         points = groin.close(hips.fill(points))
     return points
-
-
-@lru_cache
-def canal(which):
-    """The middle of an opening that the model has: its lower and its upper end."""
-    import panam
-    model = panam.load()
-    names = model['body_materials'].tolist()
-    found = panam.placed(model)[0]['body'][np.unique(model['body_quads'][model['body_material'] == names.index(which)])]
-    low, high = np.quantile(found[:, 2], [0.25, 0.9])
-    return found[found[:, 2] <= low].mean(0) * [0, 1, 1], found[found[:, 2] >= high].mean(0) * [0, 1, 1]
-
-
-def join_canal(points):
-    """The lower end of the rectum goes on into the canal that the model has."""
-    low = points[:, 2].min()
-    end = points[points[:, 2] < low + 6].mean(0)
-    goal = np.array([0.0, -80.0, 812.0])
-    return points + smooth(low + 45, low + 4, points[:, 2])[:, None] * (goal - end)
 
 
 @lru_cache

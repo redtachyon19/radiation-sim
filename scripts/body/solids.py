@@ -54,7 +54,7 @@ def solid(corners):
 
 def convert(part):
     file, name, kind = part
-    first, mask = solid(triangles(file))
+    first, mask = solid(triangles(file, True))
     return file.stem, name, kind, first, mask.shape, np.packbits(mask)
 
 

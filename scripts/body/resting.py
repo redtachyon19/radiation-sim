@@ -1,6 +1,6 @@
 """The resting shape of the penis: how long, thick and bent it is, and how far the foreskin covers the tip.
 
-The model has it straight out and has no resting shape, so the numbers in resting.json make one. They are set in the editor, tools/resting.html,
+The model has it straight out and has no resting shape, so the numbers in resting.json make one. They are set in the editor, tools/penis-editor.html,
 which repeats the sums of `rest` below. Run this file to give the editor the skin to show."""
 import json
 from pathlib import Path

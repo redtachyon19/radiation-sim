@@ -1,5 +1,5 @@
 {
- "about": "All the rules for the resting shape. The editor (tools/resting.html) and the build (scripts/body/resting.py) both read them from here. Angles are degrees below level: 0 is level, 90 is straight down. The shape that was chosen is in resting.json.",
+ "about": "All the rules for the resting shape. The editor (tools/penis-editor.html) and the build (scripts/body/resting.py) both read them from here. Angles are degrees below level: 0 is level, 90 is straight down. The shape that was chosen is in resting.json.",
  "hangs": {
   "about": "The whole shape, from base to tip, has to point at least this far down. The editor shows the skin from there. The build measures it a little less exactly, so it allows a few degrees less.",
   "atLeast": -100,

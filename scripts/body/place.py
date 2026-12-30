@@ -180,6 +180,9 @@ def place(name, kind, corners):
     if SEX == 'male':
         return man(name, kind, corners.reshape(-1, 3)).reshape(-1, 3, 3)
     import bones
+    import basin
+    if name in basin.BONES:
+        return basin.bone(name)
     if kind in bones.KINDS:
         points = bones.place_bone(name, corners.reshape(-1, 3))
         return (tuck(points, 1.5, 6.0) if kind == 'nose' or name.endswith('nasal bone') else points).reshape(corners.shape)
@@ -190,4 +193,4 @@ def place(name, kind, corners):
     import female
     import organs
     points = organs.fit(name, kind, corners.reshape(-1, 3)) if kind not in FREE else warp()(corners.reshape(-1, 3))
-    return female.arrange(kind, points).reshape(corners.shape)
+    return female.arrange(kind, points, name, corners.reshape(-1, 3)).reshape(corners.shape)

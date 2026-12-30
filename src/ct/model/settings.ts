@@ -19,7 +19,7 @@ export interface ScanSettings {
 
 type Level = 'chest' | 'head' | 'shoulders' | 'pelvis' | 'hip';
 const LEVELS: Record<Sex, Partial<Record<Level, number>> & { hip: number }> = {
-  female: { chest: 139.1, head: 171.4, shoulders: 148, pelvis: 98.5, hip: 96.4 },
+  female: { chest: 139.1, head: 171.4, shoulders: 148, pelvis: 95.6, hip: 95.4 },
   male: { pelvis: 88.9, hip: 91.4 },
 };
 export const hipHeight = (sex: Sex) => LEVELS[sex].hip;

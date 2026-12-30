@@ -1,0 +1,13 @@
+{
+ "about": "The openings at the lower ends of the woman's organs, in mm.",
+ "ranges": {
+  "vagina": { "open": [0, 100], "across": [2, 20], "long": [3, 20], "depth": [3, 45], "move": [-6, 6] },
+  "urethra": { "across": [1, 7], "long": [1, 7], "depth": [3, 35], "move": [-6, 6] },
+  "rectum": { "open": [0, 100], "across": [2, 20], "long": [2, 20], "depth": [3, 35], "move": [-6, 6] }
+ },
+ "values": {
+  "vagina": { "open": 100, "across": 6, "long": 10, "depth": 40, "move": 0 },
+  "urethra": { "across": 3, "long": 3, "depth": 30, "move": -2 },
+  "rectum": { "open": 0, "across": 6, "long": 6, "depth": 30, "move": 0 }
+ }
+}

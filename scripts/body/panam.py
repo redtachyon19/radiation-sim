@@ -5,6 +5,7 @@ The model keeps its shape. It is only scaled evenly, with its arms lowered and i
     python3 panam.py wrap    wraps the MakeHuman body around the model, so that solids.py, tissues.py and export.py fill it with anatomy
     python3 panam.py save    writes the skin, eyes, hair and textures for the 3D view
 """
+from pathlib import Path
 import os
 import sys
 
@@ -25,7 +26,22 @@ SKIN = ('BODY', 'FACE', 'EyeSocket', 'Fingernails', 'Toenails', 'GENS')
 
 
 def load():
-    return dict(np.load(FILES / 'panam.npz'))
+    model = dict(np.load(FILES / 'panam.npz'))
+    # The preview base already includes pussyOpen 19% and anusOpen 8%.
+    # Copy affected vertices in mm so repeated loads never stack the weights.
+    points = model['body_points']
+    with Path(__file__).with_name('panam-preview.bin').open('rb') as stream:
+        count, _ = np.fromfile(stream, '<u4', 2)
+        if count != len(points):
+            raise ValueError('Preview and body vertex counts differ')
+        base, first, second = np.fromfile(stream, '<f4', 3 * points.size).reshape(3, -1, 3)
+    affected = np.any((first != 0) | (second != 0), axis=1)
+    target = base[affected] * 1000
+    expected = points[affected] + 1000 * (0.19 * first[affected] + 0.08 * second[affected])
+    if not np.allclose(expected, target, atol=0.001, rtol=0):
+        raise ValueError('Preview preset does not match the source body')
+    points[affected] = target
+    return model
 
 
 def material(model, key, *starts):

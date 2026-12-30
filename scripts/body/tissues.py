@@ -14,29 +14,31 @@ from solids import LOW, SHAPE, STEP, solid
 ORGANS = ['skin', 'fat', 'muscle', 'skull', 'spine', 'ribs', 'pelvis', 'femurs', 'legs', 'arms', 'brain', 'brainstem', 'csf', 'eyes', 'cord',
           'airway', 'esophagus', 'lungs', 'heart', 'liver', 'gallbladder', 'stomach', 'spleen', 'pancreas', 'kidneys', 'glands', 'bowel',
           'bladder', 'rectum', 'prostate', 'testes', 'reproductive', 'arteries', 'veins', 'tumor', 'uterus', 'cervix', 'ovaries', 'vagina', 'breasts', 'cartilage',
-          'thyroid', 'salivary', 'tongue', 'throat', 'nerves', 'ligaments', 'lymph']
+          'thyroid', 'salivary', 'tongue', 'throat', 'nerves', 'ligaments', 'lymph', 'linings']
 MATERIALS = ['air', 'lung', 'fat', 'water', 'soft', 'muscle', 'brain', 'blood', 'liver', 'cartilage', 'spongiosa', 'bone', 'titanium', 'skin', 'marrow']
 ORGAN = {name: i + 1 for i, name in enumerate(ORGANS)}
 MATERIAL = {name: i for i, name in enumerate(MATERIALS)}
 
 PAINT = [
-    ('glandular', 'breasts', 'soft'),
+    ('glandular', 'breasts', 'soft'), ('linings', 'linings', 'fat'), ('folds', 'uterus', 'soft'),
     ('tendons', 'muscle', 'soft'), ('muscle', 'muscle', 'muscle'), ('ligaments', 'ligaments', 'soft'), ('throat', 'throat', 'muscle'), ('tongue', 'tongue', 'muscle'),
     ('salivary', 'salivary', 'soft'), ('thyroid', 'thyroid', 'soft'), ('nerves', 'nerves', 'soft'), ('lymph', 'lymph', 'soft'), ('glands', 'glands', 'soft'), ('gums', 'skull', 'soft'),
     ('lungs', 'lungs', 'lung'), ('liver', 'liver', 'liver'), ('gallbladder', 'gallbladder', 'water'), ('spleen', 'spleen', 'liver'),
-    ('pancreas', 'pancreas', 'soft'), ('kidneys', 'kidneys', 'muscle'), ('ureters', 'kidneys', 'soft'), ('bowel', 'bowel', 'soft'),
+    ('pancreas', 'pancreas', 'soft'), ('kidneys', 'kidneys', 'muscle'), ('ureters', 'kidneys', 'soft'), ('bowel', 'bowel', 'soft'), ('ducts', 'gallbladder', 'water'),
     ('stomach', 'stomach', 'water'), ('esophagus', 'esophagus', 'soft'), ('bladder', 'bladder', 'water'), ('rectum', 'rectum', 'soft'),
     ('reproductive', 'reproductive', 'soft'), ('testes', 'testes', 'soft'), ('prostate', 'prostate', 'soft'), ('urethra', 'reproductive' if SEX == 'male' else 'bladder', 'soft'),
-    ('uterus', 'uterus', 'muscle'), ('cervix', 'cervix', 'soft'), ('vagina', 'vagina', 'soft'), ('tubes', 'ovaries', 'soft'), ('ovaries', 'ovaries', 'soft'),
+    ('uterus', 'uterus', 'muscle'), ('cavity', 'uterus', 'soft'), ('cervix', 'cervix', 'soft'), ('vagina', 'vagina', 'soft'), ('tubes', 'ovaries', 'soft'), ('ovaries', 'ovaries', 'soft'),
     ('heart', 'heart', 'muscle'), ('arteries', 'arteries', 'blood'), ('veins', 'veins', 'blood'), ('bronchi', 'airway', 'air'),
     ('trachea', 'airway', 'air'), ('larynx', 'cartilage', 'cartilage'), ('cartilage', 'cartilage', 'cartilage'), ('discs', 'spine', 'cartilage'),
     ('ribs', 'ribs', 'bone'), ('spine', 'spine', 'bone'), ('pelvis', 'pelvis', 'bone'), ('arms', 'arms', 'bone'), ('legs', 'legs', 'bone'),
-    ('femurs', 'femurs', 'bone'), ('eyes', 'eyes', 'water'), ('brain', 'brain', 'brain'), ('brainstem', 'brainstem', 'brain'),
-    ('ventricles', 'csf', 'water'), ('skull', 'skull', 'bone'), ('nose', 'cartilage', 'cartilage'), ('teeth', 'skull', 'bone'),
+    ('femurs', 'femurs', 'bone'), ('eyes', 'eyes', 'water'), ('eye parts', 'eyes', 'water'), ('brain', 'brain', 'brain'), ('brainstem', 'brainstem', 'brain'),
+    ('ventricles', 'csf', 'water'), ('skull', 'skull', 'bone'), ('nose', 'cartilage', 'cartilage'), ('teeth', 'skull', 'bone'), ('ear parts', 'eyes', 'water'),
 ]
 LONG = ('femur', 'humerus', 'tibia', 'fibula', 'radius', 'ulna', 'metacarpal', 'metatarsal')
 BONES = {'skull': 2.0, 'ribs': 1.5, 'spine': 1.0, 'pelvis': 1.5, 'arms': 1.5, 'legs': 1.5, 'femurs': 1.5}
 UPPER_ARM = ('humerus', 'biceps brachii', 'triceps brachii', 'brachialis', 'coracobrachialis', 'deltoid')
+# The height at which her spinal cord ends, between the first and the second bone of the lower back. Below it only nerves hang in the canal.
+CORD_END = 1040.0
 SEALED = {'muscle': 'muscle', 'lungs': 'lung', 'liver': 'liver', 'heart': 'muscle', 'brain': 'brain', 'bowel': 'soft', 'stomach': 'soft'}
 
 # The workers read the arrays below from the parent, so they have to be forked.
@@ -200,8 +202,11 @@ def paint_layer(k):
         cy = np.interp(k, centers[:, 0], centers[:, 2])
         free = inside & (is_('fat', 'muscle') | (o == 0))
         put(free & ((at_x - cx) ** 2 + (at_y - cy) ** 2 < 81), 'csf', 'water')
-        if z > 1085:
-            put(is_('csf') & (((at_x - cx) / 6.5) ** 2 + ((at_y - cy) / 5) ** 2 < 1), 'cord', 'brain')
+        end = height(k) - CORD_END if SEX == 'female' else z - 1085
+        if end > 0:
+            # It comes to a point over its last centimeters.
+            wide = np.clip(0.35 + end / 40, 0, 1) if SEX == 'female' else 1.0
+            put(is_('csf') & (((at_x - cx) / (6.5 * wide)) ** 2 + ((at_y - cy) / (5 * wide)) ** 2 < 1), 'cord', 'brain')
 
     heart = is_('heart')
     if heart.sum() > 50:

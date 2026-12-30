@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
 
-/** Lets tools/resting.html save its numbers. This only exists in the local dev server. */
+/** Lets tools/penis-editor.html save its numbers. This only exists in the local dev server. */
 const restingEditor: Plugin = {
   name: 'resting-editor',
   apply: 'serve',

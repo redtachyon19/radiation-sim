@@ -8,6 +8,7 @@ import numpy as np
 from scipy.interpolate import PchipInterpolator
 
 from brawn import smooth
+from parts import SEX
 
 OPEN = 2.5  # radius of the opening in mm. The model has it pressed shut, which leaves nothing to fit the muscle to.
 RIM = np.array([-0.5, -78.5, 800.5])  # its middle, level with the skin
@@ -20,6 +21,14 @@ INWARD, BACK = np.array([0, -np.sin(SLOPE), np.cos(SLOPE)]), np.array([0, np.cos
 LINE = np.array([[-78.5, 800.5, 4.5, 4.5], [-85, 804.8, 5, 5], [-94, 812, 12, 11], [-95.5, 820, 18, 17], [-90.5, 829, 18, 18.5], [-83, 838, 16.5, 17.5], [-76, 848, 15.5, 15], [-73, 866, 17, 15]])
 ACROSS = -1.0  # the pocket lies a little to his right
 RING_DEEP = 6.0  # how far the middle of the ring muscle lies under the skin, in mm
+if SEX == 'female':
+    # The model of the woman has the same: a narrow canal behind the opening, and a closed pocket above it.
+    RIM, INNER, ACROSS = np.array([0.0, -81.5, 790.0]), np.array([0.0, -86.0, 797.0]), 0.0
+    SLOPE = np.radians(28)
+    INWARD, BACK = np.array([0, -np.sin(SLOPE), np.cos(SLOPE)]), np.array([0, np.cos(SLOPE), np.sin(SLOPE)])
+    LINE = np.array([[-81.5, 790, 4.5, 4.5], [-86.5, 796, 8, 10], [-88, 803, 10.8, 12], [-84.5, 810, 12.6, 13], [-80, 818, 13.3, 14], [-77, 830, 13.5, 13.7], [-76.6, 840, 13, 13], [-70, 852, 15.5, 12], [-66.5, 868, 17, 12]])
+# Her vagina in the same terms, with its wall. The muscles of the pelvic floor pass on both sides of it.
+FRONT = np.array([[-109.5, 784, 5, 9], [-107.5, 800, 5, 6.5], [-103.5, 812, 6.5, 7.5], [-102, 821, 8.5, 8.5], [-104, 830, 14, 12], [-100, 840, 19, 11]])
 FLOOR = ('puborectalis', 'pubococcygeus', 'iliococcygeus')
 FORWARD = 17.0
 THICKER = 1.5
@@ -99,25 +108,27 @@ def opened(quads, points):
 
 
 @lru_cache
-def line():
+def line(front=False):
     """The line in steps of 0.5 mm: places, directions and half widths."""
-    along = np.append(0, np.cumsum(np.hypot(*np.diff(LINE[:, :2], axis=0).T)))
+    stops = FRONT if front else LINE
+    along = np.append(0, np.cumsum(np.hypot(*np.diff(stops[:, :2], axis=0).T)))
     s = np.arange(0, along[-1], 0.5)
-    values = PchipInterpolator(along, LINE)(s)
+    values = PchipInterpolator(along, stops)(s)
     way = np.gradient(values[:, :2], axis=0)
     return s, values[:, :2], way / np.linalg.norm(way, axis=1)[:, None], values[:, 2:]
 
 
 @lru_cache
-def source():
+def source(high=None):
     """The middle and half widths of the source's rectum at each height, from its lower end to where it is left as it was."""
     from parts import named, raw
     from place import warp
     points = raw(named('rectum')[0]).reshape(-1, 3).astype(float)
     low = points[:, 2].min()
     z = np.arange(low, low + 120, 2.0)
-    now = warp('trunk')(np.stack([0 * z, np.full(len(z), -55.0), z], 1))[:, 2]
-    high = np.interp(LINE[-1, 1], now, z)
+    if high is None:
+        now = warp('trunk')(np.stack([0 * z, np.full(len(z), -55.0), z], 1))[:, 2]
+        high = np.interp(LINE[-1, 1], now, z)
     z = np.arange(low + 4, high + 14, 4.0)
     slices = [points[np.abs(points[:, 2] - h) < 4] for h in z]
     middle = np.array([(p.min(0) + p.max(0))[:2] / 2 for p in slices])
@@ -125,10 +136,10 @@ def source():
     return low, high, z, middle, half
 
 
-def bent(points, at):
+def bent(points, at, high=None):
     """Puts points of the source around the line, `at` mm from the opening."""
     s, path, way, wide = line()
-    _, _, z, middle, half = source()
+    _, _, z, middle, half = source(high)
     pick = lambda values: np.stack([np.interp(at, s, values[:, k]) for k in (0, 1)], 1)
     here = lambda values: np.stack([np.interp(points[:, 2], z, values[:, k]) for k in (0, 1)], 1)
     off = (points[:, :2] - here(middle)) / here(half) * pick(wide)
@@ -142,7 +153,11 @@ def bent(points, at):
 def rectum(points, placed):
     """`placed` is where the rectum would go without this. The two pass into each other at the upper end of the line."""
     from scipy.ndimage import gaussian_filter1d
-    low, high, z, middle, _ = source()
+    own = None
+    if SEX == 'female':
+        # The height in the source that comes to lie at the upper end of the line.
+        own = float(np.median(points[np.abs(placed[:, 2] - LINE[-1, 1]) < 3, 2]))
+    low, high, z, middle, _ = source(own)
     long = line()[0][-1]
     # The source's rectum is cut off at a slant. Each side of it is drawn down to the opening on its own.
     off = points[:, :2] - np.stack([np.interp(points[:, 2], z, middle[:, k]) for k in (0, 1)], 1)
@@ -152,7 +167,7 @@ def rectum(points, placed):
     ends = np.minimum(gaussian_filter1d(ends, 1, mode='wrap'), high - 30)
     low = np.interp(side, np.arange(-1, 25) + 0.5, np.concatenate([ends[-1:], ends, ends[:1]]))
     keep = smooth(high - 16, high, points[:, 2])[:, None]
-    return keep * placed + (1 - keep) * bent(points, np.maximum(points[:, 2] - low, 0) / (high - low) * long)
+    return keep * placed + (1 - keep) * bent(points, np.maximum(points[:, 2] - low, 0) / (high - low) * long, own)
 
 
 def ring(points):
@@ -175,10 +190,10 @@ def ring(points):
     return (spots + THICKER * normals)[index.ravel()]
 
 
-def around(points, wall=1.06, reach=1.9):
+def around(points, wall=1.06, reach=1.9, front=False):
     """Moves what would lie in the bowel out to its wall. What is further off moves less, so nothing changes its order."""
     from scipy.spatial import cKDTree
-    s, path, way, wide = line()
+    s, path, way, wide = line(front)
     far, near = cKDTree(path).query(points[:, 1:])
     off = points[:, 1:] - path[near]
     back = off[:, 0] * way[near, 1] - off[:, 1] * way[near, 0]

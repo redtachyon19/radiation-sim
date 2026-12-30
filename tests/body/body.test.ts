@@ -139,6 +139,71 @@ describe('coarse grid', () => {
   });
 });
 
+describe('the pelvis of the woman', () => {
+  const part = (layer: 'organs' | 'skeleton' | 'vessels', title: string) => {
+    const found = pieces('female', layer).filter((p) => p.title.toLowerCase() === title.toLowerCase());
+    expect(found.length, title).toBeGreaterThan(0);
+    return found.flatMap((p) => Array.from({ length: p.positions.length / 3 }, (_, i) => [...p.positions.subarray(3 * i, 3 * i + 3)]));
+  };
+  const middle = (points: number[][]) => [0, 1, 2].map((k) => points.reduce((a, p) => a + p[k], 0) / points.length);
+  const apart = (a: number[][], b: number[][]) => Math.min(...a.map((p) => Math.min(...b.map((q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])))));
+  const thin = (points: number[][], step: number) => points.filter((_, i) => i % step === 0);
+  it('has the wide arch under the pubic bones that women have', () => {
+    const bone = part('skeleton', 'left hip bone');
+    const front = bone.filter((p) => Math.abs(p[0]) < 1.2 && p[1] < 0);
+    const top = Math.min(...front.map((p) => p[2]));
+    // 2 cm below the joint the two bones are this far apart. In a man it is less than 4 cm.
+    const gap = 2 * Math.min(...bone.filter((p) => Math.abs(p[2] - (top - 2)) < 0.25).map((p) => Math.abs(p[0])));
+    expect(gap).toBeGreaterThan(4);
+  });
+  it.each(['left', 'right'])('leads the %s ureter from the kidney to the bladder', (side) => {
+    const ureter = part('organs', `${side} ureter`);
+    expect(apart(thin(ureter, 3), part('organs', 'urinary bladder'))).toBeLessThan(0.4);
+    expect(apart(thin(ureter, 3), part('organs', `${side} renal pelvis and calyces`))).toBeLessThan(0.5);
+  });
+  it.each(['left', 'right'])('keeps the %s ovary inside the pelvis, next to its tube', (side) => {
+    const ovary = part('organs', `${side} ovary`);
+    const [x] = middle(ovary);
+    expect(Math.abs(x)).toBeGreaterThan(2.5);
+    expect(Math.abs(x)).toBeLessThan(6);
+    expect(apart(ovary, part('organs', `${side} fallopian tube`))).toBeLessThan(0.5);
+    expect(apart(part('organs', `${side} fallopian tube`), part('organs', 'uterus'))).toBeLessThan(0.6);
+  });
+  it('joins the vagina to the cervix', () => {
+    expect(apart(part('organs', 'vagina'), part('organs', 'cervix'))).toBeLessThan(0.15);
+  });
+  // The way each channel goes from its opening, as depth and height. The end of the rectum is slanted.
+  it.each([['vagina', 0, 1], ['urethra', 0.16, 0.99], ['rectum', -0.55, 0.83]] as const)('leaves the lower end of the %s open', (title, back, up) => {
+    const points = part('organs', title).map((p) => [p[0], p[1] * up - p[2] * back, p[1] * back + p[2] * up]);
+    const bottom = Math.min(...points.map((p) => p[2]));
+    const end = points.filter((p) => p[2] < bottom + 0.08);
+    const [x, y] = middle(end);
+    // A closed end would have points all over it. An open one only has its rim.
+    expect(Math.min(...end.map((p) => Math.hypot(p[0] - x, p[1] - y)))).toBeGreaterThan(0.1);
+  });
+  it('ends the rectum at the opening of the model, inside its ring muscle', () => {
+    const rectum = part('organs', 'rectum');
+    const bottom = Math.min(...rectum.map((p) => p[2]));
+    const end = middle(rectum.filter((p) => p[2] < bottom + 0.4));
+    expect(Math.hypot(end[0], end[1] - 1.8, end[2] - 89.7)).toBeLessThan(0.6);
+    const ring = pieces('female', 'muscles').filter((p) => p.title === 'External anal sphincter').flatMap((p) => Array.from({ length: p.positions.length / 3 }, (_, i) => [...p.positions.subarray(3 * i, 3 * i + 3)]));
+    const around = new Set(ring.map((p) => Math.floor((Math.atan2(p[1] - end[1], p[0] - end[0]) / Math.PI + 1) * 6)));
+    expect(around.size).toBeGreaterThanOrEqual(12);
+  });
+  it('leads the bile from the liver and gallbladder to the bowel', () => {
+    const duct = part('organs', 'common bile duct');
+    expect(apart(duct, part('organs', 'cystic duct'))).toBeLessThan(0.4);
+    expect(apart(duct, part('organs', 'pancreatic duct'))).toBeLessThan(0.6);
+    expect(apart(part('organs', 'cystic duct'), part('organs', 'gallbladder'))).toBeLessThan(0.6);
+  });
+  it('ends the spinal cord between the first and the second bone of the lower back', () => {
+    const lowest = Array.from({ length: 60 }, (_, i) => 100 + i * 0.5).find((z) => count(cutLayer({ anatomy: woman }, z), 'cord') > 0)!;
+    const level = (name: string) => middle(part('skeleton', name))[2];
+    expect(lowest).toBeLessThan(level('first lumbar vertebra'));
+    expect(lowest).toBeGreaterThan(level('third lumbar vertebra'));
+  });
+});
+
 describe('surfaces', () => {
   it.each((['female', 'male'] as const).flatMap((sex) => (['skin', 'fat', 'muscles', 'skeleton', 'organs', 'vessels'] as const).map((name) => [sex, name] as const)))('of the %s %s belong to known organs and fit the body', (sex, name) => {
     const all = pieces(sex, name);

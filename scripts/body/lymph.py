@@ -161,11 +161,11 @@ def region(side):
     aorta = n.group('para-aortic lymph nodes', [[22, front(z) - 5, z] for z in (1070, 1054, 1038, 1022, 1006, 990)], 2.5)
     common = n.group('common iliac lymph nodes', along('SIDE common iliac artery', side, (972, 958, 944), [8, 2, 0]), 2.5)
     outer = n.group('external iliac lymph nodes', along('SIDE external iliac artery', side, (922, 904, 886, 868), [8, 1, 0]), 2.7)
-    inner = n.group('internal iliac lymph nodes', along('SIDE internal iliac artery', side, (922, 906, 894), [5, -4, 0]), 2.2)
+    inner = n.group('internal iliac lymph nodes', along('SIDE internal iliac artery', side, (928, 917, 908), [5, -4, 0]), 2.2)
     ob = n.group('obturator lymph nodes', [[44, -112, 874], [43, -122, 862]], 2.3)
     s = bone('sacrum')
     face = lambda z: s[(np.abs(s[:, 0]) < 12) & (np.abs(s[:, 2] - z) < 5)][:, 1].min()
-    n.group('presacral lymph nodes', [[9, face(z) - 4, z] for z in (932, 912)], 1.8)
+    n.group('presacral lymph nodes', [[9, face(z) - 4, z] for z in (916, 900)], 1.8)
     # Groin and leg.
     flat = n.group('superficial inguinal lymph nodes', [[92, -168, 872], [78, -172, 862], [64, -175, 850], [52, -177, 838]], 3.2, True)
     down = n.group('superficial inguinal lymph nodes', [[46, -176, 822], [42, -172, 804]], 3.2, True)

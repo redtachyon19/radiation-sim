@@ -1,4 +1,4 @@
-"""Builds the parts that no source has, after everything else is in place: extra.py [throat net joints lymph]"""
+"""Builds the parts that no source has, after everything else is in place: extra.py [throat net joints lymph inner]"""
 import os
 import sys
 from functools import lru_cache
@@ -11,7 +11,8 @@ import numpy as np
 from parts import CACHE
 
 FOLDER = CACHE / 'extra'
-GROUPS = ('throat', 'net', 'joints', 'lymph')
+GROUPS = ('throat', 'net', 'joints', 'lymph', 'inner')
+LATE = ('lymph', 'inner')
 
 
 @lru_cache
@@ -40,8 +41,8 @@ def make(job):
 
 
 def build(groups=GROUPS):
-    # The lymph nodes go beside the vessels, so those have to be there first.
-    for stage in ([g for g in groups if g != 'lymph'], [g for g in groups if g == 'lymph']):
+    # These go beside the vessels, so those have to be there first.
+    for stage in ([g for g in groups if g not in LATE], [g for g in groups if g in LATE]):
         if stage:
             build_stage(stage)
 

@@ -29,7 +29,7 @@ LAYERS = {
     'skeleton': (('skull', 'teeth', 'nose', 'larynx', 'cartilage', 'discs', 'spine', 'ribs', 'pelvis', 'femurs', 'legs', 'arms', 'ligaments'), 190_000),
     'organs': (('brain', 'brainstem', 'eyes', 'trachea', 'bronchi', 'esophagus', 'lungs', 'heart', 'liver', 'gallbladder', 'stomach', 'spleen',
                 'pancreas', 'kidneys', 'ureters', 'glands', 'bowel', 'bladder', 'rectum', 'prostate', 'testes', 'reproductive', 'urethra', 'uterus',
-                'cervix', 'tubes', 'ovaries', 'vagina', 'glandular', 'thyroid', 'salivary', 'tongue', 'throat'), 170_000 if SEX == 'male' else 200_000),
+                'cervix', 'tubes', 'ovaries', 'vagina', 'glandular', 'thyroid', 'salivary', 'tongue', 'throat', 'linings', 'folds', 'ducts', 'cavity', 'eye parts', 'ear parts'), 170_000 if SEX == 'male' else 240_000),
     'vessels': (('arteries', 'veins', 'nerves', 'lymph'), 60_000),
 }
 SIZE = 1727 / 1656 if SEX == 'male' else 1784 / 1600
@@ -120,12 +120,19 @@ def contour(field, level=0.5, step=STEP, low=LOW):
     return low + (points + 0.5) * step, faces
 
 
-def grid_file(tissue):
+def grid_file(tissue, settings=None):
     organ, material, arm = tissue['organ'], tissue['material'], tissue['arm']
+    if SEX == 'female':
+        import openings
+        material = material.copy()
+        openings.apply_air(organ, material, settings or openings.values())
     code = organ.astype(np.uint16) * 32 + material * 2 + arm
     code[organ == 0] = 0
-    values, index = np.unique(code, return_inverse=True)
-    index = index.reshape(code.shape).astype(np.uint8)
+    # Codes are small integers. Avoid sorting the entire volume on each editor save.
+    present = np.zeros(len(ORGANS) * 32 + 32, dtype=bool)
+    present[code] = True
+    values = np.flatnonzero(present)
+    index = np.cumsum(present, dtype=np.uint8)[code] - 1
     assert len(values) < 256
     solid = organ > 0
     span = [np.flatnonzero(solid.any(axes)) for axes in ((1, 2), (0, 2), (0, 1))]
@@ -152,7 +159,9 @@ def grid_file(tissue):
     pairs = [[None, 'air', 0] if v == 0 else [ORGANS[int(v) // 32 - 1], MATERIALS[int(v) % 32 // 2], int(v) & 1] for v in values]
     meta = json.dumps(dict(size=index.shape, step=(STEP / 10 * SIZE).tolist(), origin=origin.round(4).tolist(), labels=pairs, offsets=offsets)).encode()
     blob = b''.join([len(meta).to_bytes(4, 'little'), meta, *runs])
-    (OUT / 'tissues.bin').write_bytes(gzip.compress(blob, 9, mtime=0))
+    part = OUT / 'tissues.part'
+    part.write_bytes(gzip.compress(blob, 9, mtime=0))
+    part.replace(OUT / 'tissues.bin')
     print('grid', index.shape, len(pairs), 'labels', len(blob) // 1024, 'KB raw', (OUT / 'tissues.bin').stat().st_size // 1024, 'KB')
 
 
@@ -197,6 +206,9 @@ def anatomy(tissue, only=None):
             if name == 'organs':
                 # The small round lobes of the milk glands need more triangles than their size gives them.
                 counts = [24_000 if p[1].endswith('milk glands') else 9_000 if p[1].endswith('milk ducts') else c for p, c in zip(mine, counts)]
+            if name == 'organs' and SEX == 'female':
+                from openings import TRIANGLES
+                counts = [TRIANGLES.get(p[1], c) for p, c in zip(mine, counts)]
             if name == 'organs' and SEX == 'male':
                 # These are seen up close, and their round shape shows every corner. They are light enough as erectile.py makes them.
                 close = {'glans penis': 3000, 'corpus spongiosum of penis': 4000, 'corpus cavernosum of penis': 7000, 'urethra': 1186}

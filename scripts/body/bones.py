@@ -255,7 +255,14 @@ def hips():
     return change, middle(joint(body, 'upperleg01.L head')) - change @ middle(joints['upperleg01.L head'])
 
 
-def trunk(points, bent=True):
+def trunk(points, bent=True, name=None):
+    """The change of proportions, with the pelvis of a woman."""
+    import basin
+    out = plain_trunk(points, bent)
+    return out + basin.step(out, name)
+
+
+def plain_trunk(points, bent=True):
     front, back, her_front, her_back, rise = outlines()
     x, y, z = points.T
     held = np.clip(z, 845, 1420)
@@ -275,7 +282,7 @@ def neck():
     from scipy.interpolate import PchipInterpolator
     z, y = spine()
     at = np.arange(1290, 1500, 10.0)
-    now = trunk(np.stack([0 * at, np.interp(at, z, y), at], 1), False)
+    now = plain_trunk(np.stack([0 * at, np.interp(at, z, y), at], 1), False)
     joints = face()[1]
     path = np.array([now[0, 1:], now[2, 1:], *(joints[n][1:] for n in ('neck', 'neck-1', 'head'))])
     return at, PchipInterpolator(path[:, 1], path[:, 0], extrapolate=False)(np.clip(now[:, 2], path[0, 1], path[-1, 1])) - now[:, 1]
@@ -345,15 +352,42 @@ def seat(word, foot):
     return SEATS[word]
 
 
+@lru_cache
+def ball(word):
+    """Where the top of the thigh bone goes, so that its ball lies in her socket."""
+    import basin
+    points = cloud(f'{word} femur')
+    sign = 1 if word == 'left' else -1
+    his_joint = our_joints()[f"upperleg01.{'L' if sign > 0 else 'R'} head"]
+    middle, size = his_joint + [9 * sign, 0, 0], 23.0
+    for _ in range(20):
+        near = points[(np.abs(np.linalg.norm(points - middle, axis=1) - size) < 2.5) & (points[:, 0] * sign < middle[0] * sign + 5)]
+        found = np.linalg.lstsq(np.c_[2 * near, np.ones(len(near))], (near ** 2).sum(1), rcond=None)[0]
+        middle, size = found[:3], np.sqrt(found[3] + found[:3] @ found[:3])
+    # The deepest part of the socket is a hollow that the ball does not touch, so it sits a little further out than the middle.
+    return (basin.SEAT + [basin.GAP + 5.0, -4.0, -5.5]) * [sign, 1, 1] - LEG * (middle - his_joint)
+
+
+@lru_cache(None)
+def with_trunk(name):
+    """The turn, size and move that come closest to what the trunk does to a bone. They are the same for every nudge."""
+    return together(cloud(name), trunk(cloud(name)))[2]
+
+
+@lru_cache(None)
+def placed_vertebra(name):
+    return vertebra(cloud(name))
+
+
 def fitted(nudge):
     """A turn, size and move for each bone that is not simply part of the trunk. The nudges slide her joints sideways inside the flesh."""
     ours, body = our_joints(), person('female')
     out = {}
     for name in files():
         if (name.endswith('vertebra') or name == 'axis') and 'disk' not in name or 'intervertebral disk' in name:
-            out[name] = vertebra(cloud(name))
+            out[name] = placed_vertebra(name)
     for name in ('thyroid cartilage', 'hyoid bone'):
-        change, to = together(cloud(name), trunk(cloud(name)))[2]
+        change, to = with_trunk(name)
         for _ in range(12):
             d, inward = under(use((change, to), cloud(name)))
             to = to + 0.5 * max(0, 3 - d.min()) * inward[d.argmin()] * [0, 1, 1]
@@ -363,7 +397,7 @@ def fitted(nudge):
         hers = lambda n, end='head': joint(body, f'{n}.{side} {end}') + nudge.get(f'{n}.{side} {end}', 0)
         inner = lambda tip, before, gap: tip + gap * (before - tip) / np.linalg.norm(before - tip)
 
-        out[f'{word} scapula'] = together(cloud(f'{word} scapula'), trunk(cloud(f'{word} scapula')))[2]
+        out[f'{word} scapula'] = with_trunk(f'{word} scapula')
         a, b = ends(cloud(f'{word} clavicle'), np.array([0, -120, 1340]))
         to_a, to_b = trunk(a[None])[0], trunk(b[None])[0]
         for _ in range(12):
@@ -403,7 +437,7 @@ def fitted(nudge):
               [root, his('finger1-2'), his('finger1-3'), tail('finger1-3')],
               [use(hand, root[None])[0], hers('finger1-2'), hers('finger1-3'), inner(hers('finger1-3', 'tail'), hers('finger1-3'), 3)], ARM, palm)
 
-        hip = use(hips(), his('upperleg01')[None])[0]
+        hip = ball(word)
         rays = {}
         for count, toe, n in TOES:
             names = [f'{word} {count} metatarsal bone'] + [name for p in ('proximal', 'middle', 'distal') if (name := f'{p} phalanx of {word} {toe}') in files()]
@@ -483,4 +517,10 @@ def place_bone(name, points):
     if kind in ('skull', 'teeth', 'gums', 'nose') and name != 'hyoid bone':
         return (jaw if name == 'mandible' or 'lower' in name else skull)(points)
     move = moves().get(name)
-    return trunk(points) if move is None else use(move, points)
+    return trunk(points, name=name) if move is None else use(move, points)
+
+
+def shape(name):
+    """The triangles of a placed bone. Those of the pelvis are the woman's own."""
+    import basin
+    return basin.bone(name) if name in basin.BONES else place_bone(name, cloud(name)).reshape(-1, 3, 3)
