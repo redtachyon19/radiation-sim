@@ -18,7 +18,7 @@ from export import CENTER, OUT, SIZE, contour, outward, save_layer, simplify
 Pool = get_context('fork').Pool
 DEEP = ('muscle', 'skull', 'spine', 'ribs', 'pelvis', 'femurs', 'legs', 'arms', 'cartilage', 'brain', 'csf', 'cord', 'airway', 'lungs', 'heart', 'liver', 'bowel', 'stomach', 'spleen', 'kidneys', 'bladder', 'rectum')
 # Places without this fat, and how far around them it stays away, in mm.
-OPEN = {('eyes',): 4, ('reproductive', 'testes'): 14}
+OPEN = {('eyes',): 4, ('reproductive', 'testes'): 14, ('pouch',): 2}
 SKIN = 2.0  # mm of skin over the fat
 THIN = 2.4  # the least thickness, so the layer has no holes where a muscle lies right under the skin
 COUNT = 90_000
@@ -47,7 +47,8 @@ def grid():
             labels[k, at:at + length] = label
             at += length
         assert at == nx * ny
-    names = np.array([name or '' for name, _, _ in meta['labels']])
+    # The loose tissue in the scrotum and the penis is skin that is not made of skin.
+    names = np.array(['pouch' if (name, made) == ('skin', 'soft') else name or '' for name, made, _ in meta['labels']])
     step = np.array(meta['step']) * 10 / SIZE
     low = np.array(meta['origin']) * 10 / SIZE + CENTER
     return labels.reshape(nz, ny, nx).transpose(2, 1, 0), names, step, low

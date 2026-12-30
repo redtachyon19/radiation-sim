@@ -13,8 +13,12 @@ ROOM = 9.0
 INNER = ('lungs', 'trachea', 'bronchi', 'heart', 'liver', 'gallbladder', 'stomach', 'spleen', 'pancreas', 'kidneys', 'ureters',
          'glands', 'bowel', 'esophagus', 'arteries', 'veins')
 CELL = 3.0
+# brawn.py turns this off, because it needs the muscles as they lie before it.
+BRAWN = True
 CORNER = np.array([-345.0, -279, -24])
 SIZE = (230, 113, 592)
+# Where the model's pocket for the end of the bowel lies. The gap between the thighs has to stay open.
+POCKET = ((-30, -120, 803), (30, -50, 855))
 
 
 @lru_cache
@@ -53,6 +57,9 @@ def depth(flat=True, armless=False):
         body[:, :, :neck] = False
         mask = mask[:, :, :neck - first[2]]
         body[tuple(slice(a, a + n) for a, n in zip(first, mask.shape))] |= mask
+        # The model has a pocket for the end of the bowel. It lies inside him, so nothing has to stay away from it.
+        pocket = tuple(slice(int(a), int(b)) for a, b in (np.array(POCKET).T - CORNER[:, None]) / CELL)
+        body[pocket] = fill(body.copy())[pocket]
         if armless:
             # Below the armpits, the arms hang so close to the chest that something could settle on the wrong side of the gap.
             from fit import on_arm
@@ -120,9 +127,23 @@ def carried(points, share):
 
 
 def man(name, kind, points):
+    import outlet
+    return outlet.arrange(name, kind, points, settled(name, kind, points))
+
+
+def settled(name, kind, points):
     if kind in ('reproductive', 'testes', 'urethra'):
         import jason
+        import scrotum
+        if kind == 'testes':
+            return tuck(scrotum.place(name, points), 3.0, 6.0)
+        import shaft
+        if kind == 'urethra' or name in shaft.PARTS:
+            return shaft.place(name, points)
         return tuck(points + jason.privates()(points), 1.5, 5.0)
+    import girdle
+    if name in girdle.files():
+        return girdle.place_bone(name, points)
     free = np.zeros(len(points), bool)
     if kind == 'arms':
         out = carried(points, np.ones(len(points)))
@@ -135,13 +156,19 @@ def man(name, kind, points):
     else:
         out = carried(points, np.zeros(len(points)))
         free = ~free
-    if kind in ('arms', 'legs', 'femurs', 'pelvis') or name.endswith(('scapula', 'clavicle')):
+    if kind in ('arms', 'legs') or name.endswith(('scapula', 'clavicle')):
         # Bones do not take on the bumps of the skin, so each is turned and sized as a whole.
         flat = np.concatenate([points, np.ones((len(points), 1))], 1)
         out = flat @ np.linalg.lstsq(flat, out, rcond=None)[0]
     if kind == 'prostate':
         # It comes out a little smaller than in most adults.
         out = out.mean(0) + 1.05 * (out - out.mean(0))
+    if BRAWN and kind in ('muscle', 'tendons', 'arteries', 'veins'):
+        import brawn
+        out[free] = brawn.grow(out[free])
+        if 'iliotibial' in name:
+            # This band lies over the muscles of the thigh, so none of them may show through it.
+            out[free] += 2.0 * brawn.under(out[free])[1]
     out[free] = tuck(out[free], 1.5, 6.0, True)
     out[~free] = tuck(out[~free], 1.5, 6.0)
     return out
@@ -151,7 +178,7 @@ def place(name, kind, corners):
     if name == 'eyeball':
         return eyeball()
     if SEX == 'male':
-        return man(name, kind, corners.reshape(-1, 3)).reshape(corners.shape)
+        return man(name, kind, corners.reshape(-1, 3)).reshape(-1, 3, 3)
     import bones
     if kind in bones.KINDS:
         points = bones.place_bone(name, corners.reshape(-1, 3))

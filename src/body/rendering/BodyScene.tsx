@@ -85,6 +85,14 @@ function pieceMesh(piece: Piece, s: Stage): Mesh {
     return mesh;
   }
   const g = geometry(piece.positions, piece.indices);
+  if (piece.texture && piece.uv) {
+    // An organ that is seen from outside as well, so it looks like the skin there.
+    g.setAttribute('uv', new BufferAttribute(piece.uv, 2));
+    const mesh = new Mesh(g, texturedMaterial(s.sex, piece.texture, s.renderer, s.environment(), s.draw));
+    mesh.name = piece.organ;
+    mesh.userData = { title: piece.title, painted: true, texture: piece.texture };
+    return mesh;
+  }
   const wet = piece.colors ? null : surfaceMaterial(piece.organ);
   const material: MeshStandardMaterial = wet ?? new MeshStandardMaterial({ roughness: GLOSS[piece.organ] ?? 0.6 });
   material.side = DoubleSide;

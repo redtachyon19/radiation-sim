@@ -197,6 +197,10 @@ def anatomy(tissue, only=None):
             if name == 'organs':
                 # The small round lobes of the milk glands need more triangles than their size gives them.
                 counts = [24_000 if p[1].endswith('milk glands') else 9_000 if p[1].endswith('milk ducts') else c for p, c in zip(mine, counts)]
+            if name == 'organs' and SEX == 'male':
+                # These are seen up close, and their round shape shows every corner. They are light enough as erectile.py makes them.
+                close = {'glans penis': 3000, 'corpus spongiosum of penis': 4000, 'corpus cavernosum of penis': 7000, 'urethra': 1186}
+                counts = [close.get(p[1], c) for p, c in zip(mine, counts)]
             meshes = pool.map(reduce_part, [(p[0], int(c)) for p, c in zip(mine, counts)], chunksize=2)
             out = [(STRUCTURE[p[2]], p[1].capitalize(), *m, None) for p, m in zip(mine, meshes)]
             if name == 'muscles':

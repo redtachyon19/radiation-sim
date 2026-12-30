@@ -140,7 +140,9 @@ def on_arm():
 
 class Warp:
     def __init__(self, sex, region=None):
-        """A region is 'trunk', 'L' or 'R'. Arms and trunk touch in the armpits but do not move together there, so each can have a change of its own."""
+        """A region is 'trunk', 'L' or 'R'. Arms and trunk touch in the armpits but do not move together there, so each can have a change of its own.
+
+        In the man's trunk, the bones of girdle.py hold what is around them. 'skin' is the same without them."""
         saved = np.load(FILE)
         source, new = saved['points'], person(sex, True)
         _, _, quads, _, groups = base()
@@ -152,14 +154,21 @@ class Warp:
         if region:
             held = on_arm()
             left = source[:, 0] > 0
-            mine = held < 0.6 if region == 'trunk' else (held > 0.35) & (left if region == 'L' else ~left)
+            mine = held < 0.6 if region in ('trunk', 'skin') else (held > 0.35) & (left if region == 'L' else ~left)
             quads = quads[mine[quads].all(1)]
             hand = lambda n: n.startswith(('lowerarm', 'wrist', 'finger'))
-            names = [n for n in names if (not hand(n) if region == 'trunk' else f'.{region} ' in n and (hand(n) or n.startswith('upperarm')))]
+            names = [n for n in names if (not hand(n) if region in ('trunk', 'skin') else f'.{region} ' in n and (hand(n) or n.startswith('upperarm')))]
         a, b = denser(source, quads), denser(new, quads)
         anchors = np.array([our_joints()[n] for n in names])
         moved = np.array([joint(new, n) for n in names])
         a, b = np.concatenate([a, anchors]), np.concatenate([b, moved])
+        if region == 'trunk':
+            import girdle
+            before, after = girdle.held()
+            # The model's joints are a guess, and the bones are not.
+            loose = np.array([not n.startswith(('upperleg', 'pelvis', 'spine05', 'spine04')) for n in names])
+            a = np.concatenate([a[:-len(names)], anchors[loose], before])
+            b = np.concatenate([b[:-len(names)], moved[loose], after])
         self.low = np.array([-345.0, -270, -40])
         shape = np.array([138, 72, 346])
         cell = np.floor((a - self.low) / CELL).astype(int)

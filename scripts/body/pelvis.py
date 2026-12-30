@@ -15,7 +15,7 @@ from PIL import Image, ImageDraw
 from scipy import ndimage as ndi
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
-from scipy.spatial import Delaunay
+from scipy.spatial import Delaunay, cKDTree
 
 ROOT = Path(__file__).resolve().parents[2]
 WHOLE = ROOT / '.cache/body/male/full'
@@ -169,6 +169,15 @@ def between_cuts(points, faces, closed):
     return points[used], small.reshape(-1, 3)
 
 
+def without_hands(points, faces, trunk):
+    """The fat of each side is one piece. Once it is cut, the hands and forearms are no longer joined to the hips, so they can be left out."""
+    sides = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]]])
+    _, lump = connected_components(coo_matrix((np.ones(len(sides)), sides.T), (len(points),) * 2), directed=False)
+    good = np.array([trunk(points[lump == k, :3]) > 0.5 for k in range(lump.max() + 1)])
+    used, small = np.unique(faces[good[lump[faces[:, 0]]]], return_inverse=True)
+    return points[used], small.reshape(-1, 3)
+
+
 def surfaces(name, trunk):
     """Cuts one layer of the 3D view. Gives its pieces."""
     meta, blob, start = opened(name)
@@ -189,13 +198,53 @@ def surfaces(name, trunk):
         if organ in ('arms', 'ribs', 'eyes') or skin and texture[0] not in SKIN:
             continue
         piece = between_cuts(points[a:a + n].copy(), faces[b // 3:(b + m) // 3], not skin)
+        if piece and organ == 'fat':
+            piece = without_hands(*piece, trunk)
         # The muscles of the hands and forearms hang beside the hips.
         if piece and (skin or trunk(piece[0][:, :3]) > 0.5):
             pieces.append((organ, title, *texture, *piece))
     return pieces, skin, fibers
 
 
-def write(name, pieces, skin, fibers):
+def own_glans(points, faces, skin):
+    """Makes the model's own glans the outside of this organ, with its slit and its place in the picture of the groin.
+
+    The skin of the glans ends early underneath and is open behind. There the solid that erectile.py makes goes on, and a strip joins the two."""
+    around, sides = skin
+    size = 2048
+    # The mask is 0.4 just outside the patch and more inside it.
+    mask = glans(size) > 0.41
+    spot = around[:, 3:5][sides].mean(1)
+    sides = sides[mask[np.clip(((1 - spot[:, 1]) * size).astype(int), 0, size - 1), np.clip((spot[:, 0] * size).astype(int), 0, size - 1)]]
+    used, front = np.unique(sides, return_inverse=True)
+    front, shell = front.reshape(-1, 3), around[used]
+    # It lies a hair under the skin, so that the two never flicker where both are seen.
+    outer = shell[:, :3] - 0.03 * shell[:, 5:8] / np.maximum(np.linalg.norm(shell[:, 5:8], axis=1), 1e-9)[:, None]
+    edges = np.concatenate([front[:, [0, 1]], front[:, [1, 2]], front[:, [2, 0]]])
+    _, index, count = np.unique(np.sort(edges, 1), axis=0, return_inverse=True, return_counts=True)
+    rim = edges[count[index.ravel()] == 1]
+    # Right behind this skin the solid sinks deeper, more and more away from the rim, so it never shows through.
+    steps = np.array([(a, b, 5 - a - b) for a in range(6) for b in range(6 - a)]) / 5
+    places = np.einsum('sk,tkj->tsj', steps, shell[front]).reshape(-1, 8)
+    far, near = cKDTree(places[:, :3]).query(points)
+    edge = cKDTree(outer[np.unique(rim)]).query(places[near, :3])[0]
+    way = places[near, 5:8] / np.maximum(np.linalg.norm(places[near, 5:8], axis=1), 1e-9)[:, None]
+    points = points - way * (0.16 * np.clip((edge - 0.04) / 0.25, 0, 1) * np.clip((0.35 - far) / 0.15, 0, 1))[:, None]
+    back = faces + len(outer)
+    # The strip runs from the rim into the solid. Its inner edge is evened out, since the solid's own points lie unevenly.
+    ends, order = np.unique(rim, return_inverse=True)
+    goal = points[cKDTree(points).query(outer[ends])[1]] - outer[ends]
+    beside = cKDTree(outer[ends]).query(outer[ends], k=15)[1]
+    for _ in range(3):
+        goal = goal[beside].mean(1)
+    inner = len(outer) + len(points)
+    (a, b), (c, d) = rim.T, order.reshape(-1, 2).T + inner
+    strip = np.concatenate([np.stack([b, a, c], 1), np.stack([b, c, d], 1)])
+    print('glans', len(front), 'triangles of the model,', len(back), 'behind it, and a strip at most', round(float(np.linalg.norm(goal, axis=1).max() * 10), 1), 'mm wide')
+    return np.concatenate([outer, points, outer[ends] + goal]), np.concatenate([front, back, strip]), np.concatenate([shell[:, 3:5], places[near, 3:5], shell[ends, 3:5]])
+
+
+def write(name, pieces, skin, fibers, pictures={}):
     points = np.concatenate([p[-2] for p in pieces])
     low = points[:, :3].min(0)
     if fibers:
@@ -217,6 +266,14 @@ def write(name, pieces, skin, fibers):
     if fibers:
         meta['fibers'] = True
         arrays.append(packed(np.concatenate([(points[:, 3:6] - low) / scale, points[:, 6:]], 1)))
+    # Single parts can carry a picture as well: which part, which picture, and where each of its points lies in it.
+    meta['pictures'] = []
+    for part, (texture, uv) in pictures.items():
+        size = float(np.ptp(uv, 0).max() / 65535)
+        meta['pictures'].append([part, texture, *uv.min(0).round(6).tolist(), size])
+        arrays.append(packed((uv - uv.min(0)) / size))
+    if not pictures:
+        del meta['pictures']
     saved(name, meta, *arrays)
     print(name, len(pieces), 'parts', i // 3, 'triangles', (OUT / f'{name}.bin').stat().st_size // 1024, 'KB')
 
@@ -361,9 +418,16 @@ if __name__ == '__main__':
         at = ((points - corner) / step).astype(int)[:, ::-1]
         good = ((at >= 0) & (at < body.shape)).all(1)
         return (body[tuple(at[good].T)].sum()) / len(points)
-    for name in ('skeleton', 'muscles', 'organs', 'vessels', 'fat'):
-        write(name, *surfaces(name, trunk))
     pieces, *kind = surfaces('skin', trunk)
+    groin = next((p, f) for *_, texture, p, f in pieces if texture == 'groin')
+    for name in ('skeleton', 'muscles', 'organs', 'vessels', 'fat'):
+        parts, *rest = surfaces(name, trunk)
+        pictures = {}
+        for n, (organ, title, p, f) in enumerate(parts):
+            if title == 'Glans penis':
+                p, f, uv = own_glans(p, f, groin)
+                parts[n], pictures[n] = (organ, title, p, f), ('groin', uv)
+        write(name, parts, *rest, pictures)
     textures(pieces)
     pieces += [cover(*section(*grid, above), pieces, above) for above in (True, False)]
     write('skin', pieces, *kind)

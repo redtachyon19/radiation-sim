@@ -19,7 +19,9 @@ from scipy.interpolate import PchipInterpolator, RBFInterpolator
 from scipy.spatial import cKDTree
 
 import human
+import outlet
 import resting
+import scrotum
 from human import ROOT, split, wrapped_file
 from mesh import ARM, around, arranged, cut, finer, matches, normals_of, picture, triangles, write
 
@@ -254,6 +256,7 @@ def placed():
     model = load()
     parts, bones = arranged(model, 'male', ('hair', 'lashes', 'curls'), TALL, ARM_ANGLE, LEG_TURN, ELBOW_ANGLE)
     apart(model, parts['body'])
+    parts['body'] = outlet.opened(model['body_quads'][is_(model, 'Torso', 'Jason')], parts['body'])
     return parts, bones
 
 
@@ -312,10 +315,10 @@ def privates():
             here.append(a + r * (x * np.array([1, 0, 0]) + o * up(da)))
             there.append(b + min(r, 11.5) * (x * np.array([1, 0, 0]) + o * up(db)))
     corners = np.array(np.meshgrid([-1, 0, 1], [-1, 0, 1], [-1, 0, 1])).reshape(3, -1).T
-    for side, word in (('l', 'left'), ('r', 'right')):
+    for word in ('left', 'right'):
         ball = cloud(f'{word} testis')
         here.extend(ball.mean(0) + corners * 14)
-        there.extend(bones[f'{side}Testicle'] + [0, 2, 6] + corners * 14)
+        there.extend(scrotum.hung(word, ball.mean(0) + corners * 14))
     # Whatever lies behind and above the pubic bone moves with the organs around it.
     ducts = np.concatenate([cloud(f'{word} deferent duct') for word in ('left', 'right')])
     still = np.concatenate([cloud('prostate')[::9], cloud('seminal vesicle')[::9], shaft[t[:len(shaft)] < 0.25 * t.max()][::5], ducts[ducts[:, 2] > 800][::5]])

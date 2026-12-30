@@ -14,7 +14,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test --trace off",
-    "data:male": "export PATH=\"$PWD/.venv/bin:$PATH\" && cd scripts/body && export SEX=male && python3 jason.py wrap && python3 solids.py && python3 tissues.py && python3 export.py && python3 fat.py && python3 jason.py save && python3 pelvis.py && python3 presets.py",
+    "data:male": "export PATH=\"$PWD/.venv/bin:$PATH\" && cd scripts/body && export SEX=male && python3 jason.py wrap && python3 brawn.py && python3 solids.py && python3 tissues.py && python3 export.py && python3 fat.py && python3 jason.py save && python3 pelvis.py && python3 presets.py",
     "data:pelvis": "export PATH=\"$PWD/.venv/bin:$PATH\" && python3 scripts/body/pelvis.py && python3 scripts/body/presets.py",
     "data:female": "cd scripts/body && export SEX=female && python3 panam.py wrap && python3 solids.py && python3 tissues.py && python3 export.py grid anatomy && python3 panam.py save",
     "data:skin": "cd scripts/body && python3 panam.py save",

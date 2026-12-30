@@ -7,13 +7,17 @@ The body in the app was built with one shape. For nine steps from preset 1 to pr
 Each step bends the model anew, because points that move straight from one curve to another would make the shape thinner halfway."""
 import gzip
 import json
+import os
 import sys
+
+os.environ.setdefault('SEX', 'male')
 
 import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
+import follow
 import resting
 from resting import CM, PRESETS, ROOT
 
@@ -64,6 +68,7 @@ def work_out():
     free = finer(model, share, 'body', rows, 1)[0].sum(1) > 0.98
 
     parts, app, faces, uv, normals = layer('skin')
+    shifts = []
     out, moved, curls = [], np.zeros((STEPS, len(app), 3)), []
     for number, (organ, title, a, n, b, m, texture) in enumerate(parts):
         if texture == 'curls':
@@ -82,6 +87,7 @@ def work_out():
         held = np.flatnonzero(free[ids] & (far < 1e-4))
         if len(held):
             gap = app[a:a + n][held] - base[ids[held]]
+            shifts.append(np.median(gap, 0))
             gap = np.linalg.norm(gap - np.median(gap, 0), axis=1)
             print(texture, len(used), 'points move. The free part differs from the built body by', np.percentile(gap, [50, 95, 100]).round(3), 'cm')
             if np.percentile(gap, 95) > 0.15:
@@ -101,10 +107,24 @@ def work_out():
         change = moved[:, skin[near[root]]][:, strand]
         used = np.flatnonzero(np.linalg.norm(change, axis=2).max(0) > 0.005)
         out.append(('skin', number, used, change[:, used], None))
+    # The inside of the penis follows its bones, in any shape that hangs down. In others it only goes along with the skin.
+    bones = True
+    if bones:
+        shift, own_skin = shifts[0], model['body_quads'][is_(model, 'Torso', 'Legs', 'Jason')]
+        bare = [resting.rest(points, line, share, girth, shapes, hooded, s)[0][own_skin][:, [[0, 1, 2], [0, 2, 3]]].reshape(-1, 3, 3) for s in steps]
+    print('The inside of the penis follows', 'the bones' if bones else 'the skin, because a preset points above level')
     for name, wanted in INSIDE.items():
         parts, inner, *_ = layer(name)
         for number, (organ, title, a, n, *_) in enumerate(parts):
             if wanted and not any(w in title for w in wanted):
+                continue
+            if bones and name == 'organs':
+                here = inner[a:a + n]
+                goals = [follow.seated((follow.in_app(here, built, s, shift) - shift) / CM, skin_now) * CM + shift for s, skin_now in zip(steps, bare)]
+                change = np.stack(goals) - here
+                used = np.flatnonzero(np.linalg.norm(change, axis=2).max(0) > 0.005)
+                if len(used):
+                    out.append((name, number, used, change[:, used], None))
                 continue
             # What lies inside moves with the skin around it.
             far, near = tree.query(inner[a:a + n], k=16)

@@ -44,6 +44,7 @@ Pool = get_context('fork').Pool
 organ = None
 material = None
 arm = None
+pouch = None
 
 
 def unpack(part):
@@ -212,6 +213,8 @@ def paint_layer(k):
 
     if is_('breasts').any():
         put(closing(is_('breasts'), 13) & gap(), 'breasts', 'soft')
+    # Under the skin of the scrotum and the penis there is thin muscle and loose tissue, but no fat.
+    put(gap() & pouch[:, :, k][box], 'skin', 'soft')
     put(closing(is_('muscle', 'ribs', 'cartilage', 'spine', 'pelvis', 'arms', 'legs', 'femurs'), 4) & gap(), 'muscle', 'muscle')
     if gap().any() and (o > 0).any():
         seal = closing(o > 0, 2.5) & gap()
@@ -260,6 +263,7 @@ if __name__ == '__main__':
             mask = mask[:, :, :max(0, top - first[2])]
         body[tuple(slice(a, a + n) for a, n in zip(first, mask.shape))] |= mask
 
+    pouch = np.zeros(SHAPE, bool)
     points, faces, _ = skin()
     stamp(points[faces])
     stamp(eyeball())
@@ -269,10 +273,22 @@ if __name__ == '__main__':
         neck = layer(1400)
         body[:, :, :neck] = False
         stamp(jason.outer_skin(), neck)
+        known = body.copy()
     fill(body)
     # Where the skin touches itself, a single slice can fail to close. Its neighbors know what is missing.
     body[:, :, 1:-1] |= body[:, :, :-2] & body[:, :, 2:]
     fill(body)
+    if SEX == 'male':
+        # In some slices the scrotum and the thighs close a ring around the air behind it. That air is open below, so it is no part of the body.
+        import scrotum
+        box = tuple(slice(int((a - l) / s), int((b - l) / s)) for a, b, l, s in zip((-45, -235, 735), (45, -125, 835), LOW, STEP))
+        air, _ = ndi.label(~known[box])
+        body[box] &= air != np.bincount(air.ravel())[1:].argmax() + 1
+        cells = np.argwhere(body[box]) + [s.start for s in box]
+        # The penis reaches further forward than that box.
+        ahead = tuple(slice(int((a - l) / s), int((b - l) / s)) for a, b, l, s in zip((-45, -275, 735), (45, -235, 845), LOW, STEP))
+        cells = np.concatenate([cells, np.argwhere(body[ahead]) + [s.start for s in ahead]])
+        pouch[tuple(cells[scrotum.inside(LOW + (cells + 0.5) * STEP)].T)] = True
     low, high = source_layer(740), source_layer(900)
     body[:, :, low:high] = ndi.gaussian_filter(body[:, :, low:high].astype(np.float32), (1.2, 1.2, 0.6)) > 0.5
     arm, leg, ears = nearest_skin()
