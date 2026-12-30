@@ -8,8 +8,8 @@ import type { Sex } from '../model/anatomy.ts';
 const FILES = import.meta.glob<string>('../data/*/textures/*.webp', { eager: true, query: '?url', import: 'default' });
 const urlOf = (sex: Sex, name: string) => FILES[`../data/${sex}/textures/${name}.webp`];
 
-/** Shares of red, green and blue light that the skin keeps. Hers deepens the model's own color to a warm brown. */
-const TONE: Record<Sex, [number, number, number]> = { male: [0.92, 0.9, 0.88], female: [0.77, 0.76, 0.76] };
+/** Shares of red, green and blue light that the skin keeps. It deepens the models' own colors to a warm brown, the same for both bodies. */
+const TONE = [0.77, 0.76, 0.76] as const;
 
 const SKIN = new Set(['head', 'torso', 'legs', 'arms', 'groin']);
 const HAIR = new Set(['hair', 'strands', 'brows', 'lashes']);
@@ -70,7 +70,7 @@ export function texturedMaterial(sex: Sex, texture: string, renderer: WebGLRende
   };
   const material = new MeshPhysicalMaterial({ side: DoubleSide, envMap: environment, map: load('color', true) });
   if (SKIN.has(texture)) {
-    material.color.setRGB(...TONE[sex]);
+    material.color.setRGB(...TONE);
     material.normalMap = load('relief');
     material.normalScale = new Vector2(0.9, 0.9);
     material.roughnessMap = load('rough');

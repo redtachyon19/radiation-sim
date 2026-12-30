@@ -25,7 +25,9 @@
   .views { position: absolute; top: 14px; left: 14px; }
   .views button { flex: none; }
   #note { position: absolute; left: 14px; bottom: 14px; margin: 0; padding: 7px 10px; border-radius: 6px; background: #1d2227; }
-  #why { position: absolute; top: 60px; left: 14px; margin: 0; padding: 7px 10px; border-radius: 6px; background: #1d2227; }
+  #why p { margin: 0 0 8px; }
+  #why[hidden] { display: none; }
+  #why { max-width: calc(100% - 28px); position: absolute; top: 60px; left: 14px; margin: 0; padding: 7px 10px; border-radius: 6px; background: #1d2227; }
   #note.bad { color: #ffb27a; }
   details { margin: 0 0 10px; }
   summary { cursor: pointer; margin-bottom: 8px; }
@@ -57,7 +59,7 @@
   <div class="row"><button id="model">Back to the model's shape</button><button id="reset">Undo changes</button><button id="save" class="main">Save</button></div>
   <p id="status" role="status"></p>
 </aside>
-<main><div class="row views" id="views"></div><p id="why">Plain clay for now. The skin shows when it hangs down.</p><p id="note"></p></main>
+<main><div class="row views" id="views"></div><div id="why" hidden><p id="reason"></p><button id="lower">Lower it and show the skin</button></div><p id="note"></p></main>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -236,7 +238,8 @@ function points(s) {
     out += long * Math.cos((degrees * Math.PI) / 180);
     down += long * Math.sin((degrees * Math.PI) / 180);
   });
-  return (Math.atan2(down, out) * 180) / Math.PI;
+  // Rounded, so that exactly 30 counts as 30.
+  return +((Math.atan2(down, out) * 180) / Math.PI).toFixed(6);
 }
 
 function shape() {
@@ -251,7 +254,7 @@ function shape() {
   const real = show === 'skin' && resting;
   clay.visible = !real;
   el('why').hidden = real || show === 'clay';
-  el('why').textContent = `Plain clay: it points ${Math.floor(points(s))}° below level. The skin shows from ${DOWN}°, straight or curved.`;
+  el('reason').textContent = `Plain clay: it points ${Math.floor(points(s))}° below level. The skin shows from ${DOWN}°, straight or curved.`;
   const normal = geometry.attributes.normal.array;
   for (const { mesh, source } of dressed) {
     mesh.visible = real;
@@ -368,7 +371,7 @@ el('hang').onclick = () => {
   el('status').textContent = 'Not saved yet';
   panel();
 };
-el('plain').onclick = () => {
+el('plain').onclick = el('lower').onclick = () => {
   state.sizes[size].angles = Array(7).fill(35);
   el('status').textContent = 'Not saved yet';
   panel();

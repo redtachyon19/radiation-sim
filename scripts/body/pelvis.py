@@ -13,6 +13,8 @@ os.environ['SEX'] = 'male'
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage as ndi
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import Delaunay
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -21,6 +23,10 @@ OUT = ROOT / 'src/body/data/male'
 # Heights in cm above the soles. This keeps the hip bones and the upper thighs, and ends just under the ribs. Also in src/body/model/anatomy.ts.
 LOW, HIGH = 70.0, 109.0
 SKIN = ('torso', 'groin', 'legs', 'curls')
+# The middle color of the woman's skin around the hips, and the brown of her nipple: its darker part, made as much darker than the hips as it is than her breast.
+HER_SKIN, HER_NIPPLE = (174, 127, 107), (125, 80, 69)
+# The glans is as dark as the skin around it, but pinker.
+GLANS = (136, 74, 76)
 Image.MAX_IMAGE_PIXELS = None
 
 
@@ -257,9 +263,69 @@ def cover(name, low, size, pieces, above):
     return 'skin', 'Cut face', name, p, faces
 
 
+def light(image):
+    return (np.asarray(image, float) / 255) ** 2.2
+
+
+def evened(image, mine, goal, wide, strength=1.0):
+    """Gives one part of a picture the same color everywhere. Only the slow changes of color are taken out, so pores, veins and creases stay.
+
+    `mine` says how much each spot belongs to the part, and `wide` is how far a change must reach to count as slow, in eighths of a pixel."""
+    bright, weight = light(image), mine.astype(float)
+    small = lambda v: v[:v.shape[0] // 8 * 8, :v.shape[1] // 8 * 8].reshape(v.shape[0] // 8, 8, v.shape[1] // 8, 8).mean((1, 3))
+    around = ndi.gaussian_filter(small(weight), wide) + 1e-6
+    out = np.empty_like(bright)
+    for k in range(3):
+        middle = np.average(bright[..., k][::7], weights=weight[::7])
+        slow = (ndi.gaussian_filter(small(bright[..., k] * weight), wide) + 1e-6 * middle) / around
+        slow = ndi.zoom(slow, 8, order=1, grid_mode=True, mode='nearest')
+        out[..., k] = bright[..., k] * light(goal[k]) / (slow ** strength * middle ** (1 - strength))
+    return out
+
+
+def glans(size):
+    """Where the picture of the groin shows the glans, which has a patch of its own there. Its edge fades over a few pixels."""
+    model = np.load(ROOT / '.cache/Jason/jason.npz')
+    rows = model['body_material'] == model['body_materials'].tolist().index('Jason Penis')
+    uv = model['body_uv Dicktator UVs v2'][model['body_maps'][rows]]
+    _, at = np.unique(np.round(uv.reshape(-1, 2) * 20000).astype(int), axis=0, return_inverse=True)
+    at = at.reshape(-1, 4)
+    sides = np.concatenate([at[:, [0, 1]], at[:, [1, 2]], at[:, [2, 3]]])
+    _, patch = connected_components(coo_matrix((np.ones(len(sides)), sides.T), (at.max() + 1,) * 2), directed=False)
+    patch = patch[at[:, 0]]
+    # The patch that holds the point furthest forward.
+    front = model['body_points'][model['body_quads'][rows]].mean(1)[:, 1].argmin()
+    mask = Image.new('L', (size, size))
+    draw = ImageDraw.Draw(mask)
+    for q in uv[patch == patch[front]]:
+        draw.polygon([(u * size, (1 - v) * size) for u, v in q], 255)
+    inside = np.asarray(mask) > 0
+    return np.where(ndi.binary_dilation(inside, iterations=6), np.clip(0.4 + ndi.distance_transform_edt(inside) / 30, 0, 1), 0)
+
+
+def recolored(pictures, used):
+    """Gives his body the color of her skin, his genitals the brown of her nipple, and the glans a dark pink."""
+    out = {p: evened(pictures[p], used[p], HER_SKIN, 25, 0.85) for p in ('torso', 'legs')}
+    # White where the picture of the groin shows the genitals. It fades out into the skin around them.
+    groin, size = pictures['groin'], len(pictures['groin'])
+    share = np.asarray(Image.open(ROOT / '.cache/Jason/textures/Dicktator_DK_TM.jpg').convert('L').resize((size, size), Image.LANCZOS)) / 255
+    pink = glans(size)
+    brown = evened(groin, used['groin'] * share * (pink == 0), HER_NIPPLE, 8)
+    tip = evened(groin, used['groin'] * (pink > 0), GLANS, 8)
+    brown = np.where(pink[..., None] > 0, tip * light(HER_NIPPLE) / light(GLANS), brown)
+    own = brown * (1 - pink[..., None]) + tip * pink[..., None]
+    skin = evened(groin, used['groin'] * (1 - share), HER_SKIN, 8, 0.85)
+    out['groin'] = skin * (1 - share[..., None]) + own * share[..., None]
+    return {p: (255 * np.clip(i, 0, 1) ** (1 / 2.2)).astype(np.uint8) for p, i in out.items()}
+
+
 def textures(pieces):
     """Keeps the pictures of the skin that is left. The rest of each picture is made plain, which takes almost no space."""
-    shutil.copy(WHOLE / 'textures/curls-color.webp', OUT / 'textures')
+    curls = WHOLE / 'textures/curls-color.webp'
+    # Without this picture the app paints the hair in one plain color.
+    if curls.exists():
+        shutil.copy(curls, OUT / 'textures')
+    colors, kept = {}, {}
     for part in SKIN[:3]:
         mask = Image.new('L', (1024, 1024))
         draw = ImageDraw.Draw(mask)
@@ -273,8 +339,14 @@ def textures(pieces):
             image = Image.open(WHOLE / f'textures/{part}-{kind}.webp').convert('RGB')
             keep = np.asarray(Image.fromarray(used).resize(image.size, Image.NEAREST))
             data = np.asarray(image).copy()
+            if kind == 'color':
+                colors[part], kept[part] = data, keep
+                continue
             data[~keep] = data[keep].mean(0)
             Image.fromarray(data).save(OUT / f'textures/{part}-{kind}.webp', quality=92 if kind != 'rough' else 85)
+    for part, data in recolored(colors, kept).items():
+        data[~kept[part]] = data[kept[part]].mean(0)
+        Image.fromarray(data).save(OUT / f'textures/{part}-color.webp', quality=98)
 
 
 if __name__ == '__main__':
