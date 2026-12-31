@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import type { Sex } from '../body/model/anatomy.ts';
+import type { PelvisState } from '../body/model/presets.ts';
 import { Home } from './Home.tsx';
 import { Segmented } from '../shared/controls.tsx';
 import { TABS, parseRoute } from './routes.ts';
@@ -19,6 +20,7 @@ export function App() {
   }, []);
   useEffect(() => { window.scrollTo(0, 0); }, [route.tab, route.page]);
   const [sex, setSex] = useState<Sex>('female');
+  const [pelvis, onPelvis] = useState<PelvisState>('flaccid');
   const tab = TABS.find((t) => t.id === route.tab);
   const full = tab && route.page !== 'methods';
 
@@ -47,8 +49,8 @@ export function App() {
       <main id="main" tabIndex={-1}>
         {route.tab === null && <Home />}
         <Suspense fallback={<p className="loading">Loading…</p>}>
-          {route.tab === 'body' && <Body key={sex} sex={sex} />}
-          {route.tab === 'ct' && (route.page === 'methods' ? <ScannerMethods /> : <Scanner key={sex} sex={sex} />)}
+          {route.tab === 'body' && <Body pelvis={pelvis} onPelvis={onPelvis} key={sex} sex={sex} />}
+          {route.tab === 'ct' && (route.page === 'methods' ? <ScannerMethods /> : <Scanner pelvis={pelvis} onPelvis={onPelvis} key={sex} sex={sex} />)}
           {route.tab === 'therapy' && (route.page === 'methods' ? <PlannerMethods /> : <Planner key={sex} sex={sex} />)}
         </Suspense>
       </main>

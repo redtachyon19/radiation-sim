@@ -83,9 +83,9 @@ def settle(points, room):
     return points + (goal - d)[:, None] * inward
 
 
-def tuck(points, margin=3.0, soft=14.0, armless=False):
+def tuck(points, margin=3.0, soft=14.0, armless=False, *, reference=None):
     """Eases anything close to the visible skin inward, so that it ends up at least the margin below it. Deeper parts stay where they are."""
-    field, slope = depth(False, armless)
+    field, slope = depth(False, armless) if reference is None else reference
     goal = None
     for _ in range(6):
         at = ((points - CORNER) / CELL - 0.5).T

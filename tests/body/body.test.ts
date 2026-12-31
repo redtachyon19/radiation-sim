@@ -3,7 +3,7 @@ import { pelvis, pieces, woman } from '../../scripts/body/read.ts';
 import { EXTENT, HALF_WIDTH, OUTSIDE, cutLayer, measure, tumorOf, type Layer } from '../../src/body/model/anatomy.ts';
 import { AIR, MATERIALS, WATER, linearAttenuationKev, materialIndex } from '../../src/body/model/materials.ts';
 import { surface } from '../../src/body/model/mesh.ts';
-import { ORGANS, ORGAN_IDS, belongsTo, organIndex, type OrganId } from '../../src/body/model/organs.ts';
+import { ORGANS, ORGAN_IDS, SYSTEMS, belongsTo, organIndex, type OrganId } from '../../src/body/model/organs.ts';
 import { voxelize } from '../../src/body/model/voxels.ts';
 import { GEOMETRY, hipHeight } from '../../src/ct/model/settings.ts';
 
@@ -120,6 +120,13 @@ describe.each([woman, pelvis])('$sex tissue grid', (anatomy) => {
     expect(changed.length).toBeGreaterThan(500);
     const inBone = changed.filter((v) => ['femurs', 'pelvis'].includes(ORGAN_IDS[before.organ[v]])).length;
     expect(inBone / changed.length).toBeGreaterThan(0.85);
+  });
+});
+
+describe('body systems', () => {
+  it('list every part exactly once', () => {
+    const shown = ORGAN_IDS.filter((id) => id === 'fat' || (id !== 'tumor' && ORGANS[id].group !== 'filling'));
+    expect(SYSTEMS.flatMap(([, ids]) => ids).sort()).toEqual([...shown].sort());
   });
 });
 
@@ -310,7 +317,7 @@ describe('surfaces', () => {
       for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i]) < 0.6 && p[i + 1] < -14.5) tip = Math.min(tip, p[i + 2]);
     expect(low - tip).toBeGreaterThan(0.05);
     expect(low - tip).toBeLessThan(0.35);
-    // The ridge on the skin is 2.2 cm above the tip in preset 1.
+    // The ridge on the skin is 2.2 cm above the tip in the Flaccid preset.
     expect(high - tip).toBeGreaterThan(1.5);
     expect(high - tip).toBeLessThan(2.5);
   });
@@ -342,7 +349,7 @@ describe('surfaces', () => {
     expect(shared / 1400).toBeGreaterThan(0.98);
   });
   it('of his urethra end at the slit in the skin of the glans', () => {
-    // The slit in preset 1, at its outer end: depth and height in cm.
+    // The slit in the Flaccid preset, at its outer end: depth and height in cm.
     const u = pieces('male', 'organs').find((p) => p.title === 'Urethra')!.positions;
     const slit = pieces('male', 'skin').filter((p) => p.title === 'Skin').flatMap(({ positions: p }) => {
       const out: number[][] = [];
@@ -355,7 +362,7 @@ describe('surfaces', () => {
     expect(Math.min(...slit.map((s) => Math.hypot(s[0] - end[0], s[1] - end[1], s[2] - end[2])))).toBeLessThan(0.12);
   });
   it('of his shaft fill the skin around it', () => {
-    // Side to side, halfway along the free part in preset 1.
+    // Side to side, halfway along the free part in the Flaccid preset.
     const wide = (p: ArrayLike<number>) => { let x = 0; for (let i = 0; i < p.length; i += 3) if (p[i + 1] < -13 && p[i + 2] > 84.5 && p[i + 2] < 86) x = Math.max(x, Math.abs(p[i])); return x; };
     const skin = Math.max(...pieces('male', 'skin').filter((p) => p.title === 'Skin').map((p) => wide(p.positions)));
     const tissue = wide(pieces('male', 'organs').find((p) => p.title === 'Corpus cavernosum of penis')!.positions);

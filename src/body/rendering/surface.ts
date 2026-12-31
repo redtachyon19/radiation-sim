@@ -43,7 +43,7 @@ const LOOKS: Partial<Record<OrganId, Look>> = {
   arteries: TUBE, veins: TUBE, lymph: { size: 6, bump: 0.012, mottle: 0.16, coat: 0.6, rough: 0.42 }, nerves: { ...TUBE, bump: 0.008, coat: 0.4 },
 };
 
-const FUNCTIONS = `
+export const tissueNoise = `
 varying vec3 vSpot;
 uniform vec4 tissue;
 uniform vec2 tissueMore;
@@ -82,7 +82,7 @@ export function surfaceMaterial(organ: OrganId): MeshPhysicalMaterial | null {
       .replace('#include <common>', '#include <common>\nvarying vec3 vSpot;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = position;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>${FUNCTIONS}`)
+      .replace('#include <common>', `#include <common>${tissueNoise}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 vec3 spotPlace = vSpot * tissue.x;
 // Fades each pattern out before it gets finer than the pixels.

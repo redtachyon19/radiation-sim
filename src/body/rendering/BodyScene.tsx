@@ -1,3 +1,7 @@
+import { applySurface, isFittedOrgan, loadSurfaces, surfaceGeometry } from './fittedSurfaces.ts';
+import { fittedPancreas } from './organDetail.ts';
+import { TissueMaps, isBone, type BoneFinish } from './tissueMaps.ts';
+import { coronaryDistance, organSurface } from './organSurface.ts';
 import { studioLights } from './studio';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -24,7 +28,7 @@ export type { Sweat };
 export type SkinStyle = 'solid' | 'half' | 'faint';
 
 interface Stage {
-  sex: Sex; body: Group; extras: Group; plane: Mesh; draw: () => void; renderer: WebGLRenderer; environment: () => Texture; studio: (look: SkinStyle) => void }
+  sex: Sex; maps: TissueMaps; body: Group; extras: Group; plane: Mesh; draw: () => void; renderer: WebGLRenderer; environment: () => Texture }
 
 const COVER: ReadonlySet<OrganId> = new Set(['skin', 'hair']);
 const GLOSS: Partial<Record<OrganId, number>> = { hair: 0.42, eyes: 0.2, skin: 0.62, muscle: 0.55, fat: 0.5 };
@@ -43,7 +47,7 @@ const geometry = (positions: Float32Array, indices: Uint16Array | Uint32Array) =
   return g;
 };
 
-function pieceMesh(piece: Piece, s: Stage): Mesh {
+function pieceMesh(piece: Piece, s: Stage, natural: boolean): Mesh {
   if (piece.texture && piece.uv && piece.normals) {
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(piece.positions, 3));
@@ -71,7 +75,8 @@ function pieceMesh(piece: Piece, s: Stage): Mesh {
     mesh.userData = { title: piece.title, painted: true, texture: piece.texture };
     return mesh;
   }
-  const wet = piece.colors ? null : surfaceMaterial(piece.organ);
+  const detailed = natural && !piece.colors ? organSurface(piece, g) : null;
+  const wet = piece.colors ? null : detailed ?? surfaceMaterial(piece.organ);
   const material: MeshStandardMaterial = wet ?? new MeshStandardMaterial({ roughness: GLOSS[piece.organ] ?? 0.6 });
   material.side = DoubleSide;
   if (piece.fibers) {
@@ -88,17 +93,22 @@ function pieceMesh(piece: Piece, s: Stage): Mesh {
     g.setAttribute('color', new BufferAttribute(linear, 3));
     material.vertexColors = true;
   }
+  if (natural) s.maps.apply(piece, material);
   const mesh = new Mesh(g, material);
   mesh.name = piece.organ;
   mesh.userData = { title: piece.title, painted: !!piece.colors, wet: !!wet };
+  if (natural && isBone(piece.organ, piece.title)) mesh.userData.bone = material;
   return mesh;
 }
 
-export function BodyScene({ sex, tumor = null, visible, selected = null, colors, extras = [], cut = null, focus, skin = 'faint', sweat = 'dry', preset = null, onPick }: {
-  sex: Sex; tumor?: TumorSite | null; visible: ReadonlySet<OrganId>; selected?: Picked | null; colors?: Partial<Record<OrganId, string>>;
-  extras?: Extra[]; cut?: number | null; focus: [number, number, number, number]; skin?: SkinStyle; sweat?: Sweat;
-  /** Where he is between his two resting presets, from 0 to 1. */ preset?: number | null; onPick?: (p: Picked | null) => void;
+export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, selected = null, colors, extras = [], cut = null, focus, skin: look, sweat = 'dry', preset = null, onPick }: {
+  sex: Sex; boneFinish?: BoneFinish; tumor?: TumorSite | null; visible: ReadonlySet<OrganId>; selected?: Picked | null; colors?: Partial<Record<OrganId, string>>;
+  extras?: Extra[]; cut?: number | null; focus: [number, number, number, number]; sweat?: Sweat;
+  /** Without a style the skin is faint and the light is plain. With one, the studio light is on, whatever is shown. */ skin?: SkinStyle;
+  /** Where he is between his Flaccid and Erect presets, from 0 to 1. */ preset?: number | null; onPick?: (p: Picked | null) => void;
 }) {
+  const skin = look ?? 'faint';
+  const lit = look !== undefined;
   const host = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage | null>(null);
   const pick = useRef(onPick);
@@ -144,14 +154,11 @@ export function BodyScene({ sex, tumor = null, visible, selected = null, colors,
     back.position.set(-60, 120, -200);
     even.add(key, fill, back);
     const rig = studioLights(focus[2]);
-    rig.visible = false;
+    // The light never depends on which parts are shown.
+    even.visible = !lit;
+    rig.visible = lit;
+    renderer.toneMapping = lit ? ACESFilmicToneMapping : NoToneMapping;
     scene.add(even, rig);
-    const studio = (look: SkinStyle) => {
-      const on = look !== 'faint';
-      even.visible = !on;
-      rig.visible = on;
-      renderer.toneMapping = on ? ACESFilmicToneMapping : NoToneMapping;
-    };
     let id = 0;
     const paint = () => {
       id = 0;
@@ -196,10 +203,18 @@ export function BodyScene({ sex, tumor = null, visible, selected = null, colors,
       }
       return surroundings;
     };
-    stage.current = { sex, body, extras: extraMarks, plane, draw, renderer, environment, studio };
+    const maps = new TissueMaps(draw);
+    stage.current = { sex, maps, body, extras: extraMarks, plane, draw, renderer, environment };
     return () => {
       observer.disconnect(); cancelAnimationFrame(id); controls.dispose();
-      scene.traverse((o) => { if (o instanceof Mesh) { o.geometry.dispose(); disposeMaterial(o.material as MeshPhysicalMaterial); } });
+      scene.traverse((o) => { if (o instanceof Mesh) {
+        o.geometry.dispose();
+        if (o.userData.bone) {
+          disposeMaterial(o.userData.bone);
+          o.userData.titanium?.dispose();
+        } else disposeMaterial(o.material as MeshPhysicalMaterial);
+      } });
+      maps.dispose();
       surroundings?.dispose();
       (rig.children[0] as DirectionalLight).dispose();
       renderer.dispose(); renderer.domElement.remove(); stage.current = null; asked.current.clear();
@@ -214,12 +229,26 @@ export function BodyScene({ sex, tumor = null, visible, selected = null, colors,
     for (const name of wanted) {
       if (asked.current.has(name)) continue;
       asked.current.add(name);
-      loadLayer(sex, name).then((pieces) => {
+      loadLayer(sex, name).then(async (pieces) => {
         if (stage.current !== s) return;
+        const detail = lit && sex === 'female' && pieces.some(p => p.title === 'Pancreas')
+          ? await fittedPancreas().catch(error => { console.warn('Using segmented pancreas', error); return null; })
+          : null;
+        if (stage.current !== s) {
+          if (detail) { detail.geometry.dispose(); disposeMaterial(detail.material); }
+          return;
+        }
         pieces.forEach((piece, part) => {
           // The loaded points are shared between views, so a body that moves gets its own.
           const own = sex === 'male' ? { ...piece, positions: piece.positions.slice(), normals: piece.normals && piece.normals.slice() } : piece;
-          const mesh = pieceMesh(own, s);
+          const mesh = detail && piece.title === 'Pancreas' ? detail : pieceMesh(own, s, lit);
+          if (mesh.geometry.hasAttribute('gap')) {
+            loadLayer(sex, 'vessels').then(vessels => {
+              if (stage.current !== s || mesh.userData.surfaceInstalled) return;
+              mesh.geometry.setAttribute('gap', coronaryDistance(own.positions, vessels));
+              s.draw();
+            }, () => { /* The myocardial material still works without the vessel layer. */ });
+          }
           Object.assign(mesh.userData, { layer: name, part, built: piece.positions });
           s.body.add(mesh);
         });
@@ -227,6 +256,30 @@ export function BodyScene({ sex, tumor = null, visible, selected = null, colors,
       }, () => { asked.current.delete(name); if (stage.current === s) setFailed('The body could not be loaded. Check your connection and reload the page.'); });
     }
   }, [visible]);
+
+  useEffect(() => {
+    const s = stage.current;
+    if (!s || !lit || sex !== 'female') return;
+    for (const mesh of s.body.children as Mesh[]) {
+      const id = mesh.name;
+      if (!isFittedOrgan(id) || !visible.has(id) || mesh.userData.surfaceRequested) continue;
+      mesh.userData.surfaceRequested = true;
+      loadSurfaces(id).then(parts => {
+        if (stage.current !== s) return;
+        const data = parts.get(mesh.userData.title);
+        if (!data) return;
+        const geometry = surfaceGeometry(data);
+        applySurface(id,mesh.material as MeshStandardMaterial);
+        mesh.geometry.dispose();
+        mesh.geometry = geometry;
+        mesh.userData.surfaceInstalled = true;
+        s.draw();
+      }).catch(error => {
+        mesh.userData.surfaceRequested = false;
+        console.warn('Using segmented surface for '+id, error);
+      });
+    }
+  }, [ready, visible, lit, sex]);
 
   useEffect(() => {
     if (preset === null) return;
@@ -271,6 +324,11 @@ export function BodyScene({ sex, tumor = null, visible, selected = null, colors,
     const s = stage.current;
     if (!s) return;
     for (const mesh of s.body.children as Mesh[]) {
+      const metal = mesh.userData.bone && boneFinish === 'titanium';
+      if (mesh.userData.bone) {
+        if (metal) mesh.userData.titanium ??= s.maps.titanium();
+        mesh.material = metal ? mesh.userData.titanium : mesh.userData.bone;
+      }
       const m = mesh.material as MeshStandardMaterial;
       const organ = mesh.name as OrganId;
       const { title, painted, wet = false, texture = null } = mesh.userData as { title: string; painted: boolean; wet?: boolean; texture?: string | null };
@@ -285,17 +343,17 @@ export function BodyScene({ sex, tumor = null, visible, selected = null, colors,
         if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
         mesh.visible &&= mesh.geometry.boundingSphere!.center.x > 0;
       }
-      if (!painted) m.color.set(colors?.[organ] ?? ORGANS[organ].color);
+      if (!painted && !metal && !mesh.userData.fitted) m.color.set(colors?.[organ] ?? ORGANS[organ].color);
       m.opacity = faint ? 0.14 : dim ? 0.22 : 1;
       m.transparent = m.opacity < 1;
       m.depthWrite = !m.transparent;
       // In the half view the hidden half of the skin still casts its shadow, so the skin looks just as it does whole.
       // What lies inside takes no shadow, and gets light from the room instead, so it stays easy to see.
-      const inside = skin === 'half' && !cover && !painted;
+      const inside = lit && !cover && !painted;
       mesh.receiveShadow = !m.transparent && !inside;
       if (!cover && !painted) {
         m.envMap = inside || wet ? s.environment() : null;
-        m.envMapIntensity = !wet ? 0.2 : (m as MeshPhysicalMaterial).clearcoat < 0.2 ? 0.08 : 0.3;
+        m.envMapIntensity = metal ? 1.05 : !wet ? 0.2 : (m as MeshPhysicalMaterial).clearcoat < 0.2 ? 0.08 : 0.3;
       }
       // Single strands are thinner than the shadow map can draw, and would leave dots on her face.
       mesh.castShadow = !m.transparent && (!isStrands(texture) || texture === 'strands');
@@ -312,11 +370,10 @@ export function BodyScene({ sex, tumor = null, visible, selected = null, colors,
       m.needsUpdate = true;
       mesh.renderOrder = faint ? 3 : m.transparent ? 2 : 1;
     }
-    s.studio(visible.has('skin') ? skin : 'faint');
     s.plane.visible = cut != null;
     s.plane.position.z = cut ?? 0;
     s.draw();
-  }, [visible, selected, colors, cut, skin, sweat, ready]);
+  }, [visible, selected, colors, cut, skin, sweat, ready, boneFinish]);
 
   useEffect(() => {
     const s = stage.current;

@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 os.environ.setdefault('SEX', 'female')
@@ -31,6 +32,7 @@ STEP = {'vagina': 0.6, 'urethra': 0.4, 'rectum': 0.6}
 TITLES = {'vagina': 'Vagina', 'urethra': 'Urethra', 'rectum': 'Rectum'}
 TRIANGLES = {'vagina': 8000, 'urethra': 3000, 'rectum': 8000}
 WALL = 1.3  # the least that stays around a channel, so a wide opening widens the end of its organ
+LINING = 2.2  # the wall of the rectum around the model's own anal canal
 FLARE = 12.0  # over this length an opening passes into the channel behind it
 
 
@@ -145,6 +147,8 @@ def opened(key, v, corners=None):
     for k, far in enumerate(moved(key, v, low[2] + (np.arange(out.shape[2]) + 0.5) * step) / step):
         if abs(far) > 1e-6:
             out[:, :, k] = ndi.shift(out[:, :, k], (0, far), order=1, mode='nearest')
+    if key == 'rectum' and v['open']:
+        return lined(low, out, v)
     if v.get('open') == 0:
         return low, out
     # Only cells near the channel can change.
@@ -154,6 +158,45 @@ def opened(key, v, corners=None):
     wall = np.maximum(outside - WALL, -above)
     out[:, :, :top] = np.maximum(np.minimum(out[:, :, :top], wall), -outside)
     return low, out
+
+
+@lru_cache
+def anus():
+    """The model's own anal canal, on a grid: how deep each cell lies in her flesh, which is negative in the open air."""
+    import panam
+    import truth
+    from human import split
+    from solids import crossings
+    model = panam.load()
+    corners = panam.placed(model)[0]['body'][split(model['body_quads'][truth.keep(model)])]
+    step = STEP['rectum']
+    low, shape = np.array([-30.0, -112.0, 770.0]), (100, 520, 128)
+    # Seen from behind, so that the canal comes before the vagina.
+    corners = np.stack([corners[..., 0], 2 * low[1] + shape[1] * step - corners[..., 1], corners[..., 2]], -1)
+    near = (corners.max(1) > low).all(1) & (corners.min(1) < low + np.array(shape) * step).all(1)
+    flesh = np.logical_xor.accumulate(crossings(corners[near].astype(np.float64), low, np.full(3, step), shape), 1)[:, ::-1]
+    deep = ndi.distance_transform_edt(flesh) - ndi.distance_transform_edt(~flesh)
+    return low, ndi.gaussian_filter(deep, 0.7) * step
+
+
+def lined(low, away, v):
+    """The lower end of the rectum is a wall around the model's own canal. It ends at the skin, and nothing of it lies in the open."""
+    step = STEP['rectum']
+    start, deep = anus()
+    cells = np.stack(np.meshgrid(*[np.arange(n) for n in deep.shape], indexing='ij'), -1).reshape(-1, 3)
+    outside, above = (a.reshape(deep.shape) for a in channel('rectum', v, start + (cells + 0.5) * step))
+    # Near the opening it is narrow, so the skin around it does not count as part of it.
+    canal = (deep < 0) & (above > 2.5) & (outside < np.minimum(1 + 0.8 * above, 9))
+    # Only the air that is joined to the opening counts.
+    canal = ndi.binary_propagation(canal & (np.abs(outside) < 1.5) & (above < 12), mask=canal)
+    wall = np.maximum((ndi.distance_transform_edt(~canal) * step) - LINING, -above)
+    at = np.stack(np.meshgrid(*[np.arange(n) for n in away.shape], indexing='ij')).reshape(3, -1) * 1.0
+    at += ((low - start) / step)[:, None]
+    near = np.flatnonzero((at > 1).all(0) & (at < np.array(deep.shape)[:, None] - 2).all(0))
+    look = lambda field_: ndi.map_coordinates(field_, at[:, near], order=1)
+    flat = away.ravel()
+    flat[near] = np.maximum(np.minimum(flat[near], look(wall)), 0.3 - look(deep))
+    return low, flat.reshape(away.shape)
 
 
 def eased(low, away, others):

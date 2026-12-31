@@ -274,6 +274,15 @@ def place(name, points):
     return tuck(share * fitted + (1 - share) * rest, 0.4, 1.5)
 
 
+@lru_cache
+def reference_depth():
+    """The source curve is defined in DRAWN coordinates, before the pelvis changes shape."""
+    from parts import CACHE
+    if not (CACHE / 'reference.npy').exists():
+        return None
+    return tuple(np.load(CACHE / file, mmap_mode='r') for file in ('reference.npy', 'slope.npy'))
+
+
 def drawn(name, points):
     """Where a part goes in the shape that the line was drawn in."""
     import outlet
@@ -299,4 +308,4 @@ def drawn(name, points):
     if name == 'urethra':
         down = down * smooth(822, 810, out[:, 2])
     out = out - np.stack([0 * down, 0 * down, LOWER * down], 1)
-    return tuck(out, 2.0, 5.0)
+    return tuck(out, 2.0, 5.0, reference=reference_depth())

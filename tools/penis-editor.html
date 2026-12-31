@@ -52,8 +52,8 @@
   <div class="row" id="styles"></div><div id="hair" style="margin-top:10px"></div>
   <label>Color <input type="color" id="color" style="grid-column:auto;width:48px" /></label>
   <h2>Finish</h2>
-  <p>The app has two presets. Each button saves what you see now. Preset 1 is also the shape for the CT scan.</p>
-  <div class="row" style="margin-bottom:10px"><button id="save1" class="main">Save to Preset 1</button><button id="save2" class="main">Save to Preset 2</button><button id="open1">Open Preset 1</button><button id="open2">Open Preset 2</button></div>
+  <p>The app has two presets. Each button saves what you see now. CT uses the state selected in the simulator.</p>
+  <div class="row" style="margin-bottom:10px"><button id="save-flaccid" class="main">Save to Flaccid</button><button id="save-erect" class="main">Save to Erect</button><button id="open-flaccid">Open Flaccid</button><button id="open-erect">Open Erect</button></div>
   <p>Save keeps your three sizes in the editor, with the skin and hair.</p>
   <div class="row"><button id="model">Back to the model's shape</button><button id="reset">Undo changes</button><button id="save">Save</button></div>
   <p id="status" role="status"></p>
@@ -386,15 +386,15 @@ el('save').onclick = async () => {
   if (r?.ok) last = structuredClone(state);
   el('status').textContent = r?.ok ? 'Saved in the editor. The app shows the presets.' : `Could not save. ${r ? await r.text() : 'Is localhost running?'}`;
 };
-for (const n of ['1', '2']) {
-  el(`save${n}`).onclick = async () => {
-    el('status').textContent = `Saving Preset ${n}…`;
+for (const [n, label] of [['flaccid', 'Flaccid'], ['erect', 'Erect']]) {
+  el(`save-${n}`).onclick = async () => {
+    el('status').textContent = `Saving ${label}…`;
     const r = await fetch(`/save-preset/${n}`, { method: 'POST', body: JSON.stringify(state.sizes[size]) }).catch(() => null);
-    el('status').textContent = r?.ok ? `Saved to Preset ${n}. The app shows it now.${n === '1' ? ' To update the CT scan as well, run: npm run data:male' : ''}` : `Not saved. ${r ? await r.text() : 'Is localhost running?'}`;
+    el('status').textContent = r?.ok ? `Saved to ${label}. Run npm run data:male to rebuild the CT grids after editing the shapes.` : `Not saved. ${r ? await r.text() : 'Is localhost running?'}`;
   };
-  el(`open${n}`).onclick = async () => {
+  el(`open-${n}`).onclick = async () => {
     Object.assign(state.sizes[size], structuredClone((await get('/scripts/body/resting-presets.json'))[n]));
-    el('status').textContent = `This is Preset ${n}`;
+    el('status').textContent = `This is ${label}`;
     panel();
   };
 }

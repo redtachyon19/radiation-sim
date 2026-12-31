@@ -11,6 +11,8 @@ import maleOrgans from './data/male/organs.bin?url';
 import malePresets from './data/male/presets.bin?url';
 import maleSkeleton from './data/male/skeleton.bin?url';
 import maleSkin from './data/male/skin.bin?url';
+import type { PelvisState } from './model/presets.ts';
+import erectTissues from './data/male/tissues-erect.bin?url';
 import maleTissues from './data/male/tissues.bin?url';
 import maleVessels from './data/male/vessels.bin?url';
 import { readAnatomy, type Anatomy, type Sex } from './model/anatomy.ts';
@@ -40,9 +42,12 @@ function remember<T>(cache: Map<string, Promise<T>>, url: string, read: (b: Arra
 const bodies = new Map<string, Promise<Anatomy>>();
 const layers = new Map<string, Promise<Piece[]>>();
 
-export const loadAnatomy = (sex: Sex) => remember(bodies, FILES[sex].tissues, (b) => readAnatomy(b, sex));
+export const loadAnatomy = (sex: Sex, pelvis: PelvisState = 'flaccid') => {
+  const url = sex === 'male' && pelvis === 'erect' ? erectTissues : FILES[sex].tissues;
+  return remember(bodies, url, (b) => readAnatomy(b, sex));
+};
 export const loadLayer = (sex: Sex, name: LayerName) => remember(layers, FILES[sex][name], readLayer);
 
 const presets = new Map<string, Promise<Presets>>();
-/** The change between the two resting presets of the man. */
+/** The change between the Flaccid and Erect presets of the man. */
 export const loadPresets = () => remember(presets, malePresets, readPresets);

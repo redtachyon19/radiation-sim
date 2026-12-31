@@ -92,7 +92,8 @@ def filled():
     place.depth(False), place.depth(False, True), place.frame()
     for region in ('trunk', 'L', 'R'):
         place.warp(region)
-    parts = [p for p in load_parts() if p[2] in MOVES + STAYS and not re.search(ARMS, p[1])]
+    # Generated vessels are already in fitted coordinates and have no raw mesh.
+    parts = [p for p in load_parts() if not p[0].name.startswith('extra_pelvic_') and p[2] in MOVES + STAYS and not re.search(ARMS, p[1])]
     soft, along, firm = (np.zeros(SHAPE, bool) for _ in range(3))
     with get_context('fork').Pool(5) as pool:
         for kind, at in pool.imap_unordered(cells_of, parts, chunksize=4):

@@ -1,9 +1,10 @@
 import { loadAnatomy } from '../../body/load.ts';
+import type { PelvisState } from '../../body/model/presets.ts';
 import type { Sex } from '../../body/model/anatomy.ts';
 import { runScan, type ScanResult } from '../model/scan.ts';
 import type { ScanSettings } from '../model/settings.ts';
 
-export interface ScanRequest { id: number; sex: Sex; settings: ScanSettings }
+export interface ScanRequest { id: number; sex: Sex; pelvis: PelvisState; settings: ScanSettings }
 export interface ScanMessage {
   id: number; phase: 'scanning' | 'solving' | 'done'; view: number; iteration: number; size: number;
   hounsfield: Float32Array; sinogram: Float32Array; result: Omit<ScanResult, 'sinogram' | 'hounsfield'> | null;
@@ -18,9 +19,9 @@ const flatten = (rows: Float32Array[]) => {
 };
 
 self.onmessage = async (e: MessageEvent<ScanRequest>) => {
-  const { id, sex, settings } = e.data;
+  const { id, sex, pelvis, settings } = e.data;
   current = id;
-  const anatomy = await loadAnatomy(sex);
+  const anatomy = await loadAnatomy(sex, pelvis);
   if (current !== id) return;
   const run = runScan(anatomy, settings);
   const advance = () => {

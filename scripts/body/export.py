@@ -193,9 +193,9 @@ def anatomy(tissue, only=None):
             sizes = pool.map(area, [p[0] for p in mine], chunksize=4)
             weights = np.array([a ** 0.6 for a, _ in sizes])
             if name == 'muscles':
-                # The bands between the abs and the muscles of the mouth need small triangles.
+                # The bands between the abs, the muscles of the mouth and those in the folds of the groin need small triangles.
                 from truth import FACE
-                weights *= [8 if 'rectus abdominis' in p[1] or p[1] == 'linea alba' else 6 if re.search(FACE, p[1]) else 1 for p in mine]
+                weights *= [8 if 'rectus abdominis' in p[1] or p[1] == 'linea alba' else 6 if re.search(FACE, p[1]) else 5 if re.search('gracilis|anal sphincter', p[1]) else 1 for p in mine]
             counts = np.minimum([n for _, n in sizes], np.maximum(420 if name == 'muscles' else 160, budget * weights / weights.sum())).astype(int)
             made = np.array([str(p[0]).startswith('extra') for p in mine])
             if made.any():

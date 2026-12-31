@@ -5,6 +5,7 @@ from functools import lru_cache
 import numpy as np
 from scipy import ndimage as ndi
 
+import apart
 import bones
 import flesh
 from female import smooth
@@ -55,6 +56,7 @@ def prepare():
     [female.pivot(k) for k in female.RESIZED]
     in_head(np.array([[0.0, -100, skull_base()]]))
     bones.moves(), bones.jaw(np.zeros((1, 3))), bones.trunk(np.zeros((1, 3)))
+    apart.prepare()
 
 
 def carried(points):

@@ -106,7 +106,8 @@ def named(name):
 def load_parts():
     parts = source_parts()
     if SEX == 'male':
-        return [p for p in parts if p[2] != 'skin' and 'pubic hair' not in p[1]]
+        import circulation
+        return circulation.parts() + [p for p in parts if p[2] != 'skin' and 'pubic hair' not in p[1]]
     import female
     import extra
     return [p for p in parts if p[2] not in female.KEEP_OUT and p[1] not in female.REPLACED and 'pubic' not in p[1]] + [(Path(key), title.lower(), kind) for key, (_, _, kind, title) in female.ADDED.items()] + [(Path(key), title, kind) for key, title, kind in extra.listed()]
@@ -122,18 +123,26 @@ def raw(file):
     return np.fromfile(file, record, offset=84)['corner'].copy()
 
 
-def triangles(file, filled=False):
+def triangles(file, filled=False, apart=True):
     """The placed surface of a part. The woman's vagina, urethra and rectum are open below, unless they are asked for filled."""
     import place
-    if SEX == 'female':
-        import female
-        if str(file).startswith('extra'):
-            import extra
-            return extra.corners(str(file))
-        if str(file) in female.ADDED:
-            return opened(str(file), female.added(str(file)), filled)
-    corners = place.place(*lookup()[file], raw(file).astype(np.float64))
-    return opened(lookup()[file][0], corners, filled) if SEX == 'female' else corners
+    if SEX == 'male':
+        if file.name.startswith('extra_pelvic_'):
+            import circulation
+            return circulation.branch(file.name)
+        return place.place(*lookup()[file], raw(file).astype(np.float64))
+    import female
+    if str(file).startswith('extra'):
+        import extra
+        return extra.corners(str(file))
+    if str(file) in female.ADDED:
+        name, corners = female.ADDED[str(file)][3].lower(), female.added(str(file))
+    else:
+        name, corners = lookup()[file][0], place.place(*lookup()[file], raw(file).astype(np.float64))
+    if apart:
+        import apart as between
+        corners = between.fit(name, corners)
+    return opened(name, corners, filled)
 
 
 def opened(key, corners, filled):

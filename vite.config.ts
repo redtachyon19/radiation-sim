@@ -13,7 +13,7 @@ const restingEditor: Plugin = {
     server.middlewares.use('/save-preset', (request, response) => {
       const answer = (code: number, text: string) => { response.statusCode = code; response.end(text); };
       const which = request.url?.replace(/^\//, '');
-      if (request.method !== 'POST' || request.headers.origin !== `http://${request.headers.host}` || !['1', '2'].includes(which ?? '')) return answer(403, 'Not allowed');
+      if (request.method !== 'POST' || request.headers.origin !== `http://${request.headers.host}` || !['flaccid', 'erect'].includes(which ?? '')) return answer(403, 'Not allowed');
       const run = spawn('.venv/bin/python', ['-W', 'ignore', 'scripts/body/presets.py', 'save', which!], { cwd: import.meta.dirname });
       let said = '';
       run.stderr.on('data', (part) => { said += part; });

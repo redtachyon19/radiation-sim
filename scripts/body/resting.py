@@ -3,6 +3,7 @@
 The model has it straight out and has no resting shape, so the numbers in resting.json make one. They are set in the editor, tools/penis-editor.html,
 which repeats the sums of `rest` below. Run this file to give the editor the skin to show."""
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -25,8 +26,8 @@ STAGES = (0.25, 0.5, 0.75, 1)
 CM = 1656 / 1864.743 * 1727 / 1656 / 10
 
 def chosen():
-    """The shape that the body and the CT scan are built with: preset 1."""
-    size = json.loads(PRESETS.read_text())['1']
+    """Use Flaccid for the base body and the requested shape in the isolated CT build."""
+    size = json.loads(PRESETS.read_text())[os.environ.get('PELVIS_STATE', 'flaccid')]
     return size
 
 

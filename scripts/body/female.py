@@ -108,6 +108,11 @@ def as_tube(points, side):
     return (1 - out) * (as_womb(points) - [6 * side, 0, 0]) + out * as_ovary(points, side, 1.25)
 
 
+# Millimetres in the fitted female frame. The lower poles reach L3,
+# anterior to the transverse processes. Preserve the lower right hilum.
+RENAL_SHIFT = {1: np.array([2., -15., -23.]), -1: np.array([-2., -16., -25.])}
+
+
 @lru_cache
 def kidney(side):
     """Where the source's kidney lies in her, and the middle of the one that takes its place."""
@@ -118,8 +123,8 @@ def kidney(side):
     new = scene(f'VH_F_Kidney_{letter}', 'kidney_capsule').reshape(-1, 3)
     # Both reach equally high, so that the glands above them stay on top.
     middle = lambda p: np.array([(p[:, 0].min() + p[:, 0].max()) / 2, (p[:, 1].min() + p[:, 1].max()) / 2, p[:, 2].max()])
-    # The right one is pressed down by the liver.
-    return middle(his) + ([0, 2, -4] if side > 0 else [0, 3, -7]), middle(new)
+    # The right one is pressed down by the liver. Both lie in front of the lowest ribs.
+    return middle(his) + RENAL_SHIFT[side] + ([2, -2, -4] if side > 0 else [6, -4, -7]), middle(new)
 
 
 def as_kidney(points, side):
@@ -389,12 +394,16 @@ def added(key):
 
 
 # These come out too small or too large for a woman of her size. Each grows or shrinks around one point: a share of its box from the low corner.
-RESIZED = {'pancreas': (r'pancrea', 1.30, (0.55, 0.6, 0.5)), 'gallbladder': (r'gallbladder', 1.44, (0.5, 0.75, 0.85)), 'thymus': (r'thymus', 0.80, (0.5, 0.6, 0.65)),
+RESIZED = {'gallbladder': (r'gallbladder', 1.44, (0.5, 0.75, 0.85)), 'thymus': (r'thymus', 0.80, (0.5, 0.6, 0.65)),
            'left adrenal': (r'left adrenal', 0.90, (0.3, 0.5, 1.0)), 'right adrenal': (r'right adrenal', 1.10, (0.6, 0.5, 0.2))}
+
+# How far each of them then moves, in mm, to lie beside its neighbors and not in them.
+SHIFTED = {'gallbladder': (-1, -2, 6), 'thymus': (-4, 5, 0), 'left adrenal': (2, -12, 10), 'right adrenal': (6, -14, 2)}
 
 
 @lru_cache
 def pivot(key):
+    """The place in the source's organ that stays where it is when the organ gets its size."""
     import re
 
     from organs import fit
@@ -409,15 +418,29 @@ def resized(name, points):
     import re
     for key, (pattern, size, _) in RESIZED.items():
         if re.search(pattern, name):
-            return pivot(key) + size * (points - pivot(key))
+            return pivot(key) + size * (points - pivot(key)) + SHIFTED[key]
     return points
 
 
 def arrange(kind, points, name='', source=None):
+    if name.startswith(('left adrenal', 'right adrenal')):
+        return resized(name, points) + RENAL_SHIFT[1 if name.startswith('left') else -1]
+    if name.endswith(('renal vein', 'renal artery')) and name.split()[0] in ('left', 'right'):
+        side = 1 if name.startswith('left') else -1
+        # Keep the aortic/caval junction fixed, including the crossing left vein.
+        x = points[:, 0] * side
+        return points + smooth(17, 37, x)[:, None] * RENAL_SHIFT[side]
     if kind in ('pancreas', 'gallbladder', 'glands'):
         return resized(name, points)
     if kind == 'bowel':
-        return lifted(points)
+        out = lifted(points)
+        if name in ('colon', 'appendix') or name.endswith(' taenia'):
+            # Guide the descending colon in front of the lower left pole
+            # before resolving local contacts. Fade across the flexure.
+            x, y, z = out.T
+            near = smooth(10, 50, x) * smooth(925, 990, z) * smooth(1090, 1040, z)
+            out[:, 1] -= 30 * near * smooth(-170, -116, y)
+        return out
     if kind == 'rectum':
         import outlet
         return outlet.rectum(source, off_bones(make_room(points, 0.7), 3.0))

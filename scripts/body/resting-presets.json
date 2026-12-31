@@ -1,5 +1,5 @@
 {
- "1": {
+ "flaccid": {
   "length": 6.1,
   "girth": 8.7,
   "base": 0.77,
@@ -23,7 +23,7 @@
   "hood": 0.79,
   "scale": 1.29
  },
- "2": {
+ "erect": {
   "length": 11.2,
   "girth": 10.2,
   "base": 0.77,

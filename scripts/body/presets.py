@@ -1,9 +1,9 @@
-"""The two resting presets of the man, and the smooth change between them in the 3D view.
+"""The Flaccid and Erect presets of the man, and the smooth change between them in the 3D view.
 
     python3 presets.py          works out the change again
-    python3 presets.py save 1   reads new values for a preset, as the editor sends them, and does the same
+    python3 presets.py save flaccid   reads new values for a preset, as the editor sends them, and does the same
 
-The body in the app was built with one shape. For nine steps from preset 1 to preset 2, this works out how far each point of that body has to move.
+The body in the app was built with one shape. For nine steps from the Flaccid preset to the Erect preset, this works out how far each point of that body has to move.
 Each step bends the model anew, because points that move straight from one curve to another would make the shape thinner halfway."""
 import gzip
 import json
@@ -53,7 +53,7 @@ def work_out():
     points, line, share = model['body_points'].astype(float), resting.straight(model), resting.shares(model)
     shapes, girth = [model[f'foreskin_{n}'] for n in resting.FORESKIN], resting.around(line, points, share)
     hooded = resting.hood(points, resting.own_quads(model), share, shapes[-1])
-    steps = [between(presets['1'], presets['2'], t) for t in np.linspace(0, 1, STEPS)]
+    steps = [between(presets['flaccid'], presets['erect'], t) for t in np.linspace(0, 1, STEPS)]
     rows = is_(model, *SKIN)
 
     def shaped(s):
@@ -115,10 +115,18 @@ def work_out():
         for number, (organ, title, a, n, *_) in enumerate(parts):
             if wanted and not any(w in title for w in wanted):
                 continue
-            if name == 'organs':
+            # The pudendal trunks are anchored in the pelvis in both CT builds.
+            if name == 'vessels' and 'internal pudendal' in title:
+                continue
+            if name == 'organs' or (name == 'vessels' and 'of penis' in title):
                 here = inner[a:a + n]
                 goals = [follow.seated((follow.in_app(here, built, s, shift) - shift) / CM, skin_now) * CM + shift for s, skin_now in zip(steps, bare)]
                 change = np.stack(goals) - here
+                if name == 'vessels':
+                    # Ease the moving branches into the fixed pudendal junctions.
+                    # Depth in cm from the fitted pelvic origin, toward the front.
+                    blend = np.clip((-here[:, 1] - 9.0) / 2.6, 0, 1)
+                    change *= (blend**2 * (3 - 2 * blend))[:, None]
                 used = np.flatnonzero(np.linalg.norm(change, axis=2).max(0) > 0.005)
                 if len(used):
                     out.append((name, number, used, change[:, used], None))
@@ -135,7 +143,7 @@ def work_out():
     for name, number, used, change, tilt in out:
         header.append([name, number, len(used), tilt is not None])
         blobs += [used.astype('<u2').tobytes(), np.round(change / scale).astype('<i2').tobytes()] + ([np.round(tilt * 32767).astype('<i2').tobytes()] if tilt is not None else [])
-    meta = json.dumps(dict(steps=STEPS, scale=float(scale), scanned=built == presets['1'], parts=header)).encode()
+    meta = json.dumps(dict(steps=STEPS, scale=float(scale), scanned=built == presets['flaccid'], parts=header)).encode()
     meta += b' ' * (-(len(meta) + 4) % 4)
     (OUT / 'presets.bin').write_bytes(gzip.compress(b''.join([len(meta).to_bytes(4, 'little'), meta, *blobs]), 9, mtime=0))
     print('presets', header, (OUT / 'presets.bin').stat().st_size // 1024, 'KB')
@@ -145,7 +153,9 @@ if __name__ == '__main__':
     if sys.argv[1:2] == ['save']:
         old, which, new = PRESETS.read_text(), sys.argv[2], json.load(sys.stdin)
         presets = json.loads(old)
-        presets[which] = {k: new[k] for k in presets['1']}
+        if which not in ('flaccid', 'erect'):
+            raise ValueError('Unknown pelvic state')
+        presets[which] = {k: new[k] for k in presets['flaccid']}
         resting.check(presets[which])
         PRESETS.write_text(json.dumps(presets, indent=1) + '\n')
         try:

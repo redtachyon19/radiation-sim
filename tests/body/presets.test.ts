@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { loadAnatomy } from '../../src/body/load.ts';
+import { runScan } from '../../src/ct/model/scan.ts';
+import { DEFAULT_SCAN } from '../../src/ct/model/settings.ts';
 import { pieces } from '../../scripts/body/read.ts';
 import { applyPreset, readPresets } from '../../src/body/model/presets.ts';
 
@@ -20,8 +23,8 @@ const farthest = (a: Float32Array, b: Float32Array) => {
   return most;
 };
 
-describe('the two resting presets', () => {
-  it('starts from the body that the CT scan uses', () => {
+describe('the Flaccid and Erect presets', () => {
+  it('starts from the Flaccid base mesh', () => {
     if (presets.scanned) expect(farthest(at(0), skin[part].positions)).toBeLessThan(0.01);
   });
   it('changes smoothly from one to the other', () => {
@@ -32,4 +35,29 @@ describe('the two resting presets', () => {
     const legs = skin.findIndex((p) => p.texture === 'legs');
     expect(applyPreset(presets, 'skin', legs, 1, skin[legs].positions, skin[legs].positions.slice(), null)).toBe(false);
   });
+});
+
+it('loads separate male CT grids and reconstructs both at the same height', async () => {
+  const fetchGrid = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+    const file = String(url).split('/').pop()!;
+    const data = readFileSync(new URL('../../src/body/data/male/' + file, import.meta.url));
+    return new Response(new Uint8Array(data));
+  });
+  try {
+    const baseline = await loadAnatomy('male', 'flaccid');
+    const other = await loadAnatomy('male', 'erect');
+    expect(await loadAnatomy('male')).toBe(baseline);
+    expect(other).not.toBe(baseline);
+    expect(fetchGrid).toHaveBeenCalledTimes(2);
+    const images = [baseline, other].map((anatomy) => {
+      const scan = runScan(anatomy, { ...DEFAULT_SCAN, z: 88.9, views: 36 }, 1);
+      let frame = scan.next();
+      while (!frame.done) frame = scan.next();
+      expect(frame.value.hounsfield.every(Number.isFinite)).toBe(true);
+      return frame.value.truth.hounsfield;
+    });
+    expect(images[0].some((pixel, i) => Math.abs(pixel - images[1][i]) > 500)).toBe(true);
+  } finally {
+    fetchGrid.mockRestore();
+  }
 });

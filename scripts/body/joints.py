@@ -4,7 +4,9 @@ A ligament is a band between two places on two bones. It lies on the bones in be
 import numpy as np
 from scipy import ndimage as ndi
 
-from net import NTH, WORD, bone, front, in_canal
+from net import NTH, SPINE, WORD, bone, canal, in_canal
+import truth
+from solids import LOW, STEP
 from ways import BONES, Room, ease, resample, solids, sweep
 
 L, C = 'ligaments', 'cartilage'
@@ -261,15 +263,118 @@ def ankle(side):
     return out
 
 
+def slab(near, far, thick, columns=6):
+    """A thin upright sheet in the middle of the body, between two lines with the same number of points."""
+    near, far = np.asarray(near, float), np.asarray(far, float)
+    t = np.linspace(0, 1, columns)[None, :, None]
+    middle = near[:, None] * (1 - t) + far[:, None] * t
+    # A little thicker inside than along its edge.
+    n, m = middle.shape[:2]
+    round_ = np.sqrt(np.sin(np.pi * np.clip(np.linspace(0.06, 0.94, m), 0, 1)))[None] * np.sqrt(np.sin(np.pi * np.linspace(0.06, 0.94, n)))[:, None]
+    half = (thick / 2 * (0.45 + 0.55 * round_))[..., None] * [1.0, 0, 0]
+    points = np.concatenate([(middle + half).reshape(-1, 3), (middle - half).reshape(-1, 3)])
+    i, j = (v.ravel() for v in np.meshgrid(np.arange(n - 1), np.arange(m - 1), indexing='ij'))
+    a, b, c, d = i * m + j, i * m + j + 1, (i + 1) * m + j, (i + 1) * m + j + 1
+    top = np.concatenate([np.stack([a, b, c], 1), np.stack([b, d, c], 1)])
+    ring = np.concatenate([np.arange(m), np.arange(1, n) * m + m - 1, (n - 1) * m + np.arange(m - 2, -1, -1), np.arange(n - 2, 0, -1) * m])
+    p, q, k = ring, np.roll(ring, -1), n * m
+    faces = np.concatenate([top, top[:, ::-1] + k, np.stack([p, p + k, q], 1), np.stack([q, p + k, q + k], 1)])
+    out = points[faces]
+    volume = np.einsum('ij,ij->i', out[:, 0], np.cross(out[:, 1], out[:, 2])).sum()
+    return out if volume > 0 else out[:, ::-1]
+
+
+def midline(name, wide=3.0):
+    """The part of a bone that lies in the middle of the body."""
+    p = bone(name)
+    return p[np.abs(p[:, 0]) < wide]
+
+
+def surface_line(heights, behind=False):
+    """The front of the bones and discs of the spine in the middle at each height, or their back, where the canal begins."""
+    names = [p[1] for p in solids() if p[2] in ('spine', 'discs') and p[1] != 'sacrum' and 'coccyx' not in p[1]]
+    p = np.concatenate([bone(n) for n in names])
+    p = p[np.abs(p[:, 0]) < 4]
+    sign = -1 if behind else 1
+    if behind:
+        p = p[p[:, 1] < np.interp(p[:, 2], *canal()) - 1]
+    y = np.array([(sign * p[np.abs(p[:, 2] - z) < 2.1, 1]).min(initial=np.inf) for z in heights])
+    known = np.isfinite(y)
+    y = np.interp(heights, heights[known], y[known])
+    # Over the small dents between the bones it goes straight on.
+    return sign * np.minimum(ndi.gaussian_filter1d(ndi.minimum_filter1d(y, 3), 1.5), y + 0.4)
+
+
+def between_spines(upper, lower):
+    """The sheet that fills the gap between the spines of two bones."""
+    a, b = midline(upper), midline(lower)
+    end = min(a[:, 1].max(), b[:, 1].max())
+    rows = []
+    # From the tips forward, as far as the two spines face each other.
+    for y in np.arange(end - 0.5, end - 24, -1.5):
+        over, under = a[np.abs(a[:, 1] - y) < 1.1], b[np.abs(b[:, 1] - y) < 1.1]
+        if not len(over) or not len(under):
+            if rows:
+                break
+            continue
+        top = over[:, 2].min()
+        under = under[under[:, 2] < top + 1]
+        # In front of the spines the canal opens.
+        if y < in_canal(top)[1] + 6:
+            break
+        if not len(under) or top - under[:, 2].max() > 34:
+            if rows:
+                break
+            continue
+        rows.append([y, top + 0.8, min(under[:, 2].max(), top) - 0.8])
+    if len(rows) < 3:
+        return None
+    rows = np.array(rows)
+    rows[:, 1:] = ndi.gaussian_filter1d(rows[:, 1:], 1.0, axis=0, mode='nearest')
+    side = lambda k: np.stack([0 * rows[:, 0], rows[:, 0], rows[:, k]], 1)
+    return slab(side(1), side(2), 1.8, 5)
+
+
+def nuchal():
+    """The sheet in the middle of the back of the neck. In front it grows from the tips of the neck's spines and the lower side of the skull. Its free edge runs from the bump at the back of the skull to the lowest bone of the neck."""
+    skull = midline('occipital bone', 4)
+    low = skull[skull[:, 2] < 1490]
+    bump = low[low[:, 1].argmax()]
+    tips = []
+    for name in SPINE[:7]:
+        p = midline(name, 4)
+        q = p[p[:, 1] > p[:, 1].max() - 2]
+        tips.append([p[:, 1].max(), q[:, 2].mean()])
+    tips = np.array(tips)[::-1]
+    # Along the skull from behind the big hole to the bump.
+    under = []
+    for y in np.arange(tips[-1][0] + 3, bump[1] - 1, 3.0):
+        c = skull[np.abs(skull[:, 1] - y) < 1.1]
+        if len(c):
+            under.append([y, c[:, 2].min()])
+    edge = np.concatenate([tips - [0.8, 0], np.array(under) + [0, 0.8], [bump[1:] - [0.8, 0]]])
+    line = ndi.gaussian_filter1d(resample(np.concatenate([np.zeros((len(edge), 1)), edge], 1), 2.0), 0.8, axis=0, mode='nearest')
+    t = np.append(0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1)))
+    t = (t / t[-1])[:, None]
+    start, end = np.array([0, tips[0][0] + 1.5, tips[0][1]]), np.array([0, bump[1] + 1.0, bump[2]])
+    # The free edge bends in a little, along with the neck.
+    free = start + (end - start) * t + np.array([0, -5.0, 0]) * np.sin(np.pi * t)
+    # The back of the neck curves in, and the edge stays under its skin.
+    body = truth.body()
+    column = body[int(-LOW[0] / STEP[0])]
+    skin = [LOW[1] + STEP[1] * (np.flatnonzero(column[:, int((z - LOW[2]) / STEP[2])]).max() + 1) for z in free[:, 2]]
+    free[:, 1] = np.maximum(np.minimum(free[:, 1], ndi.gaussian_filter1d(np.array(skin), 1.5, mode='nearest') - 5.0), line[:, 1] + 1.0)
+    return slab(line, free, 1.6, 9)
+
+
 def spine():
     """The long bands that run along the whole spine."""
     names = [p[1] for p in solids() if p[2] == 'spine' and p[1] != 'sacrum' and 'coccyx' not in p[1]]
-    heights = np.arange(962, 1446, 6.0)
-    line = np.array([[0, front(z) - 1.0, z] for z in heights])
-    line[:, 1] = ndi.gaussian_filter1d(line[:, 1], 1.6)
-    out = [(L, 'Anterior longitudinal ligament', sweep(line, np.interp(heights, [962, 1300, 1446], [10, 8, 5]), 1.2, up=[0, -1.0, 0], around=12))]
-    back = np.array([in_canal(z) + [0, -5.5, 0] for z in heights[:-3]])
-    out.append((L, 'Posterior longitudinal ligament', sweep(back, 4.0, 0.7, up=[0, 1.0, 0], around=10)))
+    heights = np.arange(962, 1446, 3.0)
+    line = np.stack([0 * heights, surface_line(heights) - 0.8, heights], 1)
+    out = [(L, 'Anterior longitudinal ligament', sweep(line, np.interp(heights, [962, 1300, 1446], [10, 8, 5]), 1.0, up=[0, -1.0, 0], around=12, step=3))]
+    back = np.stack([0 * heights, surface_line(heights, True) + 0.6, heights], 1)[:-6]
+    out.append((L, 'Posterior longitudinal ligament', sweep(back, 4.0, 0.7, up=[0, 1.0, 0], around=10, step=3)))
     tips = []
     for name in names:
         if name in ('atlas',):
@@ -280,18 +385,13 @@ def spine():
         tips.append(q.mean(0) + [0, 1.0, 0])
     tips = np.array(sorted(tips, key=lambda q: q[2]))
     tips[:, 0] *= 0.5
-    neck = tips[tips[:, 2] > 1340]
     out.append((L, 'Supraspinous ligament', sweep(ease(tips[tips[:, 2] < 1356], 3), 2.6, 1.3, up=[0, 1.0, 0], around=10)))
-    skull = bone('occipital bone')
-    knob = skull[(np.abs(skull[:, 0]) < 6) & (skull[:, 2] < 1490)]
-    knob = knob[knob[:, 1].argmax()]
-    # The sheet in the middle of the back of the neck, from the skull to the lowest neck bone.
-    path = ease(np.concatenate([neck[:2], [[0, (neck[1][1] + knob[1]) / 2 + 2, (neck[1][2] + knob[2]) / 2]], [knob * [0, 1, 1]]]), 5)
-    out.append((L, 'Nuchal ligament', sweep(path, 1.0, 5.0, up=[0, 1.0, 0.0], around=10)))
-    for a, b in zip(tips[:-1], tips[1:]):
-        if 6 < b[2] - a[2] < 60:
-            deep = np.array([a + [0, -9, 2], b + [0, -9, -4]])
-            out.append((L, 'Interspinous ligaments', sweep(deep, 0.8, 6.0, up=[0, 1.0, 0], around=8)))
+    out.append((L, 'Nuchal ligament', nuchal()))
+    # The first neck bone has no spine.
+    for upper, lower in zip(SPINE[1:-1], SPINE[2:]):
+        sheet = between_spines(upper, lower)
+        if sheet is not None:
+            out.append((L, 'Interspinous ligaments', sheet))
     return merged_plain(out)
 
 

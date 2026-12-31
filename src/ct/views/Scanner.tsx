@@ -1,3 +1,4 @@
+import { PELVIS_STATES, type PelvisSelection, type PelvisState } from '../../body/model/presets.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MATERIAL_NAMES } from '../../body/model/materials.ts';
 import { EXTENT, type Sex } from '../../body/model/anatomy.ts';
@@ -14,25 +15,27 @@ type Display = 'measured' | 'truth' | 'error';
 const FIELD = GEOMETRY.fieldOfView;
 const ERROR_RANGE = 200;
 
-function useScan(sex: Sex, settings: ScanSettings): { scan: ScanMessage | null; again: () => void } {
+function useScan(sex: Sex, pelvis: PelvisState, settings: ScanSettings): { scan: ScanMessage | null; again: () => void } {
   const worker = useRef<Worker | null>(null);
   const id = useRef(0);
   const [scan, setScan] = useState<ScanMessage | null>(null);
   const [run, setRun] = useState(0);
   useEffect(() => {
+    setScan(null);
     const w = new Worker(new URL('../worker/worker.ts', import.meta.url), { type: 'module' });
     w.onmessage = (e: MessageEvent<ScanMessage>) => { if (e.data.id === id.current) setScan(e.data); };
     worker.current = w;
     return () => w.terminate();
-  }, []);
+  }, [pelvis]);
   useEffect(() => {
-    const timer = setTimeout(() => worker.current?.postMessage({ id: ++id.current, sex, settings } satisfies ScanRequest), 200);
+    const request = ++id.current;
+    const timer = setTimeout(() => worker.current?.postMessage({ id: request, sex, pelvis, settings } satisfies ScanRequest), 200);
     return () => clearTimeout(timer);
-  }, [sex, settings, run]);
+  }, [sex, pelvis, settings, run]);
   return { scan, again: () => setRun((n) => n + 1) };
 }
 
-export function Scanner({ sex }: { sex: Sex }) {
+export function Scanner({ sex, pelvis, onPelvis }: { sex: Sex } & PelvisSelection) {
   const presets = presetsFor(sex);
   const [preset, setPreset] = useState<string | null>(presets[0].id);
   const [settings, setSettings] = useState<ScanSettings>(() => presetSettings(presets[0], sex));
@@ -40,8 +43,8 @@ export function Scanner({ sex }: { sex: Sex }) {
   const [display, setDisplay] = useState<Display>('measured');
   const [row, setRow] = useState(0);
   const [hover, setHover] = useState<[number, number] | null>(null);
-  const { scan, again } = useScan(sex, settings);
-  const { anatomy, failed } = useAnatomy(sex);
+  const { scan, again } = useScan(sex, pelvis, settings);
+  const { anatomy, failed } = useAnatomy(sex, pelvis);
   const change = (s: Partial<ScanSettings>) => { setSettings((old) => ({ ...old, ...s })); setPreset(null); };
   const result = scan?.result ?? null;
   const shown: Display = result ? display : 'measured';
@@ -106,6 +109,7 @@ export function Scanner({ sex }: { sex: Sex }) {
       <aside className="panel left" aria-label="Scan settings">
         <section>
           <h2>Experiment</h2>
+          {sex === 'male' && <Segmented<PelvisState> label="Penile state" value={pelvis} options={PELVIS_STATES} onChange={onPelvis} />}
           <PresetList items={presets} value={preset} onPick={(id) => {
             const p = presets.find((q) => q.id === id)!;
             setPreset(id); setSettings(presetSettings(p, sex)); setWindow(p.window); setDisplay('measured');

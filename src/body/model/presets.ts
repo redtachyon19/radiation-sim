@@ -1,4 +1,10 @@
 import type { LayerName } from './layers.ts';
+export type PelvisState = 'flaccid' | 'erect';
+export const PELVIS_STATES = [['flaccid', 'Flaccid'], ['erect', 'Erect']] as const;
+export interface PelvisSelection {
+  pelvis: PelvisState;
+  onPelvis: (value: PelvisState) => void;
+}
 
 /** How one part of the body moves: which of its points, how far each goes in every step, and which way its skin faces there. */
 interface Change { points: Uint16Array; moves: Int16Array; normals: Int16Array | null }
@@ -26,7 +32,7 @@ export function readPresets(buffer: ArrayBuffer): Presets {
   return { steps: h.steps, scale: h.scale, scanned: h.scanned, parts };
 }
 
-/** Puts the points of a part where they are between preset 1, at 0, and preset 2, at 1. `built` is where the body was built. Says whether anything moved. */
+/** Puts the points of a part where they are between the Flaccid preset, at 0, and the Erect preset, at 1. `built` is where the body was built. Says whether anything moved. */
 export function applyPreset(p: Presets, layer: LayerName, part: number, t: number, built: Float32Array, positions: Float32Array, normals: Int16Array | null): boolean {
   const change = p.parts.get(key(layer, part));
   if (!change) return false;
