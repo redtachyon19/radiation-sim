@@ -1,0 +1,578 @@
+"""Register thebuggeddev/anatomy meshes to female organ landmarks.
+
+For each of heart, liver, lungs and kidneys first run
+node decode-organ.mjs PATH/heart.glb SCRATCH/heart (etc.), then
+SEX=female python3 fit_surfaces.py SCRATCH. This does not write the scan volume.
+"""
+import gzip
+import json
+from scipy.spatial.transform import Rotation
+from scipy.optimize import least_squares
+from pathlib import Path
+import sys
+
+import numpy as np
+
+from scipy.spatial import cKDTree
+
+import trimesh
+from scipy import ndimage as ndi
+from organ_detail import LOW, STEP, SIZE, CENTER, ORGAN, CACHE, SEX
+
+
+def distances(name, target, labels):
+    # Work in a local crop of the scan, at roughly 2 mm resolution.
+    start = np.floor(((target.min(0)-8)*10/SIZE+CENTER-LOW)/STEP).astype(int)
+    end = np.ceil(((target.max(0)+8)*10/SIZE+CENTER-LOW)/STEP).astype(int)
+    crop = labels[tuple(slice(i,j,k) for i,j,k in zip(start,end,[2,2,1]))]
+    origin = (LOW + (start+.5)*STEP-CENTER)*SIZE/10
+    step = 2*SIZE/10
+    def sdf(mask):
+        return ndi.gaussian_filter((ndi.distance_transform_edt(~mask) -
+                                    ndi.distance_transform_edt(mask))*step,1.25)
+    avoid = ['ribs','spine','cartilage','muscle','heart','liver','lungs','kidneys','stomach','bowel','pancreas']
+    avoid.remove(name)
+    field = sdf(crop==ORGAN[name])
+    obstacle = sdf(np.isin(crop,[ORGAN[k] for k in avoid]))
+    bone = np.isin(crop,[ORGAN[k] for k in ('ribs','spine','cord','cartilage')])
+    spine = np.isin(crop,[ORGAN[k] for k in ('spine','cord')])
+    # The central airway and renal vessels must stay anterior to the spine.
+    central = np.abs(origin[0]+step*np.arange(crop.shape[0]))[:,None,None] < 1.7
+    bone |= central & np.maximum.accumulate(spine,axis=1)
+    skeletal = sdf(bone)
+    def sample(grid,v):
+        return ndi.map_coordinates(grid,((v-origin)/step).T,order=1,mode='nearest')
+    def pressure(v):
+        return np.maximum(.16-sample(obstacle,v),0)
+    def adjust(v):
+        # Smooth, bounded spatial displacements shared across seams and lobes.
+        # Only apply pressure where the assembly intersects adjacent anatomy.
+        original = v.copy()
+        # Conservative one-cell margin for thin rib cortices.
+        clearance_grid = sdf(ndi.binary_dilation(bone)) if name=='lungs' else skeletal
+        bone_grad = np.gradient(clearance_grid,step)
+        organ_grad = np.gradient(field,step)
+        for _ in range(8):
+            grad = np.stack([sample(g,v) for g in np.gradient(obstacle,step)],1)
+            grad /= np.maximum(np.linalg.norm(grad,axis=1,keepdims=True),.5)
+            delta = grad*np.minimum(pressure(v),.38)[:,None]
+            depth = np.maximum(.26-sample(clearance_grid,v),0)
+            normal = np.stack([sample(g,v) for g in bone_grad],1)
+            toward = -np.stack([sample(g,v) for g in organ_grad],1)
+            inside = sample(field,v)
+            if name == 'kidneys':
+                side = abs(v[:,0]) > 2.6
+                delta += toward*(side*np.clip(inside+.05,0,.25)*.42)[:,None]
+            if name == 'lungs':
+                delta += toward*((abs(v[:,0])>2)*np.clip(inside,0,.3)*.35)[:,None]
+            normal += .5*toward
+            if name == 'lungs':
+                # Ribs are thin. On their far side the nearest exit is
+                # outward, so prefer the direction back toward the lung.
+                outer = abs(v[:,0]) > 4
+                inward = np.array([0.,-1.,139.])-v
+                inward[:,2] *= .12
+                inward /= np.maximum(np.linalg.norm(inward,axis=1,keepdims=True),.1)
+                normal[outer] = inward[outer]+.5*toward[outer]
+            normal /= np.maximum(np.linalg.norm(normal,axis=1,keepdims=True),.3)
+            weight = np.minimum(depth/.23,1)[:,None]
+            delta = (1-weight)*delta + weight*normal*np.minimum(depth,.36)[:,None]
+            cell = np.floor(v/.35).astype(int)
+            base = cell.min(0)-5
+            idx = tuple((cell-base).T)
+            shape = cell.max(0)-base+6
+            def blur(values):
+                grid = np.zeros(shape)
+                np.add.at(grid,idx,values)
+                return ndi.map_coordinates(ndi.gaussian_filter(grid,2), (v/.35-base-.5).T,order=1)
+            weight = blur(1)+.01
+            shift = np.stack([blur(a)/weight for a in delta.T],1)
+            v += shift*.66
+        print('local correction mm',np.percentile(np.linalg.norm(v-original,axis=1)*10,[50,95,100]).round(2))
+        return v
+    def clearance(v):
+        return pressure(v)+2*np.maximum(.28-sample(skeletal,v),0)
+    return lambda v: sample(field,v), clearance, adjust
+
+
+OUT = Path(__file__).resolve().parents[2] / 'src/body/data/female'
+SHELLS = {
+    'heart': ['Wall of heart'],
+    'liver': ['Liver'],
+    'lungs': ['Upper lobe of right lung', 'Lower lobe of right lung', 'Middle lobe of lung',
+              'Upper lobe of left lung', 'Lower lobe of left lung'],
+    'kidneys': ['Right kidney', 'Left kidney'],
+}
+
+
+def segmented():
+    layer = 'organs'
+    data = gzip.decompress((OUT/(layer+'.bin')).read_bytes())
+    offset = 4 + int.from_bytes(data[:4], 'little')
+    h = json.loads(data[4:offset])
+    xyz = np.frombuffer(data, '<u2', h['vertices']*3, offset).reshape(-1,3)*h['scale'] + h['origin']
+    idx = np.frombuffer(data, '<u2', h['indices'], offset+6*h['vertices'])
+    return {name: (xyz[a:a+n], idx[b:b+m].reshape(-1,3).astype(int))
+            for organ,name,a,n,b,m,*_ in h['parts'] if name in SHELLS.get(organ,[])}
+
+# Initial cm per normalized coordinate and translation. Account for the
+# projecting great vessels, airway and ureters when centering the parenchyma.
+SEEDS = {'heart': (8, [1.8,-2,139.3]), 'lungs': (12.5,[0,-1,141]),
+         'liver': (9.6,[-1.5,-3,127]), 'kidneys': (7.7,[0,-2.4,115.7])}
+
+
+def register(name, xyz, target, labels):
+    distance, pressure, adjust = distances(name,target,labels)
+    scale, center = SEEDS[name]
+    x, y, z = xyz.T
+    mask = {'heart': z < .48, 'lungs': abs(x) > .17,
+            'liver': z < .65, 'kidneys': abs(x) > .37}[name]
+    # Symmetric nearest-surface loss with a robust tail so attached tubes
+    # and internal fissures cannot dominate the registration.
+    rng = np.random.default_rng(24)
+    q = rng.choice(xyz[mask], 2700, replace=False)
+    t = rng.choice(target, 2700)
+    donor = cKDTree(xyz[mask])
+
+    def transform(p, a):
+        return Rotation.from_rotvec(a[:3]).apply(p*(scale*a[3])) + a[4:] + center
+    def loss(a):
+        v = transform(q,a)
+        outer = distance(v)
+        inverse = Rotation.from_rotvec(a[:3]).inv().apply(t-center-a[4:])/(scale*a[3])
+        inner = donor.query(inverse)[0]*scale*a[3]
+        return np.r_[outer,.6*inner,3*pressure(v),pressure(transform(xyz[::100],a))*2,12*np.sin(a[:3]*3),np.full(80,8*(a[3]-1))]
+    result = least_squares(loss,[0,0,0,1,0,0,0],bounds=([-.4]*3+[.86]+[-3]*3,[.4]*3+[1.12]+[3]*3),
+                           loss='soft_l1',f_scale=.9,max_nfev=24)
+    print(name,result.x.round(3), 'cm distances',np.percentile(abs(loss(result.x)[:2700]),[50,90]).round(2))
+    return adjust(transform(xyz,result.x))
+
+
+def volume(v,f):
+    step=.11
+    origin=v.min(0)-1
+    mask=np.zeros(np.ceil((v.max(0)-origin+1)/step).astype(int),bool)
+    p=trimesh.remesh.subdivide_to_size(v,f,max_edge=.135,max_iter=7)[0]
+    mask[tuple(np.rint((p-origin)/step).astype(int).T)]=True
+    mask=ndi.binary_fill_holes(ndi.binary_closing(mask,iterations=2))
+    votes=np.zeros_like(mask,dtype='u1')
+    for axis in range(3):
+        slices=np.moveaxis(mask,axis,0)
+        votes+=np.moveaxis(np.stack([ndi.binary_fill_holes(a) for a in slices]),0,axis)
+    mask |= votes>=2
+    print('volume',round(mask.sum()*step**3))
+    sdf=(ndi.distance_transform_edt(~mask)-ndi.distance_transform_edt(mask))*step
+    return lambda p:ndi.map_coordinates(sdf,((p-origin)/step).T,order=1,mode='constant',cval=10)
+
+
+def clear_bone(name,v,labels):
+    # Apply compact, continuous corrections around remaining bone contacts.
+    # A shared field moves both sides of the texture seams identically.
+    spacing=STEP*SIZE/10
+    origin=(LOW+.5*STEP-CENTER)*SIZE/10
+    blocked=[ORGAN[k] for k in ('spine','ribs','cord','cartilage')]
+    for _ in range(8):
+        cells=np.rint((v-origin)/spacing).astype(int)
+        hit=np.isin(labels[tuple(cells.T)],blocked)
+        if not hit.any():
+            break
+        src=np.unique(cells[hit],axis=0)
+        offsets=np.indices((11,11,7)).reshape(3,-1).T-[5,5,3]
+        candidates=src[:,None,:]+offsets
+        good=~np.isin(labels[tuple(candidates.transpose(2,0,1))],blocked)
+        if name=='lungs':
+            # Prefer the chest cavity to narrow gaps between ribs.
+            for axis in np.eye(3,dtype=int):
+                for sign in (-1,1):
+                    good &= ~np.isin(labels[tuple((candidates+sign*axis).transpose(2,0,1))],blocked)
+        costs=np.linalg.norm(offsets*spacing,axis=1)
+        delta=offsets[np.argmin(np.where(good,costs,100),axis=1)]*spacing
+        tree=cKDTree(origin+src*spacing)
+        distance,index=tree.query(v,k=list(range(1,min(10,len(src))+1)),distance_upper_bound=.68)
+        weight=np.maximum(1-distance/.68,0)**2
+        shift=(weight[:,:,None]*delta[np.minimum(index,len(src)-1)]).sum(1)
+        v+=.68*shift/np.maximum(weight.sum(1,keepdims=True),.45)
+    print('bone contacts',np.isin(labels[tuple(np.rint((v-origin)/spacing).astype(int).T)],blocked).sum())
+    return v
+
+
+def fit_chest(v,labels):
+    """Fit the outer lung envelope to this body's segmented lung tissue."""
+    spacing=STEP*SIZE/10
+    origin=(LOW+.5*STEP-CENTER)*SIZE/10
+    start=np.floor(([-14,-12,123]-origin)/spacing).astype(int)
+    end=np.ceil(([14,10,154]-origin)/spacing).astype(int)
+    mask=labels[tuple(map(slice,start,end))]==ORGAN['lungs']
+    mask=ndi.binary_fill_holes(ndi.binary_closing(mask,iterations=3))
+    target=origin+(np.argwhere(mask & ~ndi.binary_erosion(mask))+start)*spacing
+    # Keep the trachea and the central part of the bronchi anchored.
+    def smooth(x):
+        u=np.clip(x,0,1)
+        return u*u*(3-2*u)
+    lateral=smooth((abs(v[:,0])-1.2)/3.4)
+    top=smooth((v[:,2]-139)/9)
+    v[:,0]*=1+lateral*(.095+.18*top)
+    v[:,2]+=(v[:,2]-140)*.22*lateral
+    v[:,1]-=lateral*smooth((138-v[:,2])/7)*smooth((2-v[:,1])/6)*1.7
+    # Pull the closest surface towards unreached areas of the CT envelope.
+    # Blend displacements over centimetre-scale neighbourhoods, including
+    # across the fissures, so adjacent lobes stay together.
+    for width in [1.65,1.4,1.2,1.,.85,.75]:
+        distance,idx=cKDTree(v).query(target)
+        delta=target-v[idx]
+        weight=lateral[idx]*np.clip(distance/.65,.15,1)
+        delta*=np.minimum(1,1.4/np.maximum(distance,1.e-6))[:,None]
+        step=width/3
+        cell=np.floor(v[idx]/step).astype(int)
+        lo=cell.min(0)-10
+        shape=cell.max(0)-lo+11
+        def blend(vals):
+            grid=np.zeros(shape)
+            np.add.at(grid,tuple((cell-lo).T),vals*weight)
+            return ndi.map_coordinates(ndi.gaussian_filter(grid,3),(v/step-lo-.5).T,order=1)
+        mass=blend(1)+.025
+        shift=np.stack([blend(a)/mass for a in delta.T],1)
+        v+=.72*lateral[:,None]*shift
+    return v
+
+def refine(name,v,labels,adjacent):
+    if name == "lungs":
+        v = fit_chest(v,labels)
+    # Search at native CT resolution. A small safety margin prevents a
+    # triangle from bridging a thin rib between two free sample points.
+    spacing=STEP*SIZE/10
+    start=np.floor(((v.min(0)-2)*10/SIZE+CENTER-LOW)/STEP).astype(int)
+    stop=np.ceil(((v.max(0)+2)*10/SIZE+CENTER-LOW)/STEP).astype(int)
+    origin=(LOW+(start+.5)*STEP-CENTER)*SIZE/10
+    crop=labels[tuple(map(slice,start,stop))]
+    bone=np.isin(crop,[ORGAN[k] for k in ('ribs','spine','cord','cartilage')])
+    hard=ndi.distance_transform_edt(~bone,sampling=spacing)<.26
+    other=['heart','lungs','liver','kidneys','muscle','stomach','pancreas','bowel','esophagus','spleen']
+    avoid=np.isin(crop,[ORGAN[k] for k in other if k!=name])
+    # Keep renal vessels in front of the spine even where there are
+    # gaps between vertebrae.
+    if name=='kidneys':
+        central=abs(origin[0]+np.arange(len(crop))*spacing[0])<1.9
+        hard |= central[:,None,None] & np.maximum.accumulate(hard,axis=1)
+    for field in adjacent:
+        # Evaluate only near the mesh in a padded band.
+        band=np.zeros_like(hard)
+        band[tuple(np.rint((v-origin)/spacing).astype(int).T)]=True
+        region=np.argwhere(ndi.maximum_filter(band,size=(25,25,13)))
+        hard[tuple(region.T)] |= field(origin+region*spacing)<.15
+    free=~(hard|avoid)
+    # Find the nearest safe point once per voxel, then sample its offset.
+    nearest=ndi.distance_transform_edt(~free,sampling=spacing,return_indices=True,return_distances=False)
+    field=(nearest-np.indices(crop.shape,dtype='i4'))*spacing[:,None,None,None]
+    orig=v.copy()
+    for it in range(20 if name=='kidneys' else 15):
+        sigma = (3.4 if it<10 else 2.2) if name=='kidneys' else (2.6 if it<8 else 1.35)
+        at=((v-origin)/spacing).T
+        shift=np.stack([ndi.map_coordinates(g,at,order=1) for g in field],1)
+        size=np.linalg.norm(shift,axis=1)
+        shift*=np.minimum(1,.21/np.maximum(size,1e-6))[:,None]
+        # A shared smooth deformation field keeps UV seams coincident.
+        width=.2
+        cell=np.floor(v/width).astype(int)
+        base=cell.min(0)-6
+        shape=cell.max(0)-base+7
+        idx=tuple((cell-base).T)
+        weight=1+4*np.minimum(size/.15,1)
+        def blur(a):
+            grid=np.zeros(shape)
+            np.add.at(grid,idx,a)
+            return ndi.map_coordinates(ndi.gaussian_filter(grid,sigma),
+                                       (v/width-base-.5).T,order=1)
+        w=blur(weight)+.001
+        v+=.7*np.stack([blur(x*weight)/w for x in shift.T],1)
+    if name in ('lungs','kidneys'):
+        v = clear_bone(name,v,labels)
+    print(name,'additional mm',np.percentile(np.linalg.norm(v-orig,axis=1)*10,[50,95,100]))
+    return v
+
+
+def build(name, folder, parts, labels, adjacent):
+    d = folder/name
+    xyz = np.fromfile(d/'pos','<i2').reshape(-1,4)[:,[0,2,1]]*[1.,-1.,1.]/32767
+    faces = np.fromfile(d/'faces','<u4').reshape(-1,3)
+    uv = np.fromfile(d/'uv','<u2').reshape(-1,2)
+    names = SHELLS[name]
+    targets = [parts[k][0] for k in names]
+    v = register(name, xyz, np.vstack(targets),labels)
+    # Weld only for normal calculation. Keep UV duplicates and all source faces.
+    points, index = np.unique(v,axis=0,return_inverse=True)
+    index = index.ravel()
+    points = refine(name,points,labels,adjacent if name=='lungs' else [])
+    v = points[index]
+    if name in ('heart','liver'):
+        adjacent.append(volume(points,index[faces]))
+    mesh = trimesh.Trimesh(points,index[faces],process=False)
+    normals = mesh.vertex_normals[index]
+    centers = v[faces].mean(1)
+    labels = np.argmin([cKDTree(t).query(centers)[0] for t in targets],axis=0)
+    chunks, meta = [], []
+    for i,title in enumerate(names):
+        keep, ids = np.unique(faces[labels==i],return_inverse=True)
+        assert len(keep) and len(ids)
+        meta.append([title,len(keep),ids.size])
+        chunks.extend([v[keep].astype('<f4').tobytes(),ids.astype('<u4').tobytes(),
+                       uv[keep].tobytes(),np.rint(normals[keep]*32767).astype('<i2').tobytes()])
+    images = [next(d.glob(slot+'.*')).read_bytes() for slot in
+              (['color'] if name=='liver' else ['color','normal','rm'])]
+    header = json.dumps([meta,list(map(len,images))]).encode()
+    header += b' ' * (-len(header)%4)
+    payload = len(header).to_bytes(4,'little')+header+b''.join(c+b' '*(-len(c)%4) for c in chunks)+b''.join(images)
+    (OUT/(name+'-detail.bin')).write_bytes(gzip.compress(payload,3,mtime=0))
+
+
+def read_detail(name,folder):
+    """Unpack display groups together so duplicate UV vertices move as one."""
+    d=gzip.decompress((folder/(name+'-detail.bin')).read_bytes())
+    a=int.from_bytes(d[:4],'little')+4
+    h=json.loads(d[4:a])[0]
+    vs=[]; fs=[]; offsets=[]
+    for title,m,f in h:
+        vs.append(np.frombuffer(d,'<f4',m*3,a).reshape(-1,3))
+        fs.append(np.frombuffer(d,'<u4',f,a+m*12).reshape(-1,3)+sum(map(len,vs[:-1])))
+        offsets.append((a,m,f))
+        a+=22*m+4*f+2*(m%2)
+    v,ind=np.unique(np.vstack(vs),axis=0,return_inverse=True)
+    return v.astype(float), ind.ravel()[np.vstack(fs)],ind.ravel(),offsets,bytearray(d)
+
+def conform(name,v,labels,neighbours,faces):
+    spacing=STEP*SIZE/10
+    origin=(LOW+.5*STEP-CENTER)*SIZE/10
+    reference=np.vstack([segmented()[k][0] for k in SHELLS[name]])
+    bounds=np.vstack([v,reference])
+    box=np.floor(([bounds.min(0)-3,bounds.max(0)+3]-origin)/spacing).astype(int)
+    origin+=box[0]*spacing
+    crop=labels[tuple(map(slice,*box))]
+    mask=ndi.binary_fill_holes(ndi.binary_closing(crop==ORGAN[name],iterations=3))
+    target=origin+np.argwhere(mask & ~ndi.binary_erosion(mask))*spacing
+    # Protect the renal bridge and great vessels from the surface fit.
+    def smooth(x):
+        x=np.clip(x,0,1)
+        return x*x*(3-2*x)
+    initial=v.copy()
+    anchor=np.ones(len(v))
+    if name=='kidneys':
+        anchor=smooth((abs(v[:,0])-2.6)/1.7)*smooth((v[:,2]-111.9)/2.4)
+    elif name=='heart':
+        anchor=smooth((142-v[:,2])/2.6)
+    else:
+        anchor=smooth((134-v[:,2])/2)
+        # The broad posterior dome is shallow in the imported model.
+        v[:,1]+=2.7*smooth((v[:,1]+8.5)/8)*smooth((1-v[:,0])/5)
+        v[:,0]+=1.6*smooth((v[:,0]+3)/8)
+        v[:,2]-=1.65*smooth((125-v[:,2])/5)*smooth((-v[:,0]-1)/4)
+    for radius in [1.7,1.5,1.25,1.,.9,.8,.74,.68]:
+        distance,ids=cKDTree(v).query(target)
+        delta=target-v[ids]
+        delta*=np.minimum(1,1.3/np.maximum(distance,1e-6))[:,None]
+        step=radius/3
+        cell=np.floor(v[ids]/step).astype(int)
+        lo=cell.min(0)-10
+        shape=cell.max(0)-lo+11
+        weight=anchor[ids]*np.clip(distance/.5,.15,1)
+        def blend(a):
+            grid=np.zeros(shape)
+            np.add.at(grid,tuple((cell-lo).T),a*weight)
+            return ndi.map_coordinates(ndi.gaussian_filter(grid,3),(v/step-lo-.5).T,order=1)
+        mass=blend(1)+.025
+        v+=.61*anchor[:,None]*np.stack([blend(x)/mass for x in delta.T],1)
+    if name=='heart':
+        t=smooth((initial[:,2]-140.25)/3.6)
+        apex=initial.copy()
+        apex[:,0]=.55*initial[:,0]+.18
+        apex[:,1]=.59*initial[:,1]-1.7
+        apex[:,2]=.85*(initial[:,2]-143)+142.15
+        v+=t[:,None]*(apex-v)
+    elif name=='liver':
+        t=smooth((initial[:,2]-131.7)/2.7)
+        apex=initial.copy()
+        apex[:,0]=.62*initial[:,0]+.45
+        apex[:,1]=.68*initial[:,1]-1.25
+        apex[:,2]=.76*(initial[:,2]-134)+133.4
+        v+=t[:,None]*(apex-v)
+    # Reserve tissue occupied by adjacent structures, including the actual
+    # fitted surfaces, which can differ from their scan labels.
+    avoid=['ribs','spine','cord','cartilage','lungs','heart','liver','kidneys','muscle',
+           'stomach','bowel','pancreas','spleen','esophagus','gallbladder']
+    blocked=np.isin(crop,[ORGAN[k] for k in avoid if k!=name])
+    for fn in neighbours:
+        for i in range(0,len(crop),16):
+            slab=blocked[i:i+16]
+            coords=np.indices(slab.shape).reshape(3,-1).T+[i,0,0]
+            slab |= fn(origin+coords*spacing).reshape(slab.shape)<.16
+    free=~blocked
+    inner=ndi.binary_erosion(free)
+    ids=ndi.distance_transform_edt(~inner,sampling=spacing,return_indices=True,return_distances=False)
+    vectors=(ids-np.indices(crop.shape,dtype='i4'))*spacing[:,None,None,None]
+    for it in range(17):
+        at=((v-origin)/spacing).T
+        delta=np.stack([ndi.map_coordinates(g,at,order=1) for g in vectors],1)
+        size=np.linalg.norm(delta,axis=1)
+        delta*=np.minimum(1,.22/np.maximum(size,1e-6))[:,None]
+        # Average nearby corrections in world space for consistent motion
+        # across connected vessels, UV islands and the two renal display groups.
+        step=.17
+        cell=np.floor(v/step).astype(int)
+        lo=cell.min(0)-6
+        shape=cell.max(0)-lo+7
+        weight=1+5*np.minimum(size/.15,1)
+        def smear(a):
+            grid=np.zeros(shape)
+            np.add.at(grid,tuple((cell-lo).T),a*weight)
+            sigma=3.3 if it<9 else 2.3
+            return ndi.map_coordinates(ndi.gaussian_filter(grid,sigma),(v/step-lo-.5).T,order=1)
+        mass=smear(1)+.001
+        v+=.65*np.stack([smear(a)/mass for a in delta.T],1)
+    # Relax high-frequency changes to edge lengths before the last
+    # clearance check, retaining the original local surface detail.
+    from scipy.sparse import csr_matrix
+    a,b=faces.ravel(),np.roll(faces,1,axis=1).ravel()
+    lengths=np.linalg.norm(initial[a]-initial[b],axis=1)
+    matrix=csr_matrix((1/np.maximum(lengths,.025),(a,b)),shape=(len(v),len(v)))
+    matrix=matrix+matrix.T
+    matrix=matrix.multiply(1/np.maximum(matrix.sum(1),1)).tocsr()
+    for _ in range(14):
+        offset=v-initial
+        v+=.65*(matrix@offset-offset)
+    for it in range(20):
+        cells=np.rint((v-origin)/spacing).astype(int)
+        hit=blocked[tuple(cells.T)]
+        if not hit.any(): break
+        src=np.unique(cells[hit],axis=0)
+        if it>=12:
+            # Move the remaining contacts toward the nearest clear cell.
+            selected=tuple(cells[hit].T)
+            v[hit]=origin+ids[(slice(None),*selected)].T*spacing
+            break
+        dist,idx=cKDTree(origin+src*spacing).query(v,k=list(range(1,min(8,len(src))+1)),distance_upper_bound=.46)
+        weight=np.maximum(1-dist/.46,0)**2
+        shifts=vectors[(slice(None),*src.T)].T
+        shift=(weight[:,:,None]*shifts[np.minimum(idx,len(src)-1)]).sum(1)
+        v+=.55*shift/np.maximum(weight.sum(1,keepdims=True),.45)
+    print(name,'contacts',blocked[tuple(np.rint((v-origin)/spacing).astype(int).T)].sum())
+    return v
+
+
+
+def balance_kidneys(v,labels,neighbours):
+    # Center the renal pair about the lumbar midline (x about -0.1 cm).
+    # Taper to zero at the vascular bridge and distal ureters. Keep z fixed.
+    spacing=STEP*SIZE/10
+    origin=(LOW+.5*STEP-CENTER)*SIZE/10
+    def ramp(x):
+        u=np.clip(x,0,1)
+        return u*u*(3-2*u)
+    x,y,z=v.T
+    dx=np.where(x<0,-.27,.12)*ramp((abs(x)-1.55)/1.85)*ramp((z-111.8)/2.4)
+    avoid=['ribs','spine','cord','cartilage','lungs','heart','liver','muscle',
+           'stomach','bowel','pancreas','spleen','esophagus','gallbladder']
+    excluded=[ORGAN[k] for k in avoid]
+    # Blend toward zero around contacts, sharing a displacement across UV seams.
+    for _ in range(14):
+        p=v.copy()
+        p[:,0]+=dx
+        hit=np.isin(labels[tuple(np.rint((p-origin)/spacing).astype(int).T)],excluded)
+        for field in neighbours:
+            hit |= field(p)<.12
+        hit &= abs(dx)>1e-6
+        if not hit.any():
+            break
+        dist=cKDTree(v[hit]).query(v,distance_upper_bound=.85)[0]
+        dx*=.55+.45*ramp(dist/.85)
+    dx[hit]=0
+    v[:,0]+=dx
+    print('lateral adjustment mm',np.percentile(dx*10,[5,25,50,75,95]))
+    return v
+
+
+
+def level_kidneys(v,labels,neighbours):
+    # Preserve the hilar connections and taper into the upper ureters.
+    spacing=STEP*SIZE/10
+    origin=(LOW+.5*STEP-CENTER)*SIZE/10
+    def ramp(x):
+        u=np.clip(x,0,1)
+        return u*u*(3-2*u)
+    x,y,z=v.T
+    weight=ramp((abs(x)-1.4)/2.25)*ramp((z-110.6)/3)
+    dz=np.where(x<0,.38,-1.24*(.65+.35*ramp((z-113)/3)))*weight
+    excluded=[ORGAN[k] for k in ('ribs','spine','cord','cartilage','lungs','heart','liver','muscle',
+              'stomach','bowel','pancreas','spleen','esophagus','gallbladder')]
+    # Move in small increments and taper motion around restricted areas.
+    motion=np.ones(len(v))
+    for _ in range(12):
+        step=dz*motion/12
+        for attempt in range(9):
+            p=v.copy()
+            p[:,2]+=step+np.sign(step)*.015
+            hit=np.isin(labels[tuple(np.rint((p-origin)/spacing).astype(int).T)],excluded)
+            for field in neighbours:
+                hit |= field(p)<.10
+            hit &= abs(step)>1e-10
+            if not hit.any(): break
+            dist=cKDTree(v[hit]).query(v,distance_upper_bound=.85)[0]
+            scale=.32+.68*ramp(dist/.85)
+            motion*=scale
+            step*=scale
+        step[hit]=0
+        v[:,2]+=step
+    return v
+
+
+def update_fit(source,out,labels,requested):
+    """Use the finished lung surfaces as fixed constraints for the other organs.
+    An individual rebuild may read its neighbours but must never rewrite them.
+    """
+    pancreas=gzip.decompress((OUT/'pancreas-detail.bin').read_bytes())
+    n,m=map(int,np.frombuffer(pancreas,'<u4',2))
+    pancreas_field=volume(np.frombuffer(pancreas,'<f4',3*n,8).reshape(-1,3),
+                          np.frombuffer(pancreas,'<u2',m,8+22*n).reshape(-1,3).astype(int))
+    fields=[volume(*read_detail('lungs',source)[:2])]
+    for name in ('heart','liver','kidneys'):
+        v,f,ind,offsets,d=read_detail(name,source)
+        if name not in requested:
+            if name!='kidneys':
+                fields.append(volume(v,f))
+            continue
+        neighbours=fields[:] if name!='kidneys' else fields[-1:]
+        if name!='heart': neighbours.append(pancreas_field)
+        v=conform(name,v,labels,neighbours,f)
+        if name=='kidneys':
+            v=balance_kidneys(v,labels,neighbours)
+            v=level_kidneys(v,labels,neighbours)
+        print(name,'inside neighbours',[(fn(v)<0).sum() for fn in neighbours])
+        if name!='kidneys':
+            fields.append(volume(v,f))
+        normal=trimesh.Trimesh(v,f,process=False).vertex_normals
+        for a,m,k in offsets:
+            ids=ind[:m]
+            ind=ind[m:]
+            d[a:a+m*12]=v[ids].astype('<f4').tobytes()
+            a+=m*16+k*4
+            d[a:a+m*6]=np.rint(normal[ids]*32767).astype('<i2').tobytes()
+        (out/(name+'-detail.bin')).write_bytes(gzip.compress(d,3,mtime=0))
+
+
+if __name__=='__main__':
+    assert SEX=='female'
+    labels = np.load(CACHE/'tissues.npz')['organ']
+    parts = segmented()
+    requested = set(sys.argv[2:] or SHELLS)
+    adjacent = []
+    for name in SHELLS:
+        if name in requested:
+            build(name,Path(sys.argv[1]),parts,labels,adjacent)
+        elif name in ('heart','liver') and 'lungs' in requested:
+            # For a lung-only build, use the currently installed neighbours.
+            raw = gzip.decompress((OUT/(name+'-detail.bin')).read_bytes())
+            a = 4 + int.from_bytes(raw[:4],'little')
+            [(title,n,m)],_ = json.loads(raw[4:a])
+            vertices = np.frombuffer(raw,'<f4',n*3,a).reshape(-1,3)
+            triangles = np.frombuffer(raw,'<u4',m,a+n*12).reshape(-1,3)
+            adjacent.append(volume(vertices,triangles))
+    if requested & {'heart','liver','kidneys'}:
+        update_fit(OUT,OUT,labels,requested)

@@ -17,6 +17,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
+import shaft_veins
 import follow
 import resting
 from resting import CM, PRESETS, ROOT
@@ -46,6 +47,7 @@ def between(a, b, t):
 
 def work_out():
     from jason import SKIN, is_
+    from pelvic_vessels import MOVING, STATIC, anchor_motion, jobs
     from mesh import finer, normals_of
     presets = json.loads(PRESETS.read_text())
     built = json.loads(resting.BUILT.read_text())
@@ -93,6 +95,8 @@ def work_out():
             if np.percentile(gap, 95) > 0.15:
                 raise SystemExit('The body in the app was built with another shape than expected. Run: npm run data:male')
         moved[:, a:a + n] = change
+        if texture == "groin":
+            shaft = app[a:a+n], faces[b//3:(b+m)//3], uv[a:a+n], change
         tilt = normals[a:a + n][used] + turn[:, ids[used]]
         out.append(('skin', number, used, change[:, used], tilt / np.maximum(np.linalg.norm(tilt, axis=2), 1e-9)[..., None]))
     skin = np.concatenate([np.arange(a, a + n) for _, _, a, n, _, _, t in parts if t in ('groin', 'torso')])
@@ -110,15 +114,18 @@ def work_out():
     # The inside of the penis follows its bones, in any shape.
     shift, own_skin = shifts[0], model['body_quads'][is_(model, 'Torso', 'Legs', 'Jason')]
     bare = [resting.rest(points, line, share, girth, shapes, hooded, s)[0][own_skin][:, [[0, 1, 2], [0, 2, 3]]].reshape(-1, 3, 3) for s in steps]
+    feeders = {title+' '+kind: source for _,title,_,art,vein,_ in jobs()
+               for kind,source in [('arteries',art),('veins',vein)]}
+    trunks = {}
     for name, wanted in INSIDE.items():
-        parts, inner, *_ = layer(name)
-        for number, (organ, title, a, n, *_) in enumerate(parts):
+        parts, inner, triangles, *_ = layer(name)
+        for number, (organ, title, a, n, b, m, *_) in enumerate(parts):
             if wanted and not any(w in title for w in wanted):
                 continue
             # The pudendal trunks are anchored in the pelvis in both CT builds.
-            if name == 'vessels' and 'internal pudendal' in title:
+            if name == 'vessels' and ('internal pudendal' in title or title.startswith(STATIC) or title == shaft_veins.TITLE):
                 continue
-            if name == 'organs' or (name == 'vessels' and 'of penis' in title):
+            if name == 'organs' or (name == 'vessels' and ('of penis' in title or title.startswith(MOVING))):
                 here = inner[a:a + n]
                 goals = [follow.seated((follow.in_app(here, built, s, shift) - shift) / CM, skin_now) * CM + shift for s, skin_now in zip(steps, bare)]
                 change = np.stack(goals) - here
@@ -127,6 +134,11 @@ def work_out():
                     # Depth in cm from the fitted pelvic origin, toward the front.
                     blend = np.clip((-here[:, 1] - 9.0) / 2.6, 0, 1)
                     change *= (blend**2 * (3 - 2 * blend))[:, None]
+                    faces = triangles[b//3:(b+m)//3]
+                    if title.startswith(MOVING):
+                        anchor_motion(here, faces, change, *trunks[feeders[title]])
+                    else:
+                        trunks[title] = here, faces, change
                 used = np.flatnonzero(np.linalg.norm(change, axis=2).max(0) > 0.005)
                 if len(used):
                     out.append((name, number, used, change[:, used], None))
@@ -138,6 +150,7 @@ def work_out():
             used = np.flatnonzero(np.linalg.norm(change, axis=2).max(0) > 0.02)
             if len(used):
                 out.append((name, number, used, change[:, used], None))
+    out.append(shaft_veins.append(OUT, *shaft, trunks[shaft_veins.SOURCE]))
     scale = max(np.abs(c).max(initial=0) for *_, c, _ in out) / 32767 or 1
     header, blobs = [], []
     for name, number, used, change, tilt in out:

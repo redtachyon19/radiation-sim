@@ -226,6 +226,10 @@ def anatomy(tissue, only=None):
                 p, f = contour(field, 0.5, STEP, LOW + (np.array([s.start for s in box]) - 3) * STEP)
                 p, f = simplify(p, f, 4000)
                 out.append(('cord', 'Spinal cord', p, outward(p, f), None))
+            if name == 'vessels' and SEX == 'female':
+                from perfusion import branches, refine_trunks
+                out = list(refine_trunks(out))
+                out.extend(branches(tuple(out)))
             save_layer(name, out, pool.map(fiber_part, [(o[2], o[3], p[1], p[2], belly) for o, p in zip(out, mine)], chunksize=4) if name == 'muscles' else None)
 
 

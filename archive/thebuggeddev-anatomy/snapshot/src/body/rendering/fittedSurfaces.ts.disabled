@@ -1,0 +1,124 @@
+import { BufferAttribute, BufferGeometry, DoubleSide, MeshPhysicalMaterial, SRGBColorSpace, TextureLoader } from 'three';
+import maleBowel from '../data/male/bowel-detail.bin?url';
+import bowel from '../data/female/bowel-detail.bin?url';
+import stomach from '../data/female/stomach-detail.bin?url';
+import spleen from '../data/female/spleen-detail.bin?url';
+import brain from '../data/female/brain-detail.bin?url';
+import heart from '../data/female/heart-detail.bin?url';
+import liver from '../data/female/liver-detail.bin?url';
+import lungs from '../data/female/lungs-detail.bin?url';
+import kidneys from '../data/female/kidneys-detail.bin?url';
+
+const urls = {bowel, stomach, spleen, brain, brainstem: brain, heart, liver, lungs, kidneys};
+export type FittedOrgan = keyof typeof urls;
+export const isFittedOrgan = (key: string): key is FittedOrgan => Object.hasOwn(urls,key);
+
+type Surface = {
+  organ: FittedOrgan;
+  positions: Float32Array; indices: Uint32Array; uv: Uint16Array;
+  normals: Int16Array; images: Blob[];
+};
+
+// Retain the GLB's UVs, source triangles and seam-matched shading normals.
+export function readSurfaces(organ: FittedOrgan, buffer: ArrayBuffer) {
+  const size = new DataView(buffer).getUint32(0,true);
+  const [header,lengths]: [[string,number,number][],number[]] =
+    JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,4,size)));
+  let at = 4 + size;
+  const result = new Map<string,Surface>();
+  const images: Blob[] = [];
+  for (const [title,n,m] of header) {
+    const positions = new Float32Array(buffer,at,n*3);
+    at += n*12;
+    const indices = new Uint32Array(buffer,at,m);
+    at += m*4;
+    const uv = new Uint16Array(buffer,at,n*2);
+    at += n*4;
+    const normals = new Int16Array(buffer,at,n*3);
+    at += n*6 + (n%2)*2;
+    result.set(title,{organ,positions,indices,uv,normals,images});
+  }
+  for (const length of lengths) {
+    const data = new Uint8Array(buffer,at,length);
+    images.push(new Blob([data],{type:data[0]===255?'image/jpeg':'image/webp'}));
+    at += length;
+  }
+  if (at !== buffer.byteLength) throw Error('Unexpected surface data for '+organ);
+  return result;
+}
+
+const loaded = new Map<string, Promise<Map<string,Surface>>>();
+export function loadSurfaces(id: FittedOrgan, sex: 'female' | 'male' = 'female'): Promise<Map<string,Surface>> {
+  if (sex === 'male' && id !== 'bowel') throw Error('No fitted male surface for '+id);
+  const url = sex === 'male' ? maleBowel : urls[id];
+  // One continuous donor surface, two independently visible display groups.
+  if (id === 'brainstem') return loadSurfaces('brain');
+  const cached = loaded.get(url);
+  if (cached) return cached;
+  const request = fetch(url).then(async response => {
+    if (!response.ok || !response.body) throw Error('Surface unavailable for '+id);
+    const bytes = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    return readSurfaces(id,bytes);
+  }).catch(error => { loaded.delete(url); throw error; });
+  loaded.set(url, request);
+  return request;
+}
+
+export function surfaceGeometry(data: Surface) {
+  const g = new BufferGeometry();
+  g.setAttribute('position',new BufferAttribute(data.positions,3));
+  g.setIndex(new BufferAttribute(data.indices,1));
+  g.setAttribute('uv',new BufferAttribute(data.uv,2,true));
+  g.setAttribute('normal',new BufferAttribute(data.normals,3,true));
+  return g;
+}
+
+async function textures(images: Blob[]) {
+  const loader = new TextureLoader();
+  return Promise.all(images.map(async (image,i) => {
+    const url = URL.createObjectURL(image);
+    try {
+      const texture = await loader.loadAsync(url);
+      texture.flipY = false;
+      if (i === 0) texture.colorSpace = SRGBColorSpace;
+      return texture;
+    } finally { URL.revokeObjectURL(url); }
+  }));
+}
+
+// Share maps across lobes in one scene, with independent material lifetimes.
+const scenes = new WeakMap<object, Map<Blob[],ReturnType<typeof textures>>>();
+export async function surfaceMaterialFor(scene: object, data: Surface) {
+  const cache = scenes.get(scene) ?? new Map<Blob[],ReturnType<typeof textures>>();
+  scenes.set(scene,cache);
+  if (!cache.has(data.images)) cache.set(data.images,textures(data.images).catch(error => {
+    cache.delete(data.images);
+    throw error;
+  }));
+  const [map,normalMap,roughnessMap] = await cache.get(data.images)!;
+  const material = new MeshPhysicalMaterial({
+    map, normalMap:normalMap ?? null, roughnessMap:roughnessMap ?? null,
+    roughness:roughnessMap ? .72 : .43, clearcoat:.19,
+    clearcoatRoughness:.36, side:DoubleSide, envMapIntensity:.3,
+  });
+  if (data.organ === 'spleen') material.color.set(0x9688e9);
+  if (data.organ === 'stomach') material.color.set(0xffe2ed);
+  material.normalScale.setScalar(.48);
+  return material;
+}
+
+// Move only the display copies of enclosed structures into their new shells.
+// The scan and source segmentations retain their original coordinates.
+export function fittedInterior(title: string, geometry: BufferGeometry) {
+  if (title === 'White matter structure of cerebral hemisphere') {
+    return geometry.clone().translate(0,1.25,-172).scale(.86,.86,.81).translate(0,-1.25,172);
+  }
+  const cardiac = /papillary muscle|valve/i.test(title);
+  if (!cardiac && !/renal pyramids|renal pelvis and calyces/i.test(title)) return;
+  const right = title.startsWith('Right');
+  const center = cardiac ? [2,-2,137.6] : right ? [-5.25,-2.75,116.8] : [5.1,-2.35,118.1];
+  const dest = cardiac ? [1.65,-2.35,137.7] : right ? [-5.13,-2.9,117.19] : [5.32,-2.4,117.4];
+  const scale = cardiac ? .77 : right ? .76 : .86;
+  return geometry.clone().translate(-center[0],-center[1],-center[2])
+    .scale(scale,scale,scale).translate(dest[0],dest[1],dest[2]);
+}

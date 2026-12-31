@@ -16,9 +16,9 @@ span:nth-of-type(even){left:51.5%}span:nth-of-type(n+3){top:52%}
 p{color:#afbdcb;margin:10px 3vw}small{color:#98acbd}
 @media(max-width:650px){button,span{font-size:12px}button{padding:5px 8px}}
 </style>
-<header><h1>Organ materials</h1><section><label>Rotate <input type="range" id="rotation" min="-180" max="180" value="0"></label><button id="base">Original shading</button><button id="images">Fitted textures</button></section></header>
+<header><h1>Organ materials</h1><section><label>Rotate <input type="range" id="rotation" min="-180" max="180" value="0"></label><button id="base">Plain shading</button><button id="images">Tissue textures</button></section></header>
 <nav></nav>
-<label id="compare" hidden style="margin:0 3vw 12px"><input type="checkbox" id="original"> Show original pancreas shape for comparison</label><main><canvas></canvas><span></span><span></span><span></span><span></span></main>
+<main><canvas></canvas><span></span><span></span><span></span><span></span></main>
 <p id="note" role="status">Loading anatomy…</p>
 <script type="module">
 import * as T from 'three';
@@ -26,14 +26,13 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { organSurface, coronaryDistance, profile } from '/src/body/rendering/organSurface.ts';
 import { surfaceMaterial } from '/src/body/rendering/surface.ts';
 import { TissueMaps } from '/src/body/rendering/tissueMaps.ts';
-import originalURL from '/src/body/data/female/pancreas-original.bin?url';
-import { fittedPancreas, tissueNormals } from '/src/body/rendering/organDetail.ts';
-import { applySurface, loadSurfaces, surfaceGeometry } from '/src/body/rendering/fittedSurfaces.ts';
 import { loadLayer } from '/src/body/load.ts';
 import { ORGANS } from '/src/body/model/organs.ts';
 import { studioLights } from '/src/body/rendering/studio.ts';
 const groups = {
   'Core organs':['heart','liver','lungs','kidneys'],
+  'Bowel comparison':['maleBowel','bowel','stomach','spleen'],
+  'Abdomen':['bowel','stomach','spleen','pancreas'],
   'Digestion':['stomach','bowel','pancreas','gallbladder'],
   'Other organs':['brain','spleen','bladder','uterus'],
   'Glands and tissues':['thyroid','salivary','ovaries','tongue']
@@ -51,32 +50,8 @@ maker.dispose(); room.dispose();
 const [organs,vessels]=await Promise.all(['organs','vessels'].map(l=>loadLayer('female',l)));
 renderer.setScissorTest(true);
 const charts=new Map();
-const shells=new Map(await Promise.all(groups['Core organs'].map(async id=>[id,await loadSurfaces(id)])));
-const detail=await fittedPancreas();
-const compare=document.querySelector('#original');
-let originalGeometry;
-compare.onchange=async()=>{
-  if(compare.checked && !originalGeometry){
-    compare.disabled=true;
-    try {
-      const response=await fetch(originalURL);
-      if(!response.ok)throw Error('Original surface unavailable');
-      const data=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-      const n=detail.geometry.attributes.position.count;
-      if(data.byteLength!==n*18)throw Error('Mismatched surface data');
-      const positions=new Float32Array(data,0,n*3);
-      const normals=tissueNormals(positions,new Int16Array(data,12*n,n*3));
-      originalGeometry=detail.geometry.clone();
-      originalGeometry.setAttribute('position',new T.BufferAttribute(positions,3));
-      originalGeometry.setAttribute('normal',new T.BufferAttribute(normals,3));
-      originalGeometry.computeBoundingSphere();
-    }catch(e){compare.checked=false;error=e.message}
-    finally{compare.disabled=false}
-  }
-  render();
-};
-detail.material.envMap=environment.texture;
-let current=location.hash==='#pancreas'?'Digestion':'Core organs', photos=true, frame=0;
+const maleBowel=(await loadLayer('male','organs')).filter(piece=>piece.organ==='bowel');
+let current=location.hash==='#bowel'?'Bowel comparison':location.hash==='#abdomen'?'Abdomen':location.hash==='#brain'?'Other organs':location.hash==='#pancreas'?'Digestion':'Core organs', photos=true, frame=0;
 const maps=new TissueMaps(()=>{if(!frame)frame=requestAnimationFrame(render)});
 function chart(id){
   if(charts.has(id))return charts.get(id);
@@ -84,14 +59,14 @@ function chart(id){
   group.rotation.x=-Math.PI/2;
   scene.add(group,studioLights(0));
   scene.background=new T.Color(0x202832);
-  for(const piece of organs.filter(p=>p.organ===id && (id!=='kidneys'||profile(p)))){
+  for(const piece of id==='maleBowel'?maleBowel:organs.filter(p=>(p.organ===id || (id==='brain' && p.organ==='brainstem')) && (id!=='kidneys'||profile(p)))){
     const g=new T.BufferGeometry();
     g.setAttribute('position',new T.BufferAttribute(piece.positions,3));
     g.setIndex(new T.BufferAttribute(piece.indices,1));
     g.computeVertexNormals();
     const materials=[false,true].map(mapped=>{
-      const m=organSurface(piece,g)??surfaceMaterial(id)??new T.MeshStandardMaterial();
-      m.color.set(ORGANS[id].color);
+      const m=organSurface(piece,g)??surfaceMaterial(piece.organ)??new T.MeshStandardMaterial();
+      m.color.set(ORGANS[piece.organ].color);
       m.side=T.DoubleSide;m.envMap=environment.texture;m.envMapIntensity=.3;
       if(mapped)maps.apply(piece,m);
       return m;
@@ -99,15 +74,6 @@ function chart(id){
     if(g.hasAttribute('gap'))g.setAttribute('gap',coronaryDistance(piece.positions,vessels));
     const mesh=new T.Mesh(g,materials[0]);
     mesh.userData.options=materials;
-    const shell=shells.get(id)?.get(piece.title);
-    if(shell){
-      mesh.userData.geometry=[g,surfaceGeometry(shell)];
-      applySurface(id,materials[1]);
-    }
-    if(piece.title==='Pancreas'){
-      mesh.userData.geometry=[g,detail.geometry];
-      materials[1]=detail.material;
-    }
     group.add(mesh);
   }
   const bounds=new T.Box3().setFromObject(group),size=bounds.getSize(new T.Vector3());
@@ -120,8 +86,6 @@ function chart(id){
 }
 function render(){
   frame=0;
-  document.querySelector('#compare').style.display=current==='Digestion' && photos?'block':'none';
-  const reference=current==='Digestion' && photos && compare.checked && !!originalGeometry;
   for(const b of document.querySelectorAll('button'))b.setAttribute('aria-pressed',b.id?photos===(b.id==='images'):b.textContent===current);
   groups[current].forEach((id,i)=>{
     const {scene,group,camera,front}=chart(id);
@@ -129,15 +93,14 @@ function render(){
     camera.lookAt(0,0,0);
     for(const mesh of group.children){
       mesh.material=mesh.userData.options[Number(photos)];
-      if(mesh.userData.geometry)mesh.geometry=reference?originalGeometry:mesh.userData.geometry[Number(photos)];
-      else if(id==='pancreas')mesh.visible=!reference;
     }
     const x=i%2*780,y=i<2?600:0;
     renderer.setViewport(x,y,778,598);renderer.setScissor(x,y,778,598);
     renderer.render(scene,camera);
-    document.querySelectorAll('span')[i].textContent=id==='pancreas'&&photos?(reference?'Pancreas · Original':'Pancreas · Panam'):id==='kidneys'?'Kidneys':ORGANS[id].name;
+    document.querySelectorAll('span')[i].textContent=id==='maleBowel'?'Male · Pelvic bowel':id==='bowel'?(current==='Bowel comparison'?'Female · Full bowel':'Small and large intestines'):id==='kidneys'?'Kidneys':ORGANS[id].name;
   });
-  note.textContent=error||(current==='Core organs' && photos?'Fitted female surfaces with detail from thebuggeddev/anatomy. Rotate to inspect all four organs.':current==='Digestion' && photos && reference?'Original proportions at the same camera scale. The separate Panam duct is hidden in this reference view.':current==='Digestion' && photos?'The pancreas uses a fitted surface from thebuggeddev/anatomy with its matching color, normal and roughness maps. The pancreatic duct remains separate.':'Same camera and lighting in both views. Each organ group is scaled separately for inspection.');
+  note.textContent=error||'Original segmented anatomy. Rotate to inspect the surfaces or compare plain shading with tissue textures.';
+
 }
 for(const key in groups){
   const button=document.createElement('button');

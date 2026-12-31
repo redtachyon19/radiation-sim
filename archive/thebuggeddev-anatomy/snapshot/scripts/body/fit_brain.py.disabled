@@ -1,0 +1,134 @@
+"""Fit the full brain GLB to the female cranial cavity.
+node decode-organ.mjs PATH/brain.glb SCRATCH/brain
+SEX=female python3 fit_brain.py SCRATCH/brain
+"""
+from pathlib import Path
+import sys
+import gzip
+import json
+import numpy as np
+from scipy import ndimage as ndi
+from scipy.spatial import cKDTree
+import trimesh
+from organ_detail import LOW, STEP, SIZE, CENTER, ORGAN, CACHE, SEX, OUT
+
+def parts(layer,keys):
+ d=gzip.decompress((OUT/(layer+'.bin')).read_bytes())
+ a=int.from_bytes(d[:4],'little')+4
+ h=json.loads(d[4:a])
+ xyz=np.frombuffer(d,'<u2',3*h['vertices'],a).reshape(-1,3)*h['scale']+h['origin']
+ idx=np.frombuffer(d,'<u2',h['indices'],a+6*h['vertices'])
+ return {n:(xyz[i:i+m],idx[j:j+k].reshape(-1,3)) for o,n,i,m,j,k,*_ in h['parts'] if o in keys}
+
+def surfaces():
+    outer = ('gyrus','gyri','temporal','lobule','lobes','occipital lobe','cerebellum')
+    return {k:v for k,v in parts('organs',['brain']).items()
+            if "cingulate" not in k and any(word in k.lower() for word in outer)}
+
+def fit(v):
+    from scipy.spatial.transform import Rotation
+    # The source's sagittal fissure is oblique to the GLB axes.
+    v=Rotation.from_euler('zx',[15,-6],degrees=True).apply(v-[-.05,-1.28,170.3])+[-.05,-1.28,170.5]
+    spacing=STEP*SIZE/10
+    origin=(LOW+.5*STEP-CENTER)*SIZE/10
+    box=np.floor(([[-10,-12,159],[10,10,180]]-origin)/spacing).astype(int)
+    origin+=box[0]*spacing
+    labels=np.load(CACHE/'tissues.npz')['organ'][tuple(map(slice,*box))]
+    skull=labels==ORGAN['skull']
+    # Include the cerebral fluid spaces between gyri when estimating
+    # the outer contour. Limit the inferior end to the medulla.
+    tissue=np.isin(labels,[ORGAN['brain'],ORGAN['brainstem']])
+    mask=ndi.binary_fill_holes(ndi.binary_closing(tissue,iterations=3))
+    target=origin+np.argwhere(mask & ~ndi.binary_erosion(mask))*spacing
+    # Keep a physical margin around the actual rendered skull as well as
+    # the bone voxels. Sample all faces, including the cranial floor.
+    shell=np.zeros_like(mask)
+    for points,tri in parts('skeleton',['skull']).values():
+        if points[:,2].max()<161: continue
+        samples=trimesh.remesh.subdivide_to_size(points,tri.astype(int),max_edge=.11,max_iter=8)[0]
+        q=np.rint((samples-origin)/spacing).astype(int)
+        q=q[((q>=0)&(q<shell.shape)).all(1)]
+        shell[tuple(q.T)]=True
+    dist=ndi.distance_transform_edt(~(skull|shell),sampling=spacing)
+    allowed=mask & (dist>.24)
+    ids=ndi.distance_transform_edt(~allowed,sampling=spacing,return_distances=False,return_indices=True)
+    delta=(ids-np.indices(mask.shape,dtype='i4'))*spacing[:,None,None,None]
+    def move(src,shift,width,weights):
+        step=width/3
+        cell=np.floor(src/step).astype(int)
+        lo=cell.min(0)-9
+        shape=cell.max(0)-lo+10
+        def smooth(values):
+            grid=np.zeros(shape)
+            np.add.at(grid,tuple((cell-lo).T),values*weights)
+            return ndi.map_coordinates(ndi.gaussian_filter(grid,3),(v/step-lo-.5).T,order=1)
+        return np.stack([smooth(a) for a in shift.T],1)/(smooth(1)+.01)[:,None]
+    for width in [1.5,1.25,1.,.8,.65]:
+        r,i=cKDTree(v).query(target)
+        shift=(target-v[i])*np.minimum(1,1.35/np.maximum(r,1e-6))[:,None]
+        v+=.68*move(v[i],shift,width,np.clip(r/.55,.15,1))
+    for width in [1.1]*4+[.75]*5+[.48]*5+[.31]*4:
+        q=((v-origin)/spacing).T
+        shift=np.stack([ndi.map_coordinates(a,q,order=1) for a in delta],1)
+        r=np.linalg.norm(shift,axis=1)
+        shift*=np.minimum(1,.34/np.maximum(r,1e-6))[:,None]
+        v+=.72*move(v,shift,width,1+4*np.minimum(r/.18,1))
+    # Lift the small patch above the sphenoid ridge on the cranial floor.
+    u=(v-[1.7,-4.15,168.45])/[1.25,1.4,1.65]
+    v[:,2]+=1.20*np.exp(-.5*np.sum(u*u,axis=1))
+    # Keep the lower surface within the cranial tissue envelope. Include
+    # CSF in the allowed space and leave all other scan labels unchanged.
+    safe=(tissue | (labels==ORGAN['csf'])) & (dist>.16)
+    inner=ndi.binary_erosion(safe)
+    near=ndi.distance_transform_edt(~inner,sampling=spacing,return_distances=False,return_indices=True)
+    for _ in range(12):
+        cells=np.rint((v-origin)/spacing).astype(int)
+        hit=~safe[tuple(cells.T)]
+        if not hit.any(): break
+        src=np.unique(cells[hit],axis=0)
+        to=near[(slice(None),*src.T)].T
+        dif=(to-src)*spacing
+        r,i=cKDTree(origin+src*spacing).query(v,k=list(range(1,min(len(src),8)+1)),distance_upper_bound=.55)
+        w=np.maximum(0,1-r/.55)**2
+        offset=(w[:,:,None]*dif[np.minimum(i,len(src)-1)]).sum(1)
+        v+=.48*offset/np.maximum(w.sum(1,keepdims=True),.4)
+    print('coverage', (cKDTree(v).query(target)[0]<.5).mean())
+    print('bone clearance',np.percentile(ndi.map_coordinates(dist,((v-origin)/spacing).T,order=1),[0,1,50]))
+    print('tissue',np.mean(tissue[tuple(np.rint((v-origin)/spacing).astype(int).T)]))
+    return v
+
+
+def build(folder):
+    # Rotate from donor glTF axes into the scan (posterior +Y, superior +Z).
+    xyz=np.fromfile(folder/'pos','<i2').reshape(-1,4)[:,[2,0,1]].astype(float)/32767
+    faces=np.fromfile(folder/'faces','<u4').reshape(-1,3)
+    uv=np.fromfile(folder/'uv','<u2').reshape(-1,2)
+    points,ids=np.unique(xyz,axis=0,return_inverse=True)
+    ids=ids.ravel()
+    v=fit(points*[7.65,7.75,7.8]+[-.05,-1.28,170.3])
+    normals=trimesh.Trimesh(v,ids[faces],process=False).vertex_normals
+    outer=surfaces()
+    for title,part in parts('organs',['brainstem']).items():
+        if title in ('Pons','Medulla oblongata'):
+            outer[title]=part
+    centers=v[ids[faces]].mean(1)
+    names=list(outer)
+    owner=np.repeat(np.arange(len(names)),[len(outer[k][0]) for k in names])
+    nearest=cKDTree(np.vstack([outer[k][0] for k in names])).query(centers)[1]
+    groups=owner[nearest]
+    chunks,meta=[],[]
+    for i,title in enumerate(names):
+        keep,index=np.unique(faces[groups==i],return_inverse=True)
+        if not len(keep): continue
+        meta.append([title,len(keep),index.size])
+        chunks.extend([v[ids[keep]].astype('<f4').tobytes(),index.astype('<u4').tobytes(),
+                       uv[keep].tobytes(),np.rint(normals[ids[keep]]*32767).astype('<i2').tobytes()])
+    images=[(folder/(slot+'.webp')).read_bytes() for slot in ('color','normal','rm')]
+    header=json.dumps([meta,list(map(len,images))]).encode()
+    header+=b' '*(-len(header)%4)
+    payload=len(header).to_bytes(4,'little')+header+b''.join(c+b' '*(-len(c)%4) for c in chunks)+b''.join(images)
+    (OUT/'brain-detail.bin').write_bytes(gzip.compress(payload,3,mtime=0))
+
+if __name__=='__main__':
+    assert SEX=='female'
+    build(Path(sys.argv[1]))

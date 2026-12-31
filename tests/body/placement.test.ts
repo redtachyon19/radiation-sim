@@ -1,11 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { expect, it } from 'vitest';
-import { pieces, pelvis, woman } from '../../scripts/body/read.ts';
+import { pieces, pelvis } from '../../scripts/body/read.ts';
 import { cutLayer, OUTSIDE, readAnatomy, type Layer } from '../../src/body/model/anatomy.ts';
 import { organIndex } from '../../src/body/model/organs.ts';
 import { applyPreset, readPresets } from '../../src/body/model/presets.ts';
-import { readPancreas } from '../../src/body/rendering/organDetail.ts';
 
 const maleFile = (name: string) => {
   const data = gunzipSync(readFileSync(new URL('../../src/body/data/male/' + name + '.bin', import.meta.url)));
@@ -83,31 +82,4 @@ it('keeps the distal branches joined to the pudendal trunks through every pose',
       }
     }
   }
-});
-
-it('keeps the fitted female pancreas and its three maps aligned with the segmented grid', () => {
-  const data = gunzipSync(readFileSync(new URL('../../src/body/data/female/pancreas-detail.bin', import.meta.url)));
-  const {positions, faces, images} = readPancreas(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength) as ArrayBuffer);
-  expect(images.every(image => image.size > 0)).toBe(true);
-  expect(faces.every(i => i < positions.length / 3)).toBe(true);
-  expect(pieces('female', 'organs').some(piece => piece.title === 'Pancreatic duct')).toBe(true);
-  const cuts = new Map<number, Layer>();
-  const counts = new Map<number, number>();
-  function check(x: number, y: number, z: number) {
-    const k = Math.floor((z - woman.z0) / woman.dz);
-    if (!cuts.has(k)) cuts.set(k, cutLayer({anatomy: woman}, z));
-    const l = cuts.get(k)!;
-    const label = l.organ[Math.floor((y-l.y0)/l.d)*l.nx + Math.floor((x-l.x0)/l.d)];
-    counts.set(label, (counts.get(label) ?? 0) + 1);
-  }
-  for (let i = 0; i < positions.length; i += 3) check(positions[i],positions[i+1],positions[i+2]);
-  for (let i = 0; i < faces.length; i += 3) {
-    const center = (j: number) => (positions[3*faces[i]+j]+positions[3*faces[i+1]+j]+positions[3*faces[i+2]+j])/3;
-    check(center(0),center(1),center(2));
-  }
-  expect(counts.get(organIndex('pancreas'))).toBeGreaterThan(.95*(positions.length+faces.length)/3);
-  // Blood supply may cross the surface. Adjacent organs must not.
-  const allowed = new Set([organIndex('pancreas'), organIndex('arteries'), organIndex('veins')]);
-  expect([...counts.keys()].filter(label => !allowed.has(label))).toEqual([]);
-  expect(counts.has(OUTSIDE)).toBe(false);
 });

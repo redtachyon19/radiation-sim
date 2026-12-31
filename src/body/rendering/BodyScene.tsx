@@ -1,5 +1,3 @@
-import { applySurface, isFittedOrgan, loadSurfaces, surfaceGeometry } from './fittedSurfaces.ts';
-import { fittedPancreas } from './organDetail.ts';
 import { TissueMaps, isBone, type BoneFinish } from './tissueMaps.ts';
 import { coronaryDistance, organSurface } from './organSurface.ts';
 import { studioLights } from './studio';
@@ -229,22 +227,15 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
     for (const name of wanted) {
       if (asked.current.has(name)) continue;
       asked.current.add(name);
-      loadLayer(sex, name).then(async (pieces) => {
+      loadLayer(sex, name).then((pieces) => {
         if (stage.current !== s) return;
-        const detail = lit && sex === 'female' && pieces.some(p => p.title === 'Pancreas')
-          ? await fittedPancreas().catch(error => { console.warn('Using segmented pancreas', error); return null; })
-          : null;
-        if (stage.current !== s) {
-          if (detail) { detail.geometry.dispose(); disposeMaterial(detail.material); }
-          return;
-        }
         pieces.forEach((piece, part) => {
           // The loaded points are shared between views, so a body that moves gets its own.
           const own = sex === 'male' ? { ...piece, positions: piece.positions.slice(), normals: piece.normals && piece.normals.slice() } : piece;
-          const mesh = detail && piece.title === 'Pancreas' ? detail : pieceMesh(own, s, lit);
+          const mesh = pieceMesh(own, s, lit);
           if (mesh.geometry.hasAttribute('gap')) {
             loadLayer(sex, 'vessels').then(vessels => {
-              if (stage.current !== s || mesh.userData.surfaceInstalled) return;
+              if (stage.current !== s) return;
               mesh.geometry.setAttribute('gap', coronaryDistance(own.positions, vessels));
               s.draw();
             }, () => { /* The myocardial material still works without the vessel layer. */ });
@@ -256,30 +247,6 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
       }, () => { asked.current.delete(name); if (stage.current === s) setFailed('The body could not be loaded. Check your connection and reload the page.'); });
     }
   }, [visible]);
-
-  useEffect(() => {
-    const s = stage.current;
-    if (!s || !lit || sex !== 'female') return;
-    for (const mesh of s.body.children as Mesh[]) {
-      const id = mesh.name;
-      if (!isFittedOrgan(id) || !visible.has(id) || mesh.userData.surfaceRequested) continue;
-      mesh.userData.surfaceRequested = true;
-      loadSurfaces(id).then(parts => {
-        if (stage.current !== s) return;
-        const data = parts.get(mesh.userData.title);
-        if (!data) return;
-        const geometry = surfaceGeometry(data);
-        applySurface(id,mesh.material as MeshStandardMaterial);
-        mesh.geometry.dispose();
-        mesh.geometry = geometry;
-        mesh.userData.surfaceInstalled = true;
-        s.draw();
-      }).catch(error => {
-        mesh.userData.surfaceRequested = false;
-        console.warn('Using segmented surface for '+id, error);
-      });
-    }
-  }, [ready, visible, lit, sex]);
 
   useEffect(() => {
     if (preset === null) return;
@@ -343,7 +310,7 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
         if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
         mesh.visible &&= mesh.geometry.boundingSphere!.center.x > 0;
       }
-      if (!painted && !metal && !mesh.userData.fitted) m.color.set(colors?.[organ] ?? ORGANS[organ].color);
+      if (!painted && !metal) m.color.set(colors?.[organ] ?? ORGANS[organ].color);
       m.opacity = faint ? 0.14 : dim ? 0.22 : 1;
       m.transparent = m.opacity < 1;
       m.depthWrite = !m.transparent;

@@ -1,0 +1,198 @@
+"""Build the female digestive display surfaces, leaving CT and rectum intact.
+node decode-organ.mjs PATH/intestine.glb SCRATCH/intestine
+node decode-organ.mjs PATH/liver.glb SCRATCH/liver
+SEX=female python3 fit_digestive.py SCRATCH/intestine
+SEX=male python3 fit_digestive.py SCRATCH/intestine
+"""
+from fit_surfaces import OUT, CACHE, SEX, LOW, STEP, SIZE, CENTER, ORGAN, read_detail, volume
+from fit_brain import parts
+import sys
+import json
+import gzip
+import trimesh
+from scipy import ndimage as ndi
+from scipy.spatial import cKDTree
+from pathlib import Path
+import numpy as np
+
+def save(path,v,f,uv,images,groups):
+    pts,ids=np.unique(v,axis=0,return_inverse=True)
+    ids=ids.ravel()
+    normals=trimesh.Trimesh(pts,ids[f],process=False).vertex_normals[ids]
+    chunks,meta=[],[]
+    for title,faces in groups.items():
+        keep,idx=np.unique(faces,return_inverse=True)
+        assert len(keep), title
+        meta.append([title,len(keep),idx.size])
+        chunks.extend([v[keep].astype('<f4').tobytes(),idx.astype('<u4').tobytes(),
+                       uv[keep].tobytes(),np.rint(normals[keep]*32767).astype('<i2').tobytes()])
+    header=json.dumps([meta,list(map(len,images))]).encode()
+    header+=b' '*(-len(header)%4)
+    payload=len(header).to_bytes(4,'little')+header+b''.join(c+b' '*(-len(c)%4) for c in chunks)+b''.join(images)
+    path.write_bytes(gzip.compress(payload,3,mtime=0))
+
+def fit(name,v,labels,fields):
+    spacing=STEP*SIZE/10
+    origin=(LOW+.5*STEP-CENTER)*SIZE/10
+    box=np.floor(([v.min(0)-3,v.max(0)+3]-origin)/spacing).astype(int)
+    origin+=box[0]*spacing
+    crop=labels[tuple(map(slice,*box))]
+    avoid=['ribs','spine','pelvis','cartilage','lungs','heart','liver','kidneys','muscle',
+           'stomach','pancreas','spleen','gallbladder','bladder','reproductive','skin']
+    if name!='bowel':avoid.append('bowel')
+    else: avoid.extend(['uterus','cervix','ovaries'])
+    blocked=np.isin(crop,[ORGAN[k] for k in avoid if k!=name])
+    for field in fields:
+        for i in range(0,len(crop),16):
+            slab=blocked[i:i+16]
+            coords=np.indices(slab.shape).reshape(3,-1).T+[i,0,0]
+            slab |= field(origin+coords*spacing).reshape(slab.shape)<.16
+    target=crop==ORGAN[name]
+    # Retain the donor's continuous loops. Fit their outer envelope, never
+    # snap individual loops onto a differently arranged bowel centerline.
+    if name=='bowel':
+        mask=ndi.binary_closing(target,iterations=5)
+        dest=origin+np.argwhere(mask & ~ndi.binary_erosion(mask))*spacing
+        for width in [2.,1.6]:
+            r,i=cKDTree(v).query(dest)
+            delta=(dest-v[i])*np.minimum(1,1.25/np.maximum(r,1e-6))[:,None]
+            v+=.35*blend(v,v[i],delta,width,1)
+        # The small bowel passes in front of the kidneys and pancreas.
+        # Prevent the nearest free cell from being on their far side.
+        x,y,z=np.ogrid[tuple(slice(0,n) for n in crop.shape)]
+        lateral=abs(origin[0]+x*spacing[0])
+        height=origin[2]+z*spacing[2]
+        posterior=origin[1]+y*spacing[1]
+        guard=-6.35+np.maximum(lateral-3.7,0)*.68+np.maximum(112-height,0)*.52
+        # Keep the right colic flexure below or anterior to the liver.
+        under_liver=(origin[0]+spacing[0]*x<0)&(lateral<7.3)&(height>118.1)
+        guard=np.where(under_liver,np.minimum(guard,-6.8),guard)
+        blocked |= (posterior>guard)&(height>105)&(lateral<8.5)
+    allowed=ndi.binary_erosion(~blocked)
+    original=v.copy()
+    ids=ndi.distance_transform_edt(~allowed,sampling=spacing,return_distances=False,return_indices=True)
+    shift=(ids-np.indices(crop.shape,dtype='i4'))*spacing[:,None,None,None]
+    for width in [.86]*6+[.55]*6+[.35]*6+[.24]*4:
+        delta=np.stack([ndi.map_coordinates(g,((v-origin)/spacing).T,order=1) for g in shift],1)
+        size=np.linalg.norm(delta,axis=1)
+        delta*=np.minimum(1,.3/np.maximum(size,1e-6))[:,None]
+        if name=='bowel':
+            v+=.65*blend(original,original,delta,max(.55,width),1+5*np.minimum(size/.2,1))
+        else:
+            v+=.68*blend(v,v,delta,width,1+4*np.minimum(size/.2,1))
+    for it in range(16):
+        cells=np.rint((v-origin)/spacing).astype(int)
+        hit=blocked[tuple(cells.T)]
+        if not hit.any():break
+        src=np.unique(cells[hit],axis=0)
+        r,i=cKDTree(origin+src*spacing).query(v,k=list(range(1,min(len(src),8)+1)),distance_upper_bound=.45)
+        w=np.maximum(0,1-r/.45)**2
+        dif=shift[(slice(None),*src.T)].T
+        offset=(w[:,:,None]*dif[np.minimum(i,len(src)-1)]).sum(1)
+        v+=.5*offset/np.maximum(w.sum(1,keepdims=True),.42)
+    cells=tuple(np.rint((v-origin)/spacing).astype(int).T)
+    print(name,len(v),'blocked',blocked[cells].sum(),'target',target[cells].mean())
+    return v
+
+def blend(v,src,delta,width,weight):
+    step=max(.15,width/3)
+    cell=np.floor(src/step).astype(int)
+    lo=cell.min(0)-8
+    shape=cell.max(0)-lo+9
+    def smooth(a):
+        grid=np.zeros(shape)
+        np.add.at(grid,tuple((cell-lo).T),a*weight)
+        return ndi.map_coordinates(ndi.gaussian_filter(grid,width/step),(v/step-lo-.5).T,order=1)
+    return np.stack([smooth(a) for a in delta.T],1)/(smooth(1)+.002)[:,None]
+
+def bowel(folder,labels,fields):
+    xyz=np.fromfile(folder/'pos','<i2').reshape(-1,4)[:,[0,2,1]]*[1.,-1.,1.]/32767
+    f=np.fromfile(folder/'faces','<u4').reshape(-1,3)
+    uv=np.fromfile(folder/'uv','<u2').reshape(-1,2)
+    # The imported terminal rectal extension duplicates the separate rectum.
+    centers=xyz[f].mean(1)
+    f=f[~((centers[:,2]<-.605)&(abs(centers[:,0])<.29))]
+    keep,ids=np.unique(f,return_inverse=True)
+    f=ids.reshape(-1,3)
+    xyz,uv=xyz[keep],uv[keep]
+    points,idx=np.unique(xyz,axis=0,return_inverse=True)
+    idx=idx.ravel()
+    x,y,z=points.T
+    upper=np.clip((z-.05)/.7,0,1)
+    middle=np.clip((.86-abs(x))/.45,0,1)
+    v=np.stack([x*(11.35-.9*upper)-.25,y*5.9-5.9-1.45*middle*upper,
+                z*14.4+107.75-.85*upper*(x<0)*np.minimum(abs(x)*2,1)],1)
+    # Guide the distal colon toward the top of Panam's rectum.
+    t=np.clip((-.28-z)/.32,0,1)*np.clip((.47-abs(x))/.24,0,1)
+    v[:,1]+=6*t*t*(3-2*t)
+    # Turn the distal sigmoid into the rectal inlet instead of leaving a
+    # jagged transverse cut. The ring shares the original source UV seams.
+    end=np.clip((-.42-z)/.17,0,1)*np.clip((.31-abs(x))/.12,0,1)
+    v[:,2]+=2.25*end
+    v[:,1]-=1.45*end
+    edges=np.sort(np.vstack([idx[f[:,[i,(i+1)%3]]] for i in range(3)]),axis=1)
+    unique,counts=np.unique(edges,axis=0,return_counts=True)
+    ring=np.unique(unique[counts==1])
+    ring=ring[z[ring]<-.53]
+    v[ring,2]=101.6
+    out=OUT.parent/SEX
+    if SEX=='male':
+        # Register to the male scan before clipping at the pelvis viewer's
+        # upper plane. Do not reuse the female fitted vertices.
+        v*=SIZE/1.115
+        v[:,2]+=.6
+    v=fit('bowel',v,labels,fields)[idx]
+    if SEX=='male':
+        v,f,coords=trimesh.intersections.slice_faces_plane(
+            v,f,np.array([0.,0.,-1.]),np.array([0.,0.,109.]),uv=uv.astype(float)/65535)
+        uv=np.rint(np.clip(coords,0,1)*65535).astype('<u2')
+        data=gzip.decompress((out/'organs.bin').read_bytes())
+        start=4+int.from_bytes(data[:4],'little')
+        meta=json.loads(data[4:start])
+        pos=np.frombuffer(data,'<u2',meta['vertices']*3,start).reshape(-1,3)*meta['scale']+meta['origin']
+        names={title:(pos[a:a+n],None) for organ,title,a,n,*_ in meta['parts'] if organ=='bowel'}
+    else:
+        names=parts('organs',['bowel'])
+    c=v[f].mean(1)
+    title=list(names)
+    owner=np.argmin([cKDTree(a).query(c)[0] for a,b in names.values()],axis=0)
+    groups={k:f[owner==i] for i,k in enumerate(title)}
+    save(out/'bowel-detail.bin',v,f,uv,[(folder/'color.webp').read_bytes()],groups)
+
+def mapped_shell(name,v,f,folder):
+    # The source has no dedicated stomach or spleen asset. Use a seam-free
+    # tissue region inside the original 2048px donor atlas. Use continuous
+    # coordinates on the principal axes, avoiding repeats and atlas borders.
+    donor,x,y,radius={
+        'stomach': ('intestine',505,1221,43),
+        'spleen': ('liver',705,971,61),
+    }[name]
+    local=v-v.mean(0)
+    axes=np.linalg.eigh(local.T@local)[1][:,::-1]
+    q=local@axes
+    st=q[:,:2]+q[:,2:]*[.38,-.42]
+    uv=([x,y]+radius*(2*(st-st.min(0))/np.ptp(st,axis=0)-1))/2048
+    atlas=(folder.parent/donor/'color.webp').read_bytes()
+    save(OUT/(name+'-detail.bin'),v,f,np.rint(uv*65535).astype('<u2'),[atlas],{name.title():f})
+
+def build(folder):
+    labels=np.load(CACHE/'tissues.npz')['organ']
+    if SEX=='male':
+        return bowel(folder,labels,[])
+    raw=gzip.decompress((OUT/'pancreas-detail.bin').read_bytes())
+    n,m=map(int,np.frombuffer(raw,'<u4',2))
+    fields=[volume(*read_detail(k,OUT)[:2]) for k in ('liver','kidneys','lungs')]
+    fields.append(volume(np.frombuffer(raw,'<f4',3*n,8).reshape(-1,3),
+                         np.frombuffer(raw,'<u2',m,8+22*n).reshape(-1,3).astype(int)))
+    for name in ('spleen','stomach'):
+        title=name.title()
+        v,f=parts('organs',[name])[title]
+        v,f=trimesh.remesh.subdivide_loop(v,f.astype(int),iterations=3)
+        v=fit(name,v,labels,fields)
+        mapped_shell(name,v,f,folder)
+        fields.append(volume(v,f))
+    bowel(folder,labels,fields)
+
+if __name__=='__main__':
+    assert SEX in ('female','male')
+    build(Path(sys.argv[1]))

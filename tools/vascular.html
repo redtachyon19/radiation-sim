@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Vascular anatomy · Inspection</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 46%,#1b2b3e,#080f18 85%);color:#eff6fc;font:14px system-ui;display:flex;flex-direction:column;height:100dvh}
+header,footer{display:flex;align-items:center;flex-wrap:wrap;gap:14px;padding:16px 22px}
+header{border-bottom:1px solid #ffffff18;background:#0b131f}h1{font-size:17px;margin:0 15px 0 0;font-weight:600}
+button,select{border:1px solid #405268;border-radius:7px;padding:8px 11px;color:inherit;background:#152333;font:inherit}
+label{display:flex;gap:5px;align-items:center;cursor:pointer}input{accent-color:#92c9cc}#arteries{accent-color:#fa665b}#veins{accent-color:#65a5ff}
+canvas{display:block;min-height:0;flex:1;width:100%;cursor:grab}canvas:active{cursor:grabbing}
+footer{color:#9fb3c8;font-size:12px;justify-content:space-between}button{cursor:pointer}button:hover{background:#264058}
+</style>
+<header><h1>Vascular anatomy</h1>
+<select aria-label="Region"></select>
+<select id="pose" aria-label="Male preset" hidden><option value="0">Flaccid</option><option value="1">Erect</option></select>
+<label><input type="checkbox" id="arteries" checked>Arteries</label>
+<label><input type="checkbox" id="veins" checked>Veins</label>
+<label><input type="checkbox" id="branches" checked>Fine branches</label>
+<label><input type="checkbox" id="tissue">Tissue outline</label>
+<button>Reset view</button></header>
+<canvas aria-label="Rotatable 3D vessel model"></canvas>
+<footer><span role="status">Loading vessels…</span><span>Drag to rotate · Scroll to zoom · Right-drag to pan</span><span>Simulated branching · Educational model</span></footer>
+<script type="module">
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {applyPreset} from '/src/body/model/presets.ts';
+import {loadLayer,loadPresets} from '/src/body/load.ts';
+const regions={
+  Lungs:[/pulmonary|lobe of .*lung/i,['lungs']],
+  Heart:[/heart|coronary|cardiac|interventricular|left ventricle/i,['heart']],
+  Liver:[/hepatic|portal|liver|cystic/i,['liver']],
+  Kidneys:[/renal|kidney/i,['kidneys']],
+  Brain:[/cerebral|cerebellum|basilar|sagittal sinus|sigmoid sinus/i,['brain']],
+  'Spleen & pancreas':[/splenic|spleen|pancreas|superior mesenteric/i,['spleen','pancreas']],
+  'Digestive tract':[/gastric|stomach|splenic|portal vein|mesenteric|bowel|ileum|jejunum|colon|colic|duodenum|sigmoid arter/i,['stomach','bowel']],
+  'Pelvis':[/iliac|bladder|gluteal|pudendal|uterine|vaginal|rectal/i,['bladder','uterus','rectum']],
+  'Male pelvis':[/./,[]],
+  'Penile vessels':[/of penis|^penile /i,[]],
+  'Upper limbs':[/brachi|axillary|cephalic|basilic|cubital|radial|ulnar|forearm|carpal|palmar|hand|deltoid|of arm|interosseous|digitorum|humeral/i,['muscle']],
+  'Lower limbs':[/femor|tibial|fibular|popliteal|genicular|foot|malleolar|tarsal|plantar|saphenous|vastus|soleus|perforating|gastrocnemius|semitendinosus|adductor magnus/i,['muscle']],
+  'Torso muscles':[/pectoral|rectus abdominis|trapezius|latissimus|thoraco|thoracic|diaphragm|serratus|intercostal|epigastric|oblique|scapular|axillary/i,['muscle']],
+  'Full circulation':[/./, ['muscle']]
+};
+const select=document.querySelector('select'),status=document.querySelector('[role=status]');
+for(const name of Object.keys(regions))select.add(new Option(name,name));
+const canvas=document.querySelector('canvas'),renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true});
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.1,1200);
+const controls=new OrbitControls(camera,canvas);
+const light=new T.DirectionalLight(0xffffff,2.2);
+light.position.set(-4,6,5);
+camera.add(light);scene.add(camera,new T.HemisphereLight(0xffffff,0xc3d3ff,1.45));
+const materials={arteries:new T.MeshStandardMaterial({color:0xd84039}),veins:new T.MeshStandardMaterial({color:0x347fe4}),
+  outline:new T.MeshBasicMaterial({color:0xc2d9ea,transparent:true,opacity:.09,depthWrite:false})};
+const models=[],pose=document.querySelector('#pose');
+if(location.hash==='#male')select.value='Male pelvis';
+if(location.hash==='#penile')select.value='Penile vessels';
+const maleView=()=>['Male pelvis','Penile vessels'].includes(select.value);
+function add(piece,outline=false,maleIndex=-1){
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.BufferAttribute(maleIndex<0?piece.positions:piece.positions.slice(),3));
+  g.setIndex(new T.BufferAttribute(piece.indices,1));
+  g.computeVertexNormals();
+  const mesh=new T.Mesh(g,materials[outline?'outline':piece.organ]);
+  mesh.rotation.x=-Math.PI/2;
+  mesh.userData={piece,outline,maleIndex};
+  scene.add(mesh);models.push(mesh);
+}
+function draw(){renderer.render(scene,camera)}
+function update(reset=false){
+  const [test,organs]=regions[select.value],bounds=new T.Box3();
+  const male=maleView();
+  pose.hidden=!male;
+  document.querySelector('#tissue').disabled=male;
+  let count=0;
+  for(const mesh of models){
+    const {piece:p,outline}=mesh.userData;
+    if((mesh.userData.maleIndex>=0)!==male){mesh.visible=false;continue}
+    if(outline){
+      mesh.visible=document.querySelector('#tissue').checked && organs.includes(p.organ) &&
+        (p.organ!=='muscle'||select.value==='Full circulation'||test.test(p.title));
+    }else{
+      const match=test.test(p.title);
+      if(match&&reset)bounds.expandByObject(mesh);
+      mesh.visible=match&&document.getElementById(p.organ).checked&&
+        (document.querySelector('#branches').checked||!(male?/^(Penile|Pelvic) /.test(p.title):p.title.includes(' — ')));
+      if(mesh.visible)count++;
+    }
+  }
+  if(reset&&!bounds.isEmpty()){
+    bounds.getCenter(controls.target);
+    const size=bounds.getSize(new T.Vector3());
+    const distal=select.value==='Penile vessels';
+    const direction=distal?new T.Vector3(1,.25,.35).normalize():new T.Vector3(0,0,1);
+    const width=distal?Math.hypot(size.z,size.x):size.x;
+    const height=distal?size.y+.25*size.z:size.y;
+    camera.position.copy(controls.target).addScaledVector(direction,Math.max(width/camera.aspect,height)*1.78+size.z*.5);
+    controls.update();
+  }
+  status.textContent=count?select.value+' · '+count+' vessel groups':'Select arteries or veins';
+  draw();
+}
+controls.addEventListener('change',draw);
+function resize(){
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);
+  camera.aspect=canvas.clientWidth/canvas.clientHeight;
+  camera.updateProjectionMatrix();draw();
+}
+new ResizeObserver(resize).observe(canvas);
+resize();
+try{
+  const [vessels,male,presets]=await Promise.all([loadLayer('female','vessels'),loadLayer('male','vessels'),loadPresets()]);
+  male.forEach((p,i)=>{if(['arteries','veins'].includes(p.organ))add(p,false,i)});
+  function setPose(){
+    for(const mesh of models){
+      const {piece,maleIndex}=mesh.userData;
+      if(maleIndex<0)continue;
+      const g=mesh.geometry,attr=g.attributes.position;
+      if(applyPreset(presets,'vessels',maleIndex,Number(pose.value),piece.positions,attr.array,null)){
+        attr.needsUpdate=true;g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
+      }
+    }
+    update(true);
+  }
+  pose.onchange=setPose;
+  for(const p of vessels)if(['arteries','veins'].includes(p.organ))add(p);
+  setPose();
+  select.onchange=()=>update(true);
+  document.querySelector('button').onclick=()=>update(true);
+  const loaded=new Map();
+  async function outline(){
+    if(maleView()){update();return}
+    const layer=regions[select.value][1].includes('muscle')?'muscles':'organs';
+    if(document.querySelector('#tissue').checked){
+      if(!loaded.has(layer)){
+        loaded.set(layer,loadLayer('female',layer).then(parts=>{
+          for(const p of parts)if(Object.values(regions).some(r=>r[1].includes(p.organ)))add(p,true);
+        }));
+      }
+      try{await loaded.get(layer)}catch(error){
+        loaded.delete(layer);status.textContent=error.message;return;
+      }
+    }
+    update();
+  }
+  for(const input of document.querySelectorAll('input'))input.onchange=outline;
+  select.addEventListener('change',outline);
+}catch(e){status.textContent=e.message;throw e}
+</script>
+</html>
