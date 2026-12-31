@@ -14,10 +14,11 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test --trace off",
-    "data:male": "export PATH=\"$PWD/.venv/bin:$PATH\" && cd scripts/body && export SEX=male && python3 jason.py wrap && python3 brawn.py && python3 solids.py && python3 tissues.py && python3 export.py && python3 fat.py && python3 jason.py save && python3 pelvis.py && python3 under.py && python3 pelvic_vessels.py && python3 presets.py && python3 male_grid.py",
-    "data:pelvis": "export PATH=\"$PWD/.venv/bin:$PATH\" && python3 scripts/body/pelvis.py && SEX=male python3 scripts/body/under.py && SEX=male python3 scripts/body/pelvic_vessels.py && python3 scripts/body/presets.py",
-    "data:female": "cd scripts/body && export SEX=female && python3 panam.py wrap && python3 solids.py && python3 tissues.py && python3 export.py grid anatomy && python3 panam.py save && python3 fat.py && python3 under.py",
-    "data:skin": "cd scripts/body && python3 panam.py save",
+    "data:male": "export PATH=\"$PWD/.venv/bin:$PATH\" && cd scripts/body && export SEX=male && python3 jason.py wrap && python3 brawn.py && python3 solids.py && python3 tissues.py && python3 export.py && python3 fat.py && python3 jason.py save && python3 pelvis.py && python3 under.py && python3 pelvic_vessels.py && python3 presets.py && python3 male_grid.py && python3 vessel_grid.py && python3 light.py",
+    "data:pelvis": "export PATH=\"$PWD/.venv/bin:$PATH\" && python3 scripts/body/pelvis.py && SEX=male python3 scripts/body/under.py && SEX=male python3 scripts/body/pelvic_vessels.py && python3 scripts/body/presets.py && SEX=male python3 scripts/body/vessel_grid.py && npm run data:light",
+    "data:female": "cd scripts/body && export SEX=female && python3 panam.py wrap && python3 solids.py && python3 tissues.py && python3 export.py grid anatomy && python3 panam.py save && python3 fat.py && python3 under.py && python3 vessel_grid.py && python3 light.py",
+    "data:light": "cd scripts/body && SEX=female ../../.venv/bin/python light.py && SEX=male ../../.venv/bin/python light.py",
+    "data:skin": "cd scripts/body && python3 panam.py save && SEX=female python3 light.py",
     "data:fit": "cd scripts/body && python3 fit.py",
     "data:body": "npm run data:fit && npm run data:male && npm run data:female",
     "data:materials": "python3 scripts/body/materials.py",
@@ -29,8 +30,7 @@
     "screenshots": "node scripts/screenshots.ts"
   },
   "dependencies": {
-    "@fontsource/ibm-plex-mono": "^6.0.1",
-    "@fontsource/ibm-plex-sans": "^6.0.1",
+    "@fontsource-variable/geist": "^6.0.2",
     "katex": "^0.19.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -45,6 +45,7 @@
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "meshoptimizer": "^1.1.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"

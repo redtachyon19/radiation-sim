@@ -25,7 +25,7 @@ export function Methods() {
         <li><b>Prescription:</b> the dose the target should get on average. Every plan is scaled to it.</li>
         <li><b>95% of target gets:</b> close to the prescription means no part of the tumor is missed.</li>
         <li><b>Outside target:</b> dose added up over all healthy tissue. Lower is better.</li>
-        <li><b>How much of each organ gets a dose:</b> the target's line should stay high and then drop sharply. Every other line should fall early.</li>
+        <li><b>Dose across each organ:</b> the target's line should stay high and then drop sharply. Every other line should fall early.</li>
       </ul>
       <h2 id="check">Accuracy</h2>
       <p>Points agree when the two engines are within 3% of the prescription or 3 mm. Noise is that of the Monte Carlo result.</p>

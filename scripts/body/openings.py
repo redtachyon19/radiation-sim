@@ -306,6 +306,8 @@ if __name__ == '__main__':
         with np.load(CACHE / 'tissues.npz') as tissue:
             grid_file(tissue, given)
         replace(meshes)
+        import vessel_grid
+        vessel_grid.main()
         kept = json.loads(FILE.read_text())
         row = lambda d: '{ ' + ', '.join(f'"{k}": {json.dumps(x)}' for k, x in d.items()) + ' }'
         block = lambda d: '{\n' + ',\n'.join(f'  "{k}": {row(x)}' for k, x in d.items()) + '\n }'

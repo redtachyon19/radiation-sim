@@ -19,7 +19,7 @@ Dose is measured in **gray (Gy)**: one joule of energy absorbed per kilogram.
 | Beyond the target | A lot still comes out the other side | Almost nothing |
 | Weak point | Healthy tissue behind the tumor | Knowing exactly where they stop |
 
-The chart *Dose along beam 1* shows this difference directly.
+The *Depth* chart shows this difference directly.
 
 ## The fast engine
 
@@ -55,7 +55,34 @@ Early results are noisy. It stops when the typical noise falls below 3%, then re
 - **Target average** always equals the prescription with the fast engine, because the plan is scaled to it.
 - **95% of target gets** should be close to the prescription. If it is much lower, part of the tumor is missed.
 - **Outside target** adds up all dose to healthy tissue.
-- **How much of each organ gets a dose** is known as a dose-volume histogram. The target's line should stay at 100% and drop sharply at the prescription. Other lines should fall early.
+- **Organs**, the first chart, shows how much of each organ gets a dose. It is known as a dose-volume histogram. The target's line should stay at 100% and drop sharply at the prescription. Other lines should fall early.
+
+- **Depth** follows beam 1 through the body, for photons and protons.
+- **Across** follows the dashed line through the slice. After a Monte Carlo run it shows both engines.
+
+A number that differs from the standard plan with real bones shows that plan's value in yellow. The compared plan is the one each case starts with, so it appears once that has been calculated.
+
+The scale beside the slices shows which dose each color stands for, and which the two white lines mark. The arrow is the chosen point. In 3D, three shells around the dose hold at least 20%, 50% and 95% of the prescription, in the same colors as on the scale.
+
+The slice from the feet fills the same circle as the scan, at the same size. The slices from the front and from the side are below it, beside the choice of what to treat.
+
+## Presets
+
+The presets are under the settings. Each one only sets those sliders and switches, so you can do the same by hand.
+
+| Preset | What to notice |
+|---|---|
+| Standard plan | The way back from all the others |
+| One beam | With photons, the thigh bone in the prostate case gets twice the dose of the target |
+| Six beams around | Each path in gets little, but more of the body gets some |
+| No margin | *95% of target gets* falls far below the prescription |
+| Wide margin | *Outside target* about doubles |
+
+Then turn on *Titanium skeleton*. In the prostate case the metal hips shade the target, so *95% of target gets* falls. The brain hardly changes, because the skull is thin.
+
+## The body card
+
+It is the same one as beside the scanner, with the same line. The green band is the part of the body the plan covers, and the line stays inside it. The yellow ring is the middle of the target. The planner opens with the case nearest to the line.
 
 ## Cases
 
@@ -76,6 +103,7 @@ Prescriptions are typical textbook values. They are there to give the numbers a 
 
 ## What it leaves out
 
+- The arms are raised out of the way.
 - Beams lie in one plane and have equal strength across their width.
 - Stray electrons from the treatment machine are ignored, so skin dose reads low.
 - Nuclear collisions of protons use a simple rule: 60% of the energy stays, the rest leaves.

@@ -2,6 +2,7 @@ import { AIR, MATERIALS, materialIndex, type MaterialName } from './materials.ts
 import { organIndex, type OrganId } from './organs.ts';
 
 export type Sex = 'male' | 'female';
+export const SEXES = [['female', 'Female', '♀\uFE0E'], ['male', 'Male pelvis', '♂\uFE0E']] as const;
 export type TumorSite = 'brain' | 'lung' | 'breast';
 type Point = readonly [number, number, number];
 
@@ -11,7 +12,7 @@ export interface Anatomy {
   organ: Uint8Array; material: Uint8Array; arm: Uint8Array; runs: Uint8Array; offsets: number[];
 }
 
-export interface Patient { anatomy: Anatomy; tumor?: TumorSite | null; implant?: boolean; arms?: boolean }
+export interface Patient { anatomy: Anatomy; tumor?: TumorSite | null; arms?: boolean }
 
 export interface Layer { nx: number; ny: number; d: number; x0: number; y0: number; organ: Uint8Array; material: Uint8Array }
 
@@ -35,20 +36,6 @@ export function tumorOf(sex: Sex, site: TumorSite): Tumor {
   return tumor;
 }
 
-const HIP: Record<Sex, [Point, Point, Point, Point]> = {
-  male: [[7.8, -2.3, 91.7], [11.2, -1.5, 88.4], [10.9, -1.5, 82.7], [10.6, -2.4, 77.1]],
-  female: [[9.9, -3.0, 95.4], [12.6, -2.0, 91.9], [12.5, -2.1, 85.8], [12.1, -2.5, 80.8]],
-};
-const implant = (sex: Sex) => {
-  const [ball, neck, stem, tip] = HIP[sex];
-  return [
-    { from: ball, to: ball, radius: 1.7 },
-    { from: ball, to: neck, radius: 0.7 },
-    { from: neck, to: stem, radius: 0.8 },
-    { from: stem, to: tip, radius: 0.5 },
-  ];
-};
-
 export function readAnatomy(buffer: ArrayBuffer, sex: Sex): Anatomy {
   const size = new DataView(buffer).getUint32(0, true);
   const h = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, size))) as {
@@ -61,6 +48,12 @@ export function readAnatomy(buffer: ArrayBuffer, sex: Sex): Anatomy {
     material: Uint8Array.from(h.labels, ([, m]) => materialIndex(m)),
     arm: Uint8Array.from(h.labels, ([, , a]) => a),
   };
+}
+
+/** The same body with every bone made of solid titanium. Discs and cartilage stay as they are. */
+export function titaniumSkeleton(a: Anatomy): Anatomy {
+  const bone = (['bone', 'spongiosa', 'marrow'] as const).map(materialIndex);
+  return { ...a, material: a.material.map((m) => (bone.includes(m) ? materialIndex('titanium') : m)) };
 }
 
 function eachRun(a: Anatomy, k: number, visit: (label: number, from: number, to: number) => void): void {
@@ -89,22 +82,7 @@ function addTumor(l: Layer, z: number, { center: c, radii: r }: Tumor): void {
   });
 }
 
-function addImplant(l: Layer, z: number, sex: Sex): void {
-  for (const { from, to, radius } of implant(sex)) {
-    const w = to.map((q, i) => q - from[i]);
-    const length = w[0] ** 2 + w[1] ** 2 + w[2] ** 2;
-    forNear(l, (from[0] + to[0]) / 2, (from[1] + to[1]) / 2, 3.5, (v, x, y) => {
-      const p = [x - from[0], y - from[1], z - from[2]];
-      const t = length ? Math.max(0, Math.min(1, (p[0] * w[0] + p[1] * w[1] + p[2] * w[2]) / length)) : 0;
-      if (Math.hypot(p[0] - t * w[0], p[1] - t * w[1], p[2] - t * w[2]) < radius) {
-        l.organ[v] = organIndex('femurs');
-        l.material[v] = materialIndex('titanium');
-      }
-    });
-  }
-}
-
-export function cutLayer({ anatomy: a, tumor, implant: metal, arms }: Patient, z: number): Layer {
+export function cutLayer({ anatomy: a, tumor, arms }: Patient, z: number): Layer {
   const organ = new Uint8Array(a.nx * a.ny).fill(OUTSIDE);
   const material = new Uint8Array(a.nx * a.ny).fill(AIR);
   const layer = { nx: a.nx, ny: a.ny, d: a.d, x0: a.x0, y0: a.y0, organ, material };
@@ -116,7 +94,6 @@ export function cutLayer({ anatomy: a, tumor, implant: metal, arms }: Patient, z
     material.fill(a.material[label], from, to);
   });
   if (tumor) addTumor(layer, z, tumorOf(a.sex, tumor));
-  if (metal) addImplant(layer, z, a.sex);
   return layer;
 }
 

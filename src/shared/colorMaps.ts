@@ -25,15 +25,11 @@ export function lut(name: ColorMapName): Uint8ClampedArray {
 export function css(name: ColorMapName, f: number): string {
   const t = lut(name);
   const i = Math.round(Math.min(1, Math.max(0, f)) * 255) * 4;
-  return `rgb(${t[i]} ${t[i + 1]} ${t[i + 2]})`;
+  return `rgb(${t[i]}, ${t[i + 1]}, ${t[i + 2]})`;
 }
 
 export function lightness([r, g, b]: RGB): number {
   const lin = (c: number) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
   const y = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
   return y > 0.008856 ? 116 * Math.cbrt(y) - 16 : 903.3 * y;
-}
-
-export function gradient(name: ColorMapName): string {
-  return Array.from({ length: 9 }, (_, i) => css(name, i / 8)).join(', ');
 }

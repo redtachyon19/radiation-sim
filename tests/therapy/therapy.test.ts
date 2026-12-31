@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { pelvis, woman } from '../../scripts/body/read.ts';
+import { titaniumSkeleton } from '../../src/body/model/anatomy.ts';
 import { WATER, materialIndex } from '../../src/body/model/materials.ts';
 import { mulberry32 } from '../../src/shared/random.ts';
 import { SPECTRUM_6MV, beamFrame, squareAperture, waterAttenuation } from '../../src/therapy/model/beam.ts';
 import { CASES, buildPatient } from '../../src/therapy/model/cases.ts';
+import { planFor } from '../../src/therapy/model/presets.ts';
 import { createTransport, scatteredPhoton } from '../../src/therapy/model/montecarlo.ts';
 import { DEFAULT_MARGIN, beamFactors, combine, compareDoses, fastDose, meanOver, monteCarloDose, prepareBeam, summarize } from '../../src/therapy/model/plan.ts';
 import { releasedEnergy, transportRays } from '../../src/therapy/model/photon.ts';
@@ -111,5 +113,31 @@ describe('treatment plans', () => {
     const top = meanOver(dose, tank.target);
     expect(compareDoses(tank.volume, dose, dose, top).passing).toBe(100);
     expect(compareDoses(tank.volume, dose, dose.map((v) => 1.2 * v), top).passing).toBeLessThan(60);
+  });
+});
+
+describe('presets', () => {
+  const lows = (body: typeof pelvis, id: string) => {
+    const p = buildPatient(body, 'prostate', 0.6);
+    const plan = planFor(p.case, id);
+    return Object.fromEntries((['photon', 'proton'] as const).map((m) => {
+      const doses = plan.beams[m].map((b) => fastDose(p.volume, prepareBeam(p, m, b.angle, plan.margins[m])));
+      const dose = combine(doses, beamFactors(p, doses, plan.beams[m], p.case.prescription), p.volume.material.length);
+      expect(dose.every(Number.isFinite), `${id} ${m}`).toBe(true);
+      const [target, , , femurs] = summarize(p, dose, p.case.prescription);
+      return [m, { low: target.low, femurs: femurs.high }];
+    }));
+  };
+  const standard = lows(pelvis, 'standard');
+  it('without a margin the edge of the target gets too little', () => {
+    const none = lows(pelvis, 'no-margin');
+    for (const m of ['photon', 'proton'] as const) expect(none[m].low).toBeLessThan(standard[m].low - 5);
+  });
+  it('a single photon beam burdens the hip it goes through', () => {
+    expect(lows(pelvis, 'one-beam').photon.femurs).toBeGreaterThan(1.5 * standard.photon.femurs);
+  });
+  it('metal hips shade the target, for photons and protons', () => {
+    const metal = lows(titaniumSkeleton(pelvis), 'standard');
+    for (const m of ['photon', 'proton'] as const) expect(metal[m].low).toBeLessThan(standard[m].low - 3);
   });
 });

@@ -3,7 +3,7 @@ import gzip
 import json
 import numpy as np
 from scipy.spatial import cKDTree
-from pelvic_vessels import Grid, MOVING, OUT, jobs, pieces, tissue
+from pelvic_vessels import BOWEL, Grid, MOVING, OUT, jobs, pieces, tissue
 from check_perfusion import tubes
 from presets import layer
 from shaft_veins import anchors, TITLE, SOURCE
@@ -66,7 +66,7 @@ def check():
         for line,(_,ids,w) in zip(lines,paths):
             target = (surface[ids]*w[:,:,None]).sum(1)
             depth = np.linalg.norm(line[-len(ids):]-target,axis=1)
-            assert np.max(abs(depth-.49)) < .08, (step,depth.min(),depth.max())
+            assert np.max(abs(depth-.61)) < .08, (step,depth.min(),depth.max())
         samples = np.vstack([verts, verts[faces].mean(1)])
         cover = -clearance(samples, surface[tri]).max()
         corpus, cf = organs['Corpus cavernosum of penis']
@@ -120,6 +120,11 @@ def check():
                     total += 1
                     if distance > .18:
                         gaps.append((name,round(float(distance),3)))
+                if target in BOWEL:
+                    organ,tri = organs[target]
+                    tips = np.array([line[-1] for line in previous])
+                    tip_gap = np.abs(clearance(tips,organ[tri])).max()
+                    assert tip_gap < .06, (name,tip_gap)
         assert total and not gaps and not outside, (step,gaps,outside)
         print('Pose',step, total,'attached branches, urethra clear', round(cover,3), round(gap,3))
 

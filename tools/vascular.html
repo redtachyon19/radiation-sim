@@ -9,7 +9,7 @@
 header,footer{display:flex;align-items:center;flex-wrap:wrap;gap:14px;padding:16px 22px}
 header{border-bottom:1px solid #ffffff18;background:#0b131f}h1{font-size:17px;margin:0 15px 0 0;font-weight:600}
 button,select{border:1px solid #405268;border-radius:7px;padding:8px 11px;color:inherit;background:#152333;font:inherit}
-label{display:flex;gap:5px;align-items:center;cursor:pointer}input{accent-color:#92c9cc}#arteries{accent-color:#fa665b}#veins{accent-color:#65a5ff}
+label{display:flex;gap:5px;align-items:center;cursor:pointer}input{accent-color:#92c9cc}#arteries{accent-color:#af5847}#veins{accent-color:#844c5b}
 canvas{display:block;min-height:0;flex:1;width:100%;cursor:grab}canvas:active{cursor:grabbing}
 footer{color:#9fb3c8;font-size:12px;justify-content:space-between}button{cursor:pointer}button:hover{background:#264058}
 </style>
@@ -24,6 +24,8 @@ footer{color:#9fb3c8;font-size:12px;justify-content:space-between}button{cursor:
 <canvas aria-label="Rotatable 3D vessel model"></canvas>
 <footer><span role="status">Loading vessels…</span><span>Drag to rotate · Scroll to zoom · Right-drag to pan</span><span>Simulated branching · Educational model</span></footer>
 <script type="module">
+import {TissueMaps,tissueColor} from '/src/body/rendering/tissueMaps.ts';
+import {surfaceMaterial} from '/src/body/rendering/surface.ts';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {applyPreset} from '/src/body/model/presets.ts';
@@ -37,7 +39,8 @@ const regions={
   'Spleen & pancreas':[/splenic|spleen|pancreas|superior mesenteric/i,['spleen','pancreas']],
   'Digestive tract':[/gastric|stomach|splenic|portal vein|mesenteric|bowel|ileum|jejunum|colon|colic|duodenum|sigmoid arter/i,['stomach','bowel']],
   'Pelvis':[/iliac|bladder|gluteal|pudendal|uterine|vaginal|rectal/i,['bladder','uterus','rectum']],
-  'Male pelvis':[/./,[]],
+  'Male pelvis':[/./,['bowel','rectum']],
+  'Male bowel':[/mesenteric|jejunum|ileum|colon|appendix/i,['bowel']],
   'Penile vessels':[/of penis|^penile /i,[]],
   'Upper limbs':[/brachi|axillary|cephalic|basilic|cubital|radial|ulnar|forearm|carpal|palmar|hand|deltoid|of arm|interosseous|digitorum|humeral/i,['muscle']],
   'Lower limbs':[/femor|tibial|fibular|popliteal|genicular|foot|malleolar|tarsal|plantar|saphenous|vastus|soleus|perforating|gastrocnemius|semitendinosus|adductor magnus/i,['muscle']],
@@ -49,15 +52,28 @@ for(const name of Object.keys(regions))select.add(new Option(name,name));
 const canvas=document.querySelector('canvas'),renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true});
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.1,1200);
 const controls=new OrbitControls(camera,canvas);
-const light=new T.DirectionalLight(0xffffff,2.2);
+const light=new T.DirectionalLight(0xfff1e5,3.1);
 light.position.set(-4,6,5);
-camera.add(light);scene.add(camera,new T.HemisphereLight(0xffffff,0xc3d3ff,1.45));
-const materials={arteries:new T.MeshStandardMaterial({color:0xd84039}),veins:new T.MeshStandardMaterial({color:0x347fe4}),
+const rim=new T.DirectionalLight(0xffe5d8,2.1);
+rim.position.set(5,2,-4);
+camera.add(light,rim);
+scene.add(camera,new T.HemisphereLight(0xfff6ee,0xe0c9c0,2.2));
+renderer.toneMapping=T.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.25;
+const maps=new TissueMaps(draw);
+function vesselMaterial(organ){
+  const material=surfaceMaterial(organ);
+  material.color.set(tissueColor(organ));
+  maps.apply({organ,title:organ},material);
+  return material;
+}
+const materials={arteries:vesselMaterial('arteries'),veins:vesselMaterial('veins'),
   outline:new T.MeshBasicMaterial({color:0xc2d9ea,transparent:true,opacity:.09,depthWrite:false})};
 const models=[],pose=document.querySelector('#pose');
+if(location.hash==='#bowel')select.value='Male bowel';
 if(location.hash==='#male')select.value='Male pelvis';
 if(location.hash==='#penile')select.value='Penile vessels';
-const maleView=()=>['Male pelvis','Penile vessels'].includes(select.value);
+const maleView=()=>['Male pelvis','Male bowel','Penile vessels'].includes(select.value);
 function add(piece,outline=false,maleIndex=-1){
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.BufferAttribute(maleIndex<0?piece.positions:piece.positions.slice(),3));
@@ -73,7 +89,7 @@ function update(reset=false){
   const [test,organs]=regions[select.value],bounds=new T.Box3();
   const male=maleView();
   pose.hidden=!male;
-  document.querySelector('#tissue').disabled=male;
+  document.querySelector('#tissue').disabled=!organs.length;
   let count=0;
   for(const mesh of models){
     const {piece:p,outline}=mesh.userData;
@@ -85,7 +101,7 @@ function update(reset=false){
       const match=test.test(p.title);
       if(match&&reset)bounds.expandByObject(mesh);
       mesh.visible=match&&document.getElementById(p.organ).checked&&
-        (document.querySelector('#branches').checked||!(male?/^(Penile|Pelvic) /.test(p.title):p.title.includes(' — ')));
+        (document.querySelector('#branches').checked||!(male?/^(Penile |Pelvic (?!.*mesenteric))/.test(p.title):p.title.includes(' — ')));
       if(mesh.visible)count++;
     }
   }
@@ -117,7 +133,7 @@ try{
   function setPose(){
     for(const mesh of models){
       const {piece,maleIndex}=mesh.userData;
-      if(maleIndex<0)continue;
+      if(maleIndex<0||mesh.userData.outline)continue;
       const g=mesh.geometry,attr=g.attributes.position;
       if(applyPreset(presets,'vessels',maleIndex,Number(pose.value),piece.positions,attr.array,null)){
         attr.needsUpdate=true;g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
@@ -132,16 +148,18 @@ try{
   document.querySelector('button').onclick=()=>update(true);
   const loaded=new Map();
   async function outline(){
-    if(maleView()){update();return}
+    const male=maleView();
+    if(!regions[select.value][1].length){update();return}
     const layer=regions[select.value][1].includes('muscle')?'muscles':'organs';
+    const sex=male?'male':'female',key=sex+layer;
     if(document.querySelector('#tissue').checked){
-      if(!loaded.has(layer)){
-        loaded.set(layer,loadLayer('female',layer).then(parts=>{
-          for(const p of parts)if(Object.values(regions).some(r=>r[1].includes(p.organ)))add(p,true);
+      if(!loaded.has(key)){
+        loaded.set(key,loadLayer(sex,layer).then(parts=>{
+          for(const p of parts)if(Object.values(regions).some(r=>r[1].includes(p.organ)))add(p,true,male?0:-1);
         }));
       }
-      try{await loaded.get(layer)}catch(error){
-        loaded.delete(layer);status.textContent=error.message;return;
+      try{await loaded.get(key)}catch(error){
+        loaded.delete(key);status.textContent=error.message;return;
       }
     }
     update();

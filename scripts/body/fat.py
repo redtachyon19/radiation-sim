@@ -12,6 +12,7 @@ from multiprocessing import get_context
 import numpy as np
 from scipy import ndimage as ndi
 
+from cells import unpack
 from parts import SEX
 from export import CENTER, OUT, SIZE, contour, outward, save_layer, simplify
 
@@ -28,30 +29,12 @@ def grid():
     blob = gzip.decompress((OUT / 'tissues.bin').read_bytes())
     n = int.from_bytes(blob[:4], 'little')
     meta = json.loads(blob[4:4 + n])
-    nx, ny, nz = meta['size']
-    data = np.frombuffer(blob, np.uint8, offset=4 + n)
-    # Each run is a label and a length, with 7 bits of the length in each byte.
-    labels = np.empty((nz, ny * nx), np.uint8)
-    for k in range(nz):
-        run = data[meta['offsets'][k]:meta['offsets'][k + 1]].tolist()
-        at = i = 0
-        while i < len(run):
-            label, length, shift = run[i], 0, 0
-            i += 1
-            while True:
-                length |= (run[i] & 127) << shift
-                shift += 7
-                i += 1
-                if run[i - 1] < 128:
-                    break
-            labels[k, at:at + length] = label
-            at += length
-        assert at == nx * ny
+    labels = unpack(blob[4 + n:], meta)
     # The loose tissue in the scrotum and the penis is skin that is not made of skin.
     names = np.array(['pouch' if (name, made) == ('skin', 'soft') else name or '' for name, made, _ in meta['labels']])
     step = np.array(meta['step']) * 10 / SIZE
     low = np.array(meta['origin']) * 10 / SIZE + CENTER
-    return labels.reshape(nz, ny, nx).transpose(2, 1, 0), names, step, low
+    return labels.transpose(2, 1, 0), names, step, low
 
 
 def shown(labels, step, low):

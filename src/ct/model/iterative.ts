@@ -1,13 +1,11 @@
 import { detectorOffset, viewAngle } from './scanner.ts';
-import { GEOMETRY } from './settings.ts';
+import { GEOMETRY, type Geometry } from './settings.ts';
 
-const FIELD = GEOMETRY.fieldOfView;
-
-function walk(size: number, angle: number, detector: number, visit: (index: number, weight: number) => void): void {
-  const D = GEOMETRY.sourceDistance;
-  const pixel = FIELD / size;
+function walk(g: Geometry, size: number, angle: number, detector: number, visit: (index: number, weight: number) => void): void {
+  const { sourceDistance: D, fieldOfView: field } = g;
+  const pixel = field / size;
   const [c, s] = [Math.cos(angle), Math.sin(angle)];
-  const u = detectorOffset(detector);
+  const u = detectorOffset(detector, g);
   const norm = Math.hypot(u, D);
   const dx = (u * c - D * s) / norm;
   const dy = (u * s + D * c) / norm;
@@ -17,8 +15,8 @@ function walk(size: number, angle: number, detector: number, visit: (index: numb
   const length = pixel / Math.abs(main);
   const slope = side / main;
   for (let k = 0; k < size; k++) {
-    const p = (k + 0.5) * pixel - FIELD / 2;
-    const q = (o2 + (p - o1) * slope + FIELD / 2) / pixel - 0.5;
+    const p = (k + 0.5) * pixel - field / 2;
+    const q = (o2 + (p - o1) * slope + field / 2) / pixel - 0.5;
     const i = Math.floor(q);
     if (i < 0 || i >= size - 1) continue;
     const f = q - i;
@@ -27,11 +25,11 @@ function walk(size: number, angle: number, detector: number, visit: (index: numb
   }
 }
 
-export function forwardProject(image: Float32Array, size: number, angle: number): Float32Array {
-  const out = new Float32Array(GEOMETRY.detectors);
+export function forwardProject(image: Float32Array, size: number, angle: number, g: Geometry = GEOMETRY): Float32Array {
+  const out = new Float32Array(g.detectors);
   for (let d = 0; d < out.length; d++) {
     let sum = 0;
-    walk(size, angle, d, (i, w) => { sum += w * image[i]; });
+    walk(g, size, angle, d, (i, w) => { sum += w * image[i]; });
     out[d] = sum;
   }
   return out;
@@ -66,7 +64,7 @@ function reduceVariation(image: Float32Array, size: number, scale: number): void
 
 export interface IterativeSolver { image: Float32Array; iterate: () => number }
 
-export function createIterative(sinogram: Float32Array[], size: number, smoothing: number): IterativeSolver {
+export function createIterative(sinogram: Float32Array[], size: number, smoothing: number, g: Geometry = GEOMETRY): IterativeSolver {
   const image = new Float32Array(size * size);
   const views = sinogram.length;
   const subsets = Math.max(1, Math.round(views / 12));
@@ -84,15 +82,15 @@ export function createIterative(sinogram: Float32Array[], size: number, smoothin
         const weight = new Float32Array(image.length);
         for (let v = start; v < views; v += subsets) {
           const angle = viewAngle(v, views);
-          for (let d = 0; d < GEOMETRY.detectors; d++) {
+          for (let d = 0; d < g.detectors; d++) {
             let sum = 0;
             let length = 0;
-            walk(size, angle, d, (i, w) => { sum += w * image[i]; length += w; });
+            walk(g, size, angle, d, (i, w) => { sum += w * image[i]; length += w; });
             if (length === 0) continue;
             const residual = sinogram[v][d] - sum;
             squared += residual * residual;
             const correction = residual / length;
-            walk(size, angle, d, (i, w) => { change[i] += w * correction; weight[i] += w; });
+            walk(g, size, angle, d, (i, w) => { change[i] += w * correction; weight[i] += w; });
           }
         }
         for (let i = 0; i < image.length; i++) {
@@ -104,7 +102,7 @@ export function createIterative(sinogram: Float32Array[], size: number, smoothin
         for (let i = 0; i < image.length; i++) moved += (image[i] - before[i]) ** 2;
         reduceVariation(image, size, 0.12 * smoothing * Math.sqrt(moved));
       }
-      return Math.sqrt(squared / (views * GEOMETRY.detectors));
+      return Math.sqrt(squared / (views * g.detectors));
     },
   };
 }

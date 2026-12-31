@@ -27,6 +27,7 @@ import { organSurface, coronaryDistance, profile } from '/src/body/rendering/org
 import { surfaceMaterial } from '/src/body/rendering/surface.ts';
 import { TissueMaps } from '/src/body/rendering/tissueMaps.ts';
 import { loadLayer } from '/src/body/load.ts';
+import { tissueColor } from '/src/body/rendering/tissueMaps.ts';
 import { ORGANS } from '/src/body/model/organs.ts';
 import { studioLights } from '/src/body/rendering/studio.ts';
 const groups = {
@@ -66,7 +67,7 @@ function chart(id){
     g.computeVertexNormals();
     const materials=[false,true].map(mapped=>{
       const m=organSurface(piece,g)??surfaceMaterial(piece.organ)??new T.MeshStandardMaterial();
-      m.color.set(ORGANS[piece.organ].color);
+      m.color.set(tissueColor(piece.organ));
       m.side=T.DoubleSide;m.envMap=environment.texture;m.envMapIntensity=.3;
       if(mapped)maps.apply(piece,m);
       return m;

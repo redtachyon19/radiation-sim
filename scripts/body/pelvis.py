@@ -17,6 +17,8 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import Delaunay, cKDTree
 
+from cells import pack, unpack
+
 ROOT = Path(__file__).resolve().parents[2]
 WHOLE = ROOT / '.cache/body/male/full'
 OUT = ROOT / 'src/body/data/male'
@@ -48,21 +50,7 @@ def tissues():
     (nx, ny, nz), step, origin = meta['size'], np.array(meta['step']), np.array(meta['origin'])
     labels = meta['labels']
     first, last = int(np.floor((LOW - origin[2]) / step[2])), int(np.ceil((HIGH - origin[2]) / step[2]))
-    data = np.frombuffer(blob, np.uint8, offset=start)
-    cells = np.zeros((last - first, ny * nx), np.uint8)
-    for k in range(first, last):
-        run, at, i = data[meta['offsets'][k]:meta['offsets'][k + 1]].tolist(), 0, 0
-        while i < len(run):
-            label, length, shift = run[i], 0, 0
-            i += 1
-            while True:
-                length |= (run[i] & 127) << shift
-                shift += 7
-                i += 1
-                if run[i - 1] < 128:
-                    break
-            cells[k - first, at:at + length] = label
-            at += length
+    cells = unpack(blob[start:], meta)[first:last].reshape(last - first, -1)
     empty = next(i for i, l in enumerate(labels) if l[0] is None)
     cells = np.where(np.array([l[2] for l in labels], bool)[cells], empty, cells).reshape(-1, ny, nx)
     # Only the trunk and thighs count. A crumb of a hand is left out with the hand.
@@ -77,19 +65,7 @@ def tissues():
     used, cells = np.unique(cells, return_inverse=True)
     cells = cells.reshape(-1, y1 - y0, x1 - x0).astype(np.uint8)
     labels = [labels[i] for i in used]
-    runs, offsets = [], [0]
-    for layer in cells:
-        row = layer.ravel()
-        starts = np.concatenate([[0], np.flatnonzero(np.diff(row)) + 1])
-        out = bytearray()
-        for label, length in zip(row[starts].tolist(), np.diff(np.append(starts, len(row))).tolist()):
-            out.append(label)
-            while length > 127:
-                out.append(length & 127 | 128)
-                length >>= 7
-            out.append(length)
-        runs.append(bytes(out))
-        offsets.append(offsets[-1] + len(out))
+    runs, offsets = pack(cells)
     corner = origin + np.array([x0, y0, first]) * step
     saved('tissues', dict(size=[int(x1 - x0), int(y1 - y0), last - first], step=step.tolist(), origin=corner.round(4).tolist(), labels=labels, offsets=offsets), *runs)
     count = np.bincount(cells.ravel(), minlength=len(labels)) * step.prod()

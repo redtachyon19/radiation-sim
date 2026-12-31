@@ -9,6 +9,7 @@ export type CaseId = 'lung' | 'brain' | 'prostate' | 'breast' | 'cervix' | 'wate
 export interface TreatmentCase {
   id: CaseId;
   name: string;
+  /** What is being treated: whether it is a cancer, which kind, and a little about it. The dose fits that disease. */
   note: string;
   prescription: number;
   target: OrganId;
@@ -21,7 +22,7 @@ export interface TreatmentCase {
 const at = (...angles: number[]): Beam[] => angles.map((angle) => ({ angle, weight: 1 }));
 
 const TANK: TreatmentCase = {
-  id: 'water', name: 'Water tank', note: 'A cube of water, the standard way to measure a beam. The target is a block in the middle.',
+  id: 'water', name: 'Water tank', note: 'Not a disease, but a test. Hospitals fire their beams into water to check them, because the body is mostly water.',
   prescription: 2, target: 'tumor', isocenter: [0, 0, 0], halfHeight: 15,
   watch: ['tank'], beams: { photon: at(0), proton: at(0) },
 };
@@ -29,22 +30,22 @@ const TANK: TreatmentCase = {
 export const CASES: Record<Sex, TreatmentCase[]> = {
   female: [
     {
-      id: 'lung', name: 'Lung', note: 'A solid tumor surrounded by air-filled tissue that hardly slows the beam.',
+      id: 'lung', name: 'Lung', note: 'Cancer: non-small cell lung cancer, the kind behind about 85% of lung cancers. Smoking is the main cause, but people who never smoked get it too.',
       prescription: 60, target: 'tumor', isocenter: [...tumorOf('female', 'lung').center], halfHeight: 8,
       watch: ['lungs', 'heart', 'cord', 'esophagus'], beams: { photon: at(200, 260, 320), proton: at(200, 270) },
     },
     {
-      id: 'brain', name: 'Brain', note: 'A tumor near the front of the brain, with the brainstem and eyes nearby.',
+      id: 'brain', name: 'Brain', note: 'Cancer: a low-grade glioma. It grows slowly, often over years, but it spreads into the healthy brain around it and can turn aggressive later.',
       prescription: 54, target: 'tumor', isocenter: [...tumorOf('female', 'brain').center], halfHeight: 8,
       watch: ['brain', 'brainstem', 'eyes'], beams: { photon: at(50, 110, 350), proton: at(50, 110) },
     },
     {
-      id: 'breast', name: 'Breast', note: 'A shallow tumor in the left breast. The beams skim past the lung and heart.',
+      id: 'breast', name: 'Breast', note: 'Cancer: invasive breast cancer, the most common cancer in women. Surgery usually comes first, and radiation then kills cells left behind.',
       prescription: 50, target: 'tumor', isocenter: [...tumorOf('female', 'breast').center], halfHeight: 8,
       watch: ['breasts', 'lungs', 'heart', 'ribs'], beams: { photon: at(310, 130), proton: at(20, 60) },
     },
     {
-      id: 'cervix', name: 'Cervix', note: 'A deep target with the bladder in front and the rectum behind.',
+      id: 'cervix', name: 'Cervix', note: 'Cancer: cervical cancer. Nearly every case starts with a long-lasting HPV infection, so a vaccine can prevent most of them. Often treated with radiation and chemotherapy together.',
       prescription: 50, target: 'cervix', isocenter: [0, -0.3, 96.9], halfHeight: 9.6,
       watch: ['rectum', 'bladder', 'bowel', 'ovaries'], beams: { photon: at(90, 270, 0, 180), proton: at(90, 270) },
     },
@@ -52,7 +53,7 @@ export const CASES: Record<Sex, TreatmentCase[]> = {
   ],
   male: [
     {
-      id: 'prostate', name: 'Prostate', note: 'A deep target between the bladder and the rectum.',
+      id: 'prostate', name: 'Prostate', note: 'Cancer: prostate cancer, one of the most common cancers in men. It often grows slowly, and radiation can work as well as surgery when it is found early.',
       prescription: 78, target: 'prostate', isocenter: [0, -2.2, 88.9], halfHeight: 9.6,
       watch: ['rectum', 'bladder', 'femurs', 'testes'], beams: { photon: at(90, 270, 0, 180), proton: at(90, 270) },
     },

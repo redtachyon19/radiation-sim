@@ -4,7 +4,7 @@ import reference from '../../../results/ct-reference.json' with { type: 'json' }
 
 export function Methods() {
   return (
-    <MethodsPage title="How the CT scanner works" sections={[['idea', 'The idea'], ['measure', 'Measuring'], ['direct', 'Direct method'], ['iterative', 'Iterative method'], ['faults', 'What goes wrong'], ['check', 'Accuracy'], ['limits', 'Limits']]}>
+    <MethodsPage title="How the CT scanner works" sections={[['idea', 'The idea'], ['measure', 'Measuring'], ['direct', 'Direct method'], ['iterative', 'Iterative method'], ['faults', 'What goes wrong'], ['results', 'Reading the results'], ['check', 'Accuracy'], ['limits', 'Limits']]}>
       <h2 id="idea">The idea</h2>
       <p>One X-ray picture flattens a body: everything along a ray lands on the same spot. CT takes hundreds of pictures from all around and works out the only cross-section that explains them all.</p>
       <h2 id="measure">Measuring</h2>
@@ -23,9 +23,13 @@ export function Methods() {
       <Table text={2} head={['What you see', 'Why', 'Try it']} rows={[
         ['Grain', 'Too few photons', 'Low dose'],
         ['Fine streaks from edges', 'Too few angles', 'Too few angles'],
-        ['Dark middle', 'Soft X-rays are absorbed first, so the beam hardens', 'Turn off beam hardening correction'],
-        ['Dark bands near metal', 'Almost nothing gets through', 'Metal hip'],
+        ['Dark middle', 'Soft X-rays are absorbed first, so the beam hardens', 'No hardening correction'],
+        ['Blur everywhere', 'The measurements were never sharpened', 'No filter'],
+        ['Dark bands near metal', 'Almost nothing gets through', 'Titanium skeleton'],
       ]} />
+      <h2 id="results">Reading the results</h2>
+      <p>The scan itself holds thousands of brightness levels, far more than a screen or an eye can separate. <b>Contrast</b> picks which part of them is spread from black to white. It never changes the scan. Lung and Brain are offered only where the slice has them.</p>
+      <p>A normal scan at the same height, with real bones and the arms out of the way, is made in the background to compare with. <b>Grain</b> is the part of the image that comes from photons arriving at random, and nothing else. The iterative method cannot tell it apart, so it shows none. <b>Dose</b> is the energy the body absorbs, as a share of the normal scan. The simulated tube gives the same number of photons at every voltage. A real one gives fewer at low voltage, so there the real dose falls further.</p>
       <h2 id="check">Accuracy</h2>
       <Table head={['Check', 'Result']} rows={[
         ['Water, should be 0 HU', `${results.water.meanHu} HU`],

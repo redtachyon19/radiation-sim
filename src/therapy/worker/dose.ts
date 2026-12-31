@@ -1,20 +1,19 @@
-import { loadAnatomy } from '../../body/load.ts';
-import type { Sex } from '../../body/model/anatomy.ts';
 import { AIR } from '../../body/model/materials.ts';
 import type { Modality } from '../model/beam.ts';
-import { buildPatient, type CaseId, type Patient } from '../model/cases.ts';
+import type { Patient } from '../model/cases.ts';
 import { beamFactors, bodyDose, combine, compareDoses, fastDose, meanOver, prepareBeam, summarize } from '../model/plan.ts';
-import type { AssessReply, AssessRequest, PlanReply, PlanRequest, PlanSide } from './protocol.ts';
+import { loadPatient } from './patient.ts';
+import type { AssessReply, AssessRequest, PatientChoice, PlanReply, PlanRequest, PlanSide } from './protocol.ts';
 
 let patient: Patient | null = null;
 const cache = new Map<string, Float32Array>();
 let waiting: PlanRequest | null = null;
 let scheduled = false;
 
-const load = async (sex: Sex, id: CaseId): Promise<Patient> => {
-  const anatomy = await loadAnatomy(sex);
-  if (patient?.case.id !== id || patient.sex !== sex) { patient = buildPatient(anatomy, id); cache.clear(); }
-  return patient!;
+const load = async (choice: PatientChoice): Promise<Patient> => {
+  const next = await loadPatient(choice);
+  if (next !== patient) { patient = next; cache.clear(); }
+  return next;
 };
 
 const HALF = 20;
@@ -54,7 +53,7 @@ function solve(p: Patient, r: PlanRequest, modality: Modality): PlanSide & { dos
 }
 
 async function plan(r: PlanRequest): Promise<void> {
-  const p = await load(r.sex, r.case);
+  const p = await load(r);
   const start = performance.now();
   const photon = solve(p, r, 'photon');
   const proton = solve(p, r, 'proton');
@@ -70,7 +69,7 @@ async function plan(r: PlanRequest): Promise<void> {
 self.onmessage = async (e: MessageEvent<PlanRequest | AssessRequest>) => {
   const m = e.data;
   if ('kind' in m) {
-    const p = await load(m.sex, m.case);
+    const p = await load(m);
     const reply: AssessReply = {
       kind: 'assess', id: m.id, agreement: compareDoses(p.volume, m.monteCarlo, m.fast, p.case.prescription), structures: summarize(p, m.monteCarlo, p.case.prescription),
     };

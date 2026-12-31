@@ -57,6 +57,13 @@ export function fit(width: number, height: number, w: number, h: number, pad = 0
   return { scale, x: (width - w * scale) / 2, y: (height - h * scale) / 2 };
 }
 
+/** The circle both simulators draw their slice in. It sits `pad` pixels inside the canvas, and the slice a little inside it. */
+export const RING = 1.06;
+export function circle(w: number, h: number, field: number, pad: number) {
+  const { scale } = fit(w, h, field * RING, field * RING, pad);
+  return { scale, slice: (field / 2) * scale, ring: (field / 2) * RING * scale };
+}
+
 export function bitmap(width: number, height: number, fill: (data: Uint8ClampedArray) => void): OffscreenCanvas {
   const c = new OffscreenCanvas(width, height);
   const image = new ImageData(width, height);

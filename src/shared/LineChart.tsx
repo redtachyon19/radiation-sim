@@ -1,34 +1,44 @@
 import { useEffect, useRef } from 'react';
 import uPlot from 'uplot';
-import { INK_2, LINE, LINE_2, MONO, PANEL, SANS } from './theme.ts';
+import { INK_2, LINE, LINE_2, PAGE, SANS, faded } from './theme.ts';
+
+export const COMPACT = new Intl.NumberFormat('en', { notation: 'compact' });
 
 export interface Series { label: string; color: string; values: ArrayLike<number>; dash?: number[] }
 
 export function LineChart(p: {
   label: string; x: ArrayLike<number>; series: Series[]; xLabel: string; yLabel: string;
-  yRange?: [number, number]; mark?: number | null; digits?: number; unit?: string;
+  yRange?: [number, number]; /** Equal steps are equal factors. */ log?: boolean; /** Shades this part of the x axis. */ band?: readonly [number, number]; mark?: number | null; digits?: number; unit?: string;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
   const plot = useRef<uPlot | null>(null);
   const latest = useRef(p);
   latest.current = p;
-  const structure = JSON.stringify([p.series.map((s) => [s.label, s.color, s.dash]), p.xLabel, p.yLabel, p.yRange]);
+  const structure = JSON.stringify([p.series.map((s) => [s.label, s.color, s.dash]), p.xLabel, p.yLabel, p.yRange, p.log]);
   const data = () => [Array.from(latest.current.x), ...latest.current.series.map((s) => Array.from(s.values, (v) => (Number.isFinite(v) ? v : null)))] as uPlot.AlignedData;
 
   useEffect(() => {
     const el = host.current!;
     const axis = (label: string, size: number, space: number): uPlot.Axis => ({
-      stroke: INK_2, font: `11px ${MONO}`, labelFont: `11px ${SANS}`, label, labelSize: 16, labelGap: 0,
+      stroke: INK_2, font: `11px ${SANS}`, labelFont: `11px ${SANS}`, label, labelSize: 16, labelGap: 0,
       size, gap: 4, space, grid: { stroke: LINE, width: 1 }, ticks: { stroke: LINE_2, width: 1, size: 4 },
     });
     const u = new uPlot({
       width: Math.max(50, el.clientWidth), height: Math.max(50, el.clientHeight), padding: [8, 14, 0, 0], legend: { show: false },
-      cursor: { drag: { x: false, y: false }, y: false, points: { size: 8, width: 2, stroke: () => PANEL, fill: (_u: uPlot, i: number) => latest.current.series[i - 1].color } },
-      scales: { x: { time: false }, y: latest.current.yRange ? { range: latest.current.yRange } : {} },
-      axes: [axis(p.xLabel, 24, 50), axis(p.yLabel, 44, 26)],
+      cursor: { drag: { x: false, y: false }, y: false, points: { size: 8, width: 2, stroke: () => PAGE, fill: (_u: uPlot, i: number) => latest.current.series[i - 1].color } },
+      scales: { x: { time: false }, y: { ...(p.yRange && { range: p.yRange }), ...(p.log && { distr: 3 as const }) } },
+      axes: [axis(p.xLabel, 24, 50), { ...axis(p.yLabel, 44, 26), ...(p.log && { values: (_u: uPlot, at: number[]) => at.map((v) => (v == null ? '' : COMPACT.format(v))) }) }],
       series: [{}, ...p.series.map((s) => ({ label: s.label, stroke: s.color, width: 2, dash: s.dash, points: { show: false } }))],
       hooks: {
+        drawClear: [(c) => {
+          const { band } = latest.current;
+          if (!band) return;
+          const { left, top, width, height } = c.bbox;
+          const [a, b] = band.map((v) => Math.max(left, Math.min(left + width, c.valToPos(v, 'x', true))));
+          c.ctx.fillStyle = faded(0.16);
+          c.ctx.fillRect(a, top, b - a, height);
+        }],
         draw: [(c) => {
           const at = latest.current.mark;
           if (at == null) return;
@@ -64,7 +74,7 @@ export function LineChart(p: {
     return () => { observer.disconnect(); u.destroy(); plot.current = null; };
   }, [structure]);
 
-  useEffect(() => { plot.current?.setData(data()); }, [p.x, p.series, p.mark]);
+  useEffect(() => { plot.current?.setData(data()); }, [p.x, p.series, p.mark, p.band]);
   return (
     <div className="chart-box">
       <div className="chart" ref={host} role="img" aria-label={p.label} />

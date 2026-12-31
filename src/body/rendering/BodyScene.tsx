@@ -1,13 +1,14 @@
-import { TissueMaps, isBone, type BoneFinish } from './tissueMaps.ts';
+import { TissueMaps, tissueColor, isBone, type BoneFinish } from './tissueMaps.ts';
 import { coronaryDistance, organSurface } from './organSurface.ts';
 import { studioLights } from './studio';
 import { useEffect, useRef, useState } from 'react';
 import {
   ACESFilmicToneMapping, AmbientLight, BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  NoToneMapping, PCFShadowMap, PMREMGenerator, PerspectiveCamera, Plane, PlaneGeometry, Raycaster, SRGBColorSpace, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer, type MeshPhysicalMaterial, type Texture,
+  NoToneMapping, OrthographicCamera, PCFShadowMap, PMREMGenerator, PerspectiveCamera, Plane, PlaneGeometry, Raycaster, SRGBColorSpace, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer, type MeshPhysicalMaterial, type Texture,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { fit } from '../../shared/Canvas.tsx';
 import { ACCENT } from '../../shared/theme.ts';
 import { loadLayer, loadPresets } from '../load.ts';
 import { tumorOf, type Sex, type TumorSite } from '../model/anatomy.ts';
@@ -20,13 +21,15 @@ import { drawFibers } from './fibers.ts';
 import { surfaceMaterial } from './surface.ts';
 import { disposeMaterial, isStrands, setSweat, texturedMaterial, wispyMaterial, type Sweat } from './skin.ts';
 
-export interface Extra { id: string; surface: Surface; color: string; opacity: number }
+export interface Extra { id: string; surface: Surface; color: string; opacity: number; /** Shown in exactly this color, whatever the light. */ plain?: boolean }
 export interface Picked { organ: OrganId; title: string }
 export type { Sweat };
 export type SkinStyle = 'solid' | 'half' | 'faint';
+/** What a small, flat view shows, in cm, and what a click in it does, at so many pixels from the top. */
+export interface Flat { width: number; low: number; high: number; onClick: (y: number) => void }
 
 interface Stage {
-  sex: Sex; maps: TissueMaps; body: Group; extras: Group; plane: Mesh; draw: () => void; renderer: WebGLRenderer; environment: () => Texture }
+  sex: Sex; light: boolean; maps: TissueMaps; body: Group; extras: Group; plane: Mesh; draw: () => void; /** Draws once the materials are ready, without stopping the page. */ prepare: () => void; renderer: WebGLRenderer; environment: () => Texture }
 
 const COVER: ReadonlySet<OrganId> = new Set(['skin', 'hair']);
 const GLOSS: Partial<Record<OrganId, number>> = { hair: 0.42, eyes: 0.2, skin: 0.62, muscle: 0.55, fat: 0.5 };
@@ -52,7 +55,7 @@ function pieceMesh(piece: Piece, s: Stage, natural: boolean): Mesh {
     g.setAttribute('normal', new BufferAttribute(piece.normals, 3, true));
     g.setAttribute('uv', new BufferAttribute(piece.uv, 2));
     g.setIndex(new BufferAttribute(piece.indices, 1));
-    const mesh = new Mesh(g, texturedMaterial(s.sex, piece.texture, s.renderer, s.environment(), s.draw));
+    const mesh = new Mesh(g, texturedMaterial(s.sex, piece.texture, s.renderer, s.environment(), s.draw, s.light));
     mesh.name = piece.organ;
     mesh.userData = { title: piece.title, painted: true, texture: piece.texture };
     if (isStrands(piece.texture)) {
@@ -68,12 +71,13 @@ function pieceMesh(piece: Piece, s: Stage, natural: boolean): Mesh {
   if (piece.texture && piece.uv) {
     // An organ that is seen from outside as well, so it looks like the skin there.
     g.setAttribute('uv', new BufferAttribute(piece.uv, 2));
-    const mesh = new Mesh(g, texturedMaterial(s.sex, piece.texture, s.renderer, s.environment(), s.draw));
+    const mesh = new Mesh(g, texturedMaterial(s.sex, piece.texture, s.renderer, s.environment(), s.draw, s.light));
     mesh.name = piece.organ;
     mesh.userData = { title: piece.title, painted: true, texture: piece.texture };
     return mesh;
   }
-  const detailed = natural && !piece.colors ? organSurface(piece, g) : null;
+  // The light body leaves out the close-up detail of the tissues.
+  const detailed = natural && !s.light && !piece.colors ? organSurface(piece, g) : null;
   const wet = piece.colors ? null : detailed ?? surfaceMaterial(piece.organ);
   const material: MeshStandardMaterial = wet ?? new MeshStandardMaterial({ roughness: GLOSS[piece.organ] ?? 0.6 });
   material.side = DoubleSide;
@@ -91,7 +95,7 @@ function pieceMesh(piece: Piece, s: Stage, natural: boolean): Mesh {
     g.setAttribute('color', new BufferAttribute(linear, 3));
     material.vertexColors = true;
   }
-  if (natural) s.maps.apply(piece, material);
+  if (natural && !s.light) s.maps.apply(piece, material);
   const mesh = new Mesh(g, material);
   mesh.name = piece.organ;
   mesh.userData = { title: piece.title, painted: !!piece.colors, wet: !!wet };
@@ -99,11 +103,12 @@ function pieceMesh(piece: Piece, s: Stage, natural: boolean): Mesh {
   return mesh;
 }
 
-export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, selected = null, colors, extras = [], cut = null, focus, skin: look, sweat = 'dry', preset = null, onPick }: {
+export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, selected = null, colors, extras = [], cut = null, focus, skin: look, sweat = 'dry', preset = null, onPick, flat }: {
   sex: Sex; boneFinish?: BoneFinish; tumor?: TumorSite | null; visible: ReadonlySet<OrganId>; selected?: Picked | null; colors?: Partial<Record<OrganId, string>>;
   extras?: Extra[]; cut?: number | null; focus: [number, number, number, number]; sweat?: Sweat;
   /** Without a style the skin is faint and the light is plain. With one, the studio light is on, whatever is shown. */ skin?: SkinStyle;
   /** Where he is between his Flaccid and Erect presets, from 0 to 1. */ preset?: number | null; onPick?: (p: Picked | null) => void;
+  /** Draws the light body without perspective, and it only turns left and right. So a height on the body is always at the same height on the screen. */ flat?: Flat;
 }) {
   const skin = look ?? 'faint';
   const lit = look !== undefined;
@@ -111,6 +116,8 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
   const stage = useRef<Stage | null>(null);
   const pick = useRef(onPick);
   pick.current = onPick;
+  const click = useRef(flat?.onClick);
+  click.current = flat?.onClick;
   const asked = useRef(new Set<LayerName>());
   const [ready, setReady] = useState(0);
   const [presets, setPresets] = useState<Presets | null>(null);
@@ -125,6 +132,7 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
     }
     renderer.setPixelRatio(Math.min(2, devicePixelRatio));
     renderer.localClippingEnabled = true;
+    renderer.debug.checkShaderErrors = import.meta.env.DEV;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFShadowMap;
     el.prepend(renderer.domElement);
@@ -137,10 +145,16 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
     marks.add(plane);
     const extraMarks = new Group();
     marks.add(extraMarks);
-    const camera = new PerspectiveCamera(28, 1, 5, 1500);
+    const camera = flat ? new OrthographicCamera(-1, 1, 1, -1, 5, 1500) : new PerspectiveCamera(28, 1, 5, 1500);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(focus[0], focus[2], -focus[1]);
-    camera.position.set(focus[0] - focus[3] * 0.3, focus[2] + focus[3] * 0.08, -focus[1] + focus[3] * 0.95);
+    if (flat) {
+      controls.target.set(0, (flat.low + flat.high) / 2, 0);
+      camera.position.set(0, controls.target.y, 300);
+      controls.minPolarAngle = controls.maxPolarAngle = Math.PI / 2;
+      controls.enableZoom = controls.enablePan = false;
+      renderer.domElement.style.touchAction = 'pan-y';
+    } else camera.position.set(focus[0] - focus[3] * 0.3, focus[2] + focus[3] * 0.08, -focus[1] + focus[3] * 0.95);
     controls.update();
     const even = new Group();
     even.add(new AmbientLight('#dfe8f2', 0.7), new HemisphereLight('#ffffff', '#5a4a44', 1.1));
@@ -158,17 +172,34 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
     renderer.toneMapping = lit ? ACESFilmicToneMapping : NoToneMapping;
     scene.add(even, rig);
     let id = 0;
+    let busy = false;
+    let again = false;
     const paint = () => {
       id = 0;
+      // Drawing now would make the page wait for the graphics card.
+      if (busy) return;
       // The studio turns with the camera, so she is lit from the side whichever way she is seen.
       rig.rotation.y = controls.getAzimuthalAngle();
       renderer.render(scene, camera);
     };
     const draw = () => { id ||= requestAnimationFrame(paint); };
+    const prepare = () => {
+      if (busy) { again = true; return; }
+      busy = true;
+      const done = () => {
+        busy = false;
+        if (!stage.current) return;
+        if (again) { again = false; prepare(); } else draw();
+      };
+      renderer.compileAsync(scene, camera).then(done, done);
+    };
     controls.addEventListener('change', draw);
     const observer = new ResizeObserver(() => {
       renderer.setSize(el.clientWidth, el.clientHeight);
-      camera.aspect = el.clientWidth / Math.max(1, el.clientHeight);
+      if (camera instanceof OrthographicCamera) {
+        const { scale } = fit(el.clientWidth, el.clientHeight, flat!.width, flat!.high - flat!.low);
+        [camera.left, camera.right, camera.top, camera.bottom] = [-el.clientWidth, el.clientWidth, el.clientHeight, -el.clientHeight].map((v) => v / 2 / Math.max(scale, 1e-3));
+      } else camera.aspect = el.clientWidth / Math.max(1, el.clientHeight);
       camera.updateProjectionMatrix();
       cancelAnimationFrame(id);
       paint();
@@ -179,6 +210,7 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
     const up = (e: PointerEvent) => {
       if (Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 4) return;
       const box = el.getBoundingClientRect();
+      if (click.current) { click.current(e.clientY - box.top); return; }
       const ray = new Raycaster();
       ray.setFromCamera(new Vector2(((e.clientX - box.left) / box.width) * 2 - 1, 1 - ((e.clientY - box.top) / box.height) * 2), camera);
       const hits = ray.intersectObjects(body.children.filter((c) => c.visible)).filter(({ object, point }) => {
@@ -202,7 +234,7 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
       return surroundings;
     };
     const maps = new TissueMaps(draw);
-    stage.current = { sex, maps, body, extras: extraMarks, plane, draw, renderer, environment };
+    stage.current = { sex, light: !!flat, maps, body, extras: extraMarks, plane, draw, prepare, renderer, environment };
     return () => {
       observer.disconnect(); cancelAnimationFrame(id); controls.dispose();
       scene.traverse((o) => { if (o instanceof Mesh) {
@@ -227,7 +259,7 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
     for (const name of wanted) {
       if (asked.current.has(name)) continue;
       asked.current.add(name);
-      loadLayer(sex, name).then((pieces) => {
+      loadLayer(sex, name, s.light).then((pieces) => {
         if (stage.current !== s) return;
         pieces.forEach((piece, part) => {
           // The loaded points are shared between views, so a body that moves gets its own.
@@ -310,14 +342,14 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
         if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
         mesh.visible &&= mesh.geometry.boundingSphere!.center.x > 0;
       }
-      if (!painted && !metal) m.color.set(colors?.[organ] ?? ORGANS[organ].color);
+      if (!painted && !metal) m.color.set(colors?.[organ] ?? (lit ? tissueColor(organ) : ORGANS[organ].color));
       m.opacity = faint ? 0.14 : dim ? 0.22 : 1;
       m.transparent = m.opacity < 1;
       m.depthWrite = !m.transparent;
       // In the half view the hidden half of the skin still casts its shadow, so the skin looks just as it does whole.
-      // What lies inside takes no shadow, and gets light from the room instead, so it stays easy to see.
+      // Only exposed anatomy receives contact shadows. The intact half-skin would shadow the cutaway.
       const inside = lit && !cover && !painted;
-      mesh.receiveShadow = !m.transparent && !inside;
+      mesh.receiveShadow = !m.transparent && (!inside || (organ !== 'eyes' && (skin === 'faint' || !visible.has('skin'))));
       if (!cover && !painted) {
         m.envMap = inside || wet ? s.environment() : null;
         m.envMapIntensity = metal ? 1.05 : !wet ? 0.2 : (m as MeshPhysicalMaterial).clearcoat < 0.2 ? 0.08 : 0.3;
@@ -339,7 +371,7 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
     }
     s.plane.visible = cut != null;
     s.plane.position.z = cut ?? 0;
-    s.draw();
+    s.prepare();
   }, [visible, selected, colors, cut, skin, sweat, ready, boneFinish]);
 
   useEffect(() => {
@@ -347,10 +379,11 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
     if (!s) return;
     for (const m of [...s.extras.children] as Mesh[]) { m.geometry.dispose(); (m.material as MeshStandardMaterial).dispose(); s.extras.remove(m); }
     for (const x of extras) {
-      const mesh = new Mesh(geometry(x.surface.positions, x.surface.indices), new MeshStandardMaterial({
-        color: x.color, transparent: true, opacity: x.opacity, side: DoubleSide, depthWrite: false, roughness: 0.8,
-      }));
-      mesh.renderOrder = 4;
+      const mesh = new Mesh(geometry(x.surface.positions, x.surface.indices), x.plain
+        ? new MeshBasicMaterial({ color: x.color, transparent: true, opacity: x.opacity, depthWrite: false, toneMapped: false })
+        : new MeshStandardMaterial({ color: x.color, transparent: true, opacity: x.opacity, side: DoubleSide, depthWrite: false, roughness: 0.8 }));
+      // In the order given, so that what lies inside is drawn over what surrounds it.
+      mesh.renderOrder = 4 + s.extras.children.length / 100;
       s.extras.add(mesh);
     }
     s.draw();

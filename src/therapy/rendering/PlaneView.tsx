@@ -2,15 +2,17 @@ import { AIR } from '../../body/model/materials.ts';
 import { useMemo, type PointerEvent } from 'react';
 import { OUTSIDE, type Patient as BodyPatient } from '../../body/model/anatomy.ts';
 import { ORGANS, organIndex } from '../../body/model/organs.ts';
-import { Canvas, fit } from '../../shared/Canvas.tsx';
+import { GEOMETRY } from '../../ct/model/settings.ts';
+import { Canvas, circle, fit } from '../../shared/Canvas.tsx';
 import { PLANE_AXES, anatomyImage, cutPlane, type PlaneName } from '../../shared/planes.ts';
-import { ACCENT, INK, INK_2, PAGE, SANS } from '../../shared/theme.ts';
+import { ACCENT, INK, INK_2, LINE_2, PAGE, SANS, faded } from '../../shared/theme.ts';
 import type { Beam, Vec3 } from '../model/beam.ts';
 import type { Patient } from '../model/cases.ts';
 import { contourPath, differenceWash, doseWash, sampleDose } from './overlay.ts';
 
 const TITLES: Record<PlaneName, string> = { axial: 'From the feet', coronal: 'From the front', sagittal: 'From the side' };
-const RING = 25.5;
+/** Half the size of a beam's handle, which sticks out of the ring. */
+const HANDLE = 14;
 
 export function PlaneView({ name, patient, source, position, onMove, dose, difference, colors, beams, active, onActive, onTurn, margin }: {
   name: PlaneName; patient: Patient; source: BodyPatient | null; position: Vec3; onMove: (p: Vec3) => void;
@@ -36,26 +38,24 @@ export function PlaneView({ name, patient, source, position, onMove, dose, diffe
     return { image: doseWash(plane, s, prescription, inside), lines: [0.95, 0.5].map((f) => contourPath(plane.width, plane.height, value, f * prescription)) };
   }, [plane, dose, difference, volume, at, prescription]);
 
-  const extent = beams ? 2 * RING + 4 : 0;
   const [w0, h0] = [plane.width * plane.d, plane.height * plane.d];
   const mid = patient.case.isocenter;
+  const round = (w: number, h: number) => circle(w, h, GEOMETRY.fieldOfView, HANDLE);
   const place = (w: number, h: number) => {
     if (!beams) { const f = fit(w, h, w0, h0, 4); return { s: f.scale, X: (x: number) => f.x + (x - plane.left) * f.scale, Y: (y: number) => f.y + (b === 2 ? plane.top - y : y - plane.top) * f.scale }; }
-    const s = Math.min(w / extent, h / (extent * 0.78));
+    const s = round(w, h).scale;
     return { s, X: (x: number) => w / 2 + x * s, Y: (y: number) => h / 2 + y * s };
   };
-  const ring = (w: number, h: number) => ({ rx: Math.min(RING * place(w, h).s, w / 2 - 18), ry: Math.min(RING * place(w, h).s, h / 2 - 18) });
+  /** Where a beam from the target's middle crosses the ring. */
   const handle = (angle: number, w: number, h: number) => {
     const t = (angle * Math.PI) / 180;
-    const { rx, ry } = ring(w, h);
+    const { ring } = round(w, h);
     const p = place(w, h);
     const [ix, iy] = [p.X(mid[0]), p.Y(mid[1])];
     const [dx, dy] = [Math.sin(t), -Math.cos(t)];
-    const [cx, cy] = [(ix - w / 2) / rx, (iy - h / 2) / ry];
-    const [ex, ey] = [dx / rx, dy / ry];
-    const A = ex * ex + ey * ey;
-    const B = cx * ex + cy * ey;
-    const k = (-B + Math.sqrt(Math.max(0, B * B - A * (cx * cx + cy * cy - 1)))) / A;
+    const [cx, cy] = [ix - w / 2, iy - h / 2];
+    const along = cx * dx + cy * dy;
+    const k = -along + Math.sqrt(Math.max(0, along * along - (cx * cx + cy * cy - ring * ring)));
     return { x: ix + k * dx, y: iy + k * dy, ix, iy };
   };
   const drag = (x: number, y: number, w: number, h: number) => {
@@ -86,6 +86,12 @@ export function PlaneView({ name, patient, source, position, onMove, dose, diffe
       paint={(ctx, w, h) => {
         const { s, X, Y } = place(w, h);
         const [left, top] = [X(plane.left), Y(plane.top)];
+        const { slice, ring } = round(w, h);
+        ctx.save();
+        if (beams) {
+          ctx.fillStyle = '#000';
+          ctx.beginPath(); ctx.arc(w / 2, h / 2, slice, 0, 7); ctx.fill(); ctx.clip();
+        }
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(anatomy, left, top, w0 * s, h0 * s);
         if (wash) ctx.drawImage(wash.image, left, top, w0 * s, h0 * s);
@@ -97,24 +103,31 @@ export function PlaneView({ name, patient, source, position, onMove, dose, diffe
         ctx.strokeStyle = INK;
         wash?.lines.forEach((path, i) => { ctx.globalAlpha = i ? 0.75 : 1; ctx.lineWidth = (i ? 0.8 : 2.2) * thin; ctx.stroke(path); });
         ctx.restore();
+        ctx.restore();
         if (!beams) {
-          ctx.strokeStyle = 'rgba(83,221,189,.55)';
+          ctx.strokeStyle = faded(0.55);
           ctx.lineWidth = 1;
           ctx.beginPath();
           ctx.moveTo(X(position[a]), top); ctx.lineTo(X(position[a]), top + h0 * s);
           ctx.moveTo(left, Y(position[b])); ctx.lineTo(left + w0 * s, Y(position[b])); ctx.stroke();
         } else {
-          const { rx, ry } = ring(w, h);
-          ctx.strokeStyle = '#2B3B4E';
+          ctx.strokeStyle = ACCENT;
+          ctx.globalAlpha = 0.75;
+          ctx.setLineDash([5, 4]);
+          const half = Math.sqrt(Math.max(0, slice ** 2 - (Y(position[1]) - h / 2) ** 2));
+          ctx.beginPath(); ctx.moveTo(w / 2 - half, Y(position[1])); ctx.lineTo(w / 2 + half, Y(position[1])); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = LINE_2;
           ctx.lineWidth = 1;
-          ctx.beginPath(); ctx.ellipse(w / 2, h / 2, rx, ry, 0, 0, 7); ctx.stroke();
-          const half = (2.3 + (margin ?? 0)) * s;
+          ctx.beginPath(); ctx.arc(w / 2, h / 2, ring, 0, 7); ctx.stroke();
+          const reach = (2.3 + (margin ?? 0)) * s;
           beams.forEach((beam, i) => {
             const p = handle(beam.angle, w, h);
             const t = (beam.angle * Math.PI) / 180;
-            const [nx, ny] = [Math.cos(t) * half, Math.sin(t) * half];
+            const [nx, ny] = [Math.cos(t) * reach, Math.sin(t) * reach];
             ctx.globalAlpha = beam.weight > 0 ? 1 : 0.35;
-            ctx.strokeStyle = 'rgba(83,221,189,.5)';
+            ctx.strokeStyle = faded(0.5);
             ctx.beginPath();
             for (const m of [-1, 1]) { ctx.moveTo(p.x + 0.8 * m * nx, p.y + 0.8 * m * ny); ctx.lineTo(p.ix + m * nx, p.iy + m * ny); }
             ctx.stroke();
@@ -133,7 +146,7 @@ export function PlaneView({ name, patient, source, position, onMove, dose, diffe
         ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
         const title = ctx.measureText(TITLES[name]).width;
-        ctx.fillStyle = 'rgba(11,16,24,.8)';
+        ctx.fillStyle = 'rgba(23,23,23,.8)';
         ctx.fillRect(4, 3, title + 12, 21);
         ctx.fillStyle = INK_2;
         ctx.fillText(TITLES[name], 10, 7);

@@ -54,8 +54,8 @@ def winding(corners, low, step, shape):
     return turns
 
 
-def depth(skin, low, high, step):
-    """How deep each cell of a box lies under the skin. The skin has holes at the eyes and the mouth, so it is asked along all three axes, and two of them decide."""
+def inside(skin, low, high, step):
+    """Which cells of a box a surface goes around. The surface can have holes, such as the skin at the eyes and the mouth, so it is asked along all three axes, and two of them decide."""
     shape = np.ceil((high - low) / step).astype(int)
     votes = np.zeros(shape, np.int8)
     for axis in range(3):
@@ -64,8 +64,13 @@ def depth(skin, low, high, step):
         for k in (order[0], order[2]):
             near &= (skin[:, :, k].max(1) > low[k]) & (skin[:, :, k].min(1) < high[k])
         votes += np.transpose(winding(skin[near][:, :, order], low[order], step, tuple(int(n) for n in shape[order])) != 0, np.argsort(order))
-    inside = votes >= 2
-    away = ndi.distance_transform_edt(inside, sampling=step) - ndi.distance_transform_edt(~inside, sampling=step)
+    return votes >= 2
+
+
+def depth(skin, low, high, step):
+    """How deep each cell of a box lies under the skin."""
+    under = inside(skin, low, high, step)
+    away = ndi.distance_transform_edt(under, sampling=step) - ndi.distance_transform_edt(~under, sampling=step)
     return ndi.gaussian_filter(away.astype(np.float32), 0.6)
 
 

@@ -9,7 +9,7 @@ import kernel from './kernel.json' with { type: 'json' };
 const ELECTRON_DENSITY = Float64Array.from(relativeElectronDensity);
 const DEPTH_STEP = 0.1;
 
-const releasedPerGram = Float64Array.from({ length: 700 }, (_, i) => {
+const releasedPerGram = Float64Array.from({ length: 2000 }, (_, i) => {
   const { mev, number } = SPECTRUM_6MV;
   const total = number.reduce((a, b) => a + b, 0);
   return mev.reduce((s, e, k) => {

@@ -27,11 +27,11 @@ This README is the main reference for the project. It covers what exists, what d
 
 ## What it does
 
-| Tab | The question it answers | Subjects |
+| Part | The question it answers | Subjects |
 |---|---|---|
-| **Body** | What is inside, and what is it made of? | Anatomy, tissue physics |
-| **CT scanner** | How do you see inside someone without opening them? | Image reconstruction, X-ray physics |
+| **CT scanner**, the home screen | How do you see inside someone without opening them? | Image reconstruction, X-ray physics |
 | **Radiation therapy** | How do you hit a tumor and spare everything around it? | Dose calculation, particle physics |
+| **Anatomy**, opened with *Explore anatomy* | What is inside, and what is it made of? | Anatomy, tissue physics |
 
 Nothing on screen is a recording. Every image, curve and number is calculated in your browser while you watch.
 
@@ -45,9 +45,9 @@ Nothing on screen is a recording. Every image, curve and number is calculated in
 | A fast dose engine, and Monte Carlo to check it | Predicting cure or side effects |
 | Lung, brain, breast and cervix cases for the woman, prostate for the male pelvis, and a water tank | Any clinical use |
 
-Use the **Woman / Male pelvis** switch at the top of any simulator to change patient.
+Use the **Female / Male pelvis** switch under the body to change patient.
 
-The arms are part of the body, but they are left out of scans and treatments. In a hospital the patient raises them out of the way.
+The arms are part of the body, but they are left out of treatments, and of scans unless you turn on *Arms in the scan*. In a hospital the patient raises them out of the way.
 
 ## Scale
 
@@ -78,7 +78,7 @@ Open the address it prints.
 
 ## The body
 
-The bodies combine several models. The inside comes from [BodyParts3D](https://github.com/Kevin-Mattheus-Moerman/BodyParts3D), with about 900 named bones, muscles, organs and vessels. The woman's visible skin, face and hair come from the [Panam Palmer model](https://x.com/KenjjooNSFW) by Kenjjoo (@KenjjooNSFW), and the skin of the male pelvis from the Jason Duval model, and everything inside is shaped to fit them, using [MakeHuman](https://github.com/makehumancommunity/makehuman) as a go-between. This project turns both into solid tissue with real densities and chemical makeup. It also adds what the sources lack, such as fat, marrow, blood and spinal fluid. Both simulators read this same body, so what you see in the scanner is what you treat.
+The bodies combine several models. The inside comes from [BodyParts3D](https://github.com/Kevin-Mattheus-Moerman/BodyParts3D), with about 900 named bones, muscles, organs and vessels. The woman's visible skin, face and hair come from the [Panam Palmer model](https://smutba.se/project/f9de7df4-33d3-4b2f-8e6b-3dc7c18d71dc/) by [Kenjjoo (@KenjjooNSFW)](https://x.com/KenjjooNSFW), and the skin of the male pelvis from the [Jason Duval model](https://smutba.se/project/ee2ae1e2-f509-49a4-ab65-0759c9cae9ad/) by [@Ryst_XXX](https://x.com/Ryst_XXX), and everything inside is shaped to fit them, using [MakeHuman](https://github.com/makehumancommunity/makehuman) as a go-between. This project turns both into solid tissue with real densities and chemical makeup. It also adds what the sources lack, such as fat, marrow, blood and spinal fluid. Both simulators read this same body, so what you see in the scanner is what you treat.
 
 The woman is the main body. She has her own skin, face and proportions, and every inner part is reshaped to fit them. The male pelvis is there for the organs she does not have. It runs from just under the ribs to the upper thighs. Her uterus, cervix, ovaries, fallopian tubes and milk glands come from the [Human Reference Atlas](https://humanatlas.io).
 
@@ -156,7 +156,7 @@ This shows that the equations are solved correctly. It does not show that they d
 
 ```text
 src/
-  app/          header, home page, routing
+  app/          header, routing
   shared/       charts, controls, slices, colors
   body/         model/ rendering/ data/
   ct/           model/ worker/ views/
@@ -200,14 +200,18 @@ The build is a folder of static files, so any static host works. `wrangler.jsonc
 
 ## Credits and license
 
+The site's footer links here. Where every part was downloaded from, with its license, is in [docs/body.md](docs/body.md#where-the-shapes-come-from).
+
 The inside of both bodies is adapted from BodyParts3D:
 
 > BodyParts3D, (c) The Database Center for Life Science licensed under CC Attribution-Share Alike 2.1 Japan
 
 The files in `src/body/data/` are therefore shared under the same [CC BY-SA 2.1 JP](https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en) license. The woman's reproductive organs and milk glands are adapted from the [HuBMAP Human Reference Atlas](https://humanatlas.io) 3D reference organs, used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-The woman's visible skin, eyes and hair are adapted from the [Panam Palmer model](https://x.com/KenjjooNSFW) by Kenjjoo (@KenjjooNSFW), used with the artist's permission. The skin of the male pelvis is adapted from the Jason Duval model, whose files name no author and no license. Neither is covered by the license above.
+The woman's visible skin, eyes and hair are adapted from the [Panam Palmer model](https://smutba.se/project/f9de7df4-33d3-4b2f-8e6b-3dc7c18d71dc/) by [Kenjjoo (@KenjjooNSFW)](https://x.com/KenjjooNSFW), used with the artist's permission. The skin of the male pelvis is adapted from the [Jason Duval model](https://smutba.se/project/ee2ae1e2-f509-49a4-ab65-0759c9cae9ad/) by [@Ryst_XXX](https://x.com/Ryst_XXX), who asks to be tagged in anything made with it. No formal license is recorded for it. Neither is covered by the license above.
 
 The outlines of the tissue grids are made with the [MakeHuman](https://github.com/makehumancommunity/makehuman) base mesh, shape targets and masks, which its authors released into the public domain under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+The surface pictures of the organs, bones and other tissues in the 3D view were generated with ChatGPT. They are for looks only, and neither simulator uses them.
 
 What was changed is listed in [docs/body.md](docs/body.md#what-was-changed).

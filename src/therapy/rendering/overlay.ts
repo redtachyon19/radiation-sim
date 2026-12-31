@@ -1,7 +1,8 @@
+import { MINT, YELLOW } from '../../shared/theme.ts';
 import { AIR } from '../../body/model/materials.ts';
 import type { Volume } from '../../body/model/voxels.ts';
 import { bitmap } from '../../shared/Canvas.tsx';
-import { lut } from '../../shared/colorMaps.ts';
+import { css, lut } from '../../shared/colorMaps.ts';
 import { PLANE_AXES, type Plane } from '../../shared/planes.ts';
 
 export function sampleDose(volume: Volume, dose: Float32Array, plane: Plane, at: number): Float32Array {
@@ -36,13 +37,21 @@ export function sampleDose(volume: Volume, dose: Float32Array, plane: Plane, at:
   return out;
 }
 
+/** Below this share of the prescription the dose is not drawn. */
+const FAINT = 0.04;
+const shade = (f: number) => Math.min(1, 0.18 + (0.76 * f) / 1.1);
+/** The color of a dose, given as a share of the prescription, or null if it is too low to be drawn. */
+export const doseColor = (f: number) => (f < FAINT ? null : css('magma', shade(f)));
+/** From mint at −1 to yellow at 1. */
+export const differenceColor = (f: number) => `rgba(${(f > 0 ? YELLOW : MINT).join()}, ${Math.min(1, Math.abs(f)).toFixed(3)})`;
+
 export const doseWash = (plane: Plane, dose: Float32Array, prescription: number, inside: (i: number) => boolean) => {
   const colors = lut('magma');
   return bitmap(plane.width, plane.height, (data) => {
     dose.forEach((v, i) => {
       const f = v / prescription;
-      if (f < 0.04 || !inside(i)) return;
-      const k = Math.round(Math.min(1, 0.18 + (0.76 * f) / 1.1) * 255) * 4;
+      if (f < FAINT || !inside(i)) return;
+      const k = Math.round(shade(f) * 255) * 4;
       data[i * 4] = colors[k]; data[i * 4 + 1] = colors[k + 1]; data[i * 4 + 2] = colors[k + 2];
       data[i * 4 + 3] = 255 * Math.min(0.72, 0.05 + f * 1.1);
     });
@@ -53,7 +62,7 @@ export const differenceWash = (plane: Plane, change: Float32Array, limit: number
   change.forEach((v, i) => {
     if (!inside(i)) return;
     const f = Math.max(-1, Math.min(1, v / limit));
-    const pole = f > 0 ? [231, 102, 36] : [51, 140, 237];
+    const pole = f > 0 ? YELLOW : MINT;
     for (let k = 0; k < 3; k++) data[i * 4 + k] = pole[k];
     data[i * 4 + 3] = 235 * Math.abs(f);
   });

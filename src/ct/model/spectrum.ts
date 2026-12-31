@@ -48,12 +48,15 @@ function describe(kev: number[], photons: number[]): Spectrum {
   return { kev, weight, attenuation, meanKev, effectiveKev: (lo + hi) / 2 };
 }
 
-export function transmission(s: Spectrum, lengths: ArrayLike<number>): number {
+/** The part of the beam's energy that gets through. `through` collects it for each photon energy. */
+export function transmission(s: Spectrum, lengths: ArrayLike<number>, through?: Float64Array): number {
   let sum = 0;
   for (let e = 0; e < s.kev.length; e++) {
     let line = 0;
     for (let m = 0; m < lengths.length; m++) if (lengths[m] > 0) line += lengths[m] * s.attenuation[m][e];
-    sum += s.weight[e] * Math.exp(-line);
+    const left = s.weight[e] * Math.exp(-line);
+    sum += left;
+    if (through) through[e] += left;
   }
   return sum;
 }

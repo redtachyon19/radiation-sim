@@ -1,6 +1,6 @@
 # Body data
 
-Everything in this folder, except `female/skin.bin`, is adapted from BodyParts3D and is shared under the same license as the original,
+Everything in this folder is adapted from BodyParts3D and is shared under the same license as the original, apart from the two skins and the pictures in `organ-textures/`:
 [Creative Commons Attribution-ShareAlike 2.1 Japan](https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en).
 
 > BodyParts3D, (c) The Database Center for Life Science licensed under CC Attribution-Share Alike 2.1 Japan
@@ -14,10 +14,18 @@ The files in `female/` also contain adapted 3D reference organs (uterus, cervix,
 
 `female/skin.bin` (skin, eyes, hair, eyebrows and eyelashes) is adapted from the "Panam Palmer" 1.3a model by Kenjjoo, used with the artist's permission. It is not covered by the Creative Commons license above.
 
-- Source: Kenjjoo (@KenjjooNSFW), <https://x.com/KenjjooNSFW>
+- Source: <https://smutba.se/project/f9de7df4-33d3-4b2f-8e6b-3dc7c18d71dc/>
+- Artist: Kenjjoo (@KenjjooNSFW), <https://x.com/KenjjooNSFW>
+
+The skin files in `male/` are adapted from the Jason Duval model by @Ryst_XXX, who asks to be tagged in anything made with it. No formal license is recorded for it, and it is not covered by the Creative Commons license above.
+
+- Source: <https://smutba.se/project/ee2ae1e2-f509-49a4-ab65-0759c9cae9ad/>
+- Artist: @Ryst_XXX, <https://x.com/Ryst_XXX>
 
 In `female/`, the outline of the body in the tissue grid is made from the MakeHuman base mesh, shape targets, skeleton and masks, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 - Source: <https://github.com/makehumancommunity/makehuman> and <https://github.com/makehumancommunity/mpfb2>
+
+The pictures in `organ-textures/` were generated with ChatGPT for this project. They are not adapted from any of the sources above.
 
 What was changed is listed in [docs/body.md](../../../docs/body.md#what-was-changed).

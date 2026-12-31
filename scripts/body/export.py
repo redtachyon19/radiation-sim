@@ -15,6 +15,7 @@ from scipy import ndimage as ndi
 from skimage import measure
 
 import female
+from cells import pack
 from parts import CACHE, SEX, load_parts, triangles, weld
 from place import depth, skin, warp
 from solids import LOW, STEP, solid
@@ -141,20 +142,7 @@ def grid_file(tissue, settings=None):
         raise SystemExit('The body reaches the edge of the CT grid. Make the shape shorter, or give the grid more room in scripts/body/solids.py.')
     last = [int(s[-1]) + 2 for s in span]
     index = index[tuple(slice(a, b) for a, b in zip(first, last))]
-    runs, offsets = [], [0]
-    for k in range(index.shape[2]):
-        row = index[:, :, k].T.ravel()
-        starts = np.concatenate([[0], np.flatnonzero(np.diff(row)) + 1])
-        lengths = np.diff(np.append(starts, len(row)))
-        out = bytearray()
-        for label, length in zip(row[starts].tolist(), lengths.tolist()):
-            out.append(label)
-            while length > 127:
-                out.append(length & 127 | 128)
-                length >>= 7
-            out.append(length)
-        runs.append(bytes(out))
-        offsets.append(offsets[-1] + len(out))
+    runs, offsets = pack(index[:, :, k].T for k in range(index.shape[2]))
     origin = (LOW + np.array(first) * STEP - CENTER) / 10 * SIZE
     pairs = [[None, 'air', 0] if v == 0 else [ORGANS[int(v) // 32 - 1], MATERIALS[int(v) % 32 // 2], int(v) & 1] for v in values]
     meta = json.dumps(dict(size=index.shape, step=(STEP / 10 * SIZE).tolist(), origin=origin.round(4).tolist(), labels=pairs, offsets=offsets)).encode()

@@ -19,7 +19,7 @@ An adult woman, 178 cm tall (5 ft 10) and 60 kg, who has everything in the table
 | Vessels | The main arteries and veins |
 | Filling | Fat, bone marrow, blood, and the fluid around the brain and spinal cord |
 
-A tumor can be added to the woman's brain, right lung or left breast. A titanium hip can replace the left one, for the scanner only.
+A tumor can be added to the woman's brain, right lung or left breast. The whole skeleton can be made of titanium, for the scanner and for treatment.
 
 ## Two versions of the same body
 
@@ -35,11 +35,14 @@ Surfaces look smooth but are hollow. Physics needs to know what is at every poin
 
 | Part | Source | License |
 |---|---|---|
-| The woman's visible skin, face, eyes and hair | [Panam Palmer model](https://x.com/KenjjooNSFW) by Kenjjoo (@KenjjooNSFW) | Used with the artist's permission |
-| The skin of the male pelvis | Jason Duval model | Its files name no author and no license |
+| The woman's visible skin, face, eyes and hair | [Panam Palmer model](https://smutba.se/project/f9de7df4-33d3-4b2f-8e6b-3dc7c18d71dc/) by [Kenjjoo (@KenjjooNSFW)](https://x.com/KenjjooNSFW) | Used with the artist's permission |
+| The skin of the male pelvis | [Jason Duval model](https://smutba.se/project/ee2ae1e2-f509-49a4-ab65-0759c9cae9ad/) by [@Ryst_XXX](https://x.com/Ryst_XXX) | No formal license recorded. The artist asks to be tagged in anything made with it |
 | The go-between that carries the anatomy into their shapes | [MakeHuman](https://github.com/makehumancommunity/makehuman) | CC0 |
 | The other bones, muscles, organs and vessels of both | [BodyParts3D](https://github.com/Kevin-Mattheus-Moerman/BodyParts3D) | CC BY-SA 2.1 JP |
 | The woman's hip bones and sacrum, uterus, cervix, ovaries, tubes, kidneys, ureters, milk glands and the insides of her eyes | [Human Reference Atlas](https://github.com/hubmapconsortium/ccf-releases) | CC BY 4.0 |
+| The surface pictures of the organs, bones and other tissues in the 3D view (`src/body/data/organ-textures/`) | Generated with ChatGPT for this project | – |
+
+The bodies are for education, not for medical use. The full notices are in [src/body/data/LICENSE.md](../src/body/data/LICENSE.md). Seven organ models from [thebuggeddev/anatomy](https://github.com/thebuggeddev/anatomy) are kept in `archive/`, but the site does not use them.
 
 BodyParts3D has everything inside a man, but a plain skin, and it has no woman. The two skin models have nothing inside. So this project joins them.
 
@@ -101,7 +104,8 @@ The skin model has its own vulva, vaginal canal and anal canal, and her organs a
 2. **Stack them in order.** Where two parts overlap, the more specific one wins.
 3. **Add the insides.** Bones get a hard shell around spongy bone, and the long ones a marrow core. The heart gets blood, the stomach and bowel get gas.
 4. **Fill what is left.** Small gaps between muscles become muscle. The rest becomes fat, under 2 mm of skin.
-5. **Mark the arms.** They are left out of scans and treatments, as if raised.
+5. **Mark the arms.** They are left out of treatments, as if raised, and of scans unless they are turned on.
+6. **Add the small vessels.** `vessel_grid.py` puts the finished vessels of the 3D view into the grid, for both shapes of the man. A cell becomes blood when a vessel fills at least half of it. Vessels much thinner than a cell are therefore only in the 3D view.
 
 The code is in `scripts/body/`. The browser reads the result with `src/body/model/anatomy.ts`.
 
@@ -170,7 +174,7 @@ Each of the 14 materials has a density and a list of chemical elements, taken fr
 - Both are designed bodies, not real people.
 - Most bones, muscles and organs of both come from one man, stretched to fit skins they were not measured with. The woman's pelvis, kidneys and reproductive organs come from one woman.
 - The small parts in `inner.py` are simplified. The inner ear and the bile ducts show where things are and how they connect, not their exact shape.
-- The smallest vessels and nerves are missing. The male pelvis has only the main vessels, and no nerves, ligaments or lymph nodes.
+- The smallest vessels and nerves are missing. The male pelvis has no nerves, ligaments or lymph nodes.
 - The woman's limb vessels, nerves, ligaments and lymph nodes are placed by rule, not scanned. They follow the usual course, but no real person's exact one.
 - Each organ has one or two materials. Real organs vary inside.
 - Curved edges are made of 1 mm steps. [Accuracy](accuracy.md#measuring) shows how little this changes a ray.
@@ -222,6 +226,12 @@ blender -b --factory-startup --disable-autoexec ".cache/Panam/Panam Palmer.blend
 
 ```bash
 npm run data:skin
+```
+
+The card on the home screen draws the same body with smaller copies of these files. `light.py` makes them: every part stays, with fewer triangles and smaller pictures. The commands above make them again. To make only the copies, which takes less than a minute:
+
+```bash
+npm run data:light
 ```
 
 The male pelvis needs the Jason Duval model, which is not included either. This reads it without Blender:

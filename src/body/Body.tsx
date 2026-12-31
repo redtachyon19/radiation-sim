@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Canvas, fit } from '../shared/Canvas.tsx';
 import { NumberField, Readouts, Segmented } from '../shared/controls.tsx';
 import { anatomyImage, cutPlane } from '../shared/planes.ts';
@@ -7,8 +7,9 @@ import { MATERIALS, WATER, linearAttenuationKev, materialIndex, type MaterialNam
 import { ORGANS, ORGAN_IDS, SYSTEMS, belongsTo, organIndex, type OrganGroup, type OrganId } from './model/organs.ts';
 import { BodyScene, type Picked, type SkinStyle, type Sweat } from './rendering/BodyScene.tsx';
 import { PELVIS_STATES, type PelvisSelection, type PelvisState } from './model/presets.ts';
-import type { BoneFinish } from './rendering/tissueMaps.ts';
+import { tissueColor, type BoneFinish } from './rendering/tissueMaps.ts';
 import { useAnatomy } from './useAnatomy.ts';
+import { usePreset } from './usePreset.ts';
 
 const groupOf = (id: OrganId): OrganGroup => (id === 'fat' ? 'outside' : ORGANS[id].group === 'target' ? 'organ' : ORGANS[id].group);
 const LISTED = ORGAN_IDS.filter((id) => id !== 'tumor' && groupOf(id) !== 'filling');
@@ -37,27 +38,6 @@ const ABOUT: Record<Sex, string> = {
   female: 'An adult woman, built from more than 900 separate parts. Click one, or a name in the list.',
   male: 'The hips of an adult man, from just under the ribs to the upper thighs. It shows the organs that a woman does not have. Click a part, or a name in the list.',
 };
-
-/** The chosen preset, and where the body is on its way there: 0 is the Flaccid preset and 1 is the Erect preset. It takes about a second, starting and ending softly. */
-function usePreset(chosen: PelvisState, setChosen: PelvisSelection['onPelvis']) {
-  const [at, setAt] = useState(chosen === 'erect' ? 1 : 0);
-  const frame = useRef(0);
-  useEffect(() => () => cancelAnimationFrame(frame.current), []);
-  const choose = (preset: PelvisState) => {
-    setChosen(preset);
-    cancelAnimationFrame(frame.current);
-    const [from, goal] = [at, preset === 'erect' ? 1 : 0];
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { setAt(goal); return; }
-    const begin = performance.now();
-    const step = (now: number) => {
-      const t = Math.min(1, Math.max(0, now - begin) / 1100);
-      setAt(from + (goal - from) * t * t * (3 - 2 * t));
-      if (t < 1) frame.current = requestAnimationFrame(step);
-    };
-    frame.current = requestAnimationFrame(step);
-  };
-  return { chosen, at, choose };
-}
 
 export default function Body({ sex, pelvis, onPelvis }: { sex: Sex } & PelvisSelection) {
   const { anatomy, failed } = useAnatomy(sex, pelvis);
@@ -91,13 +71,13 @@ export default function Body({ sex, pelvis, onPelvis }: { sex: Sex } & PelvisSel
               <div className="section-head"><h2>{title}</h2><button type="button" className="quiet" aria-label={`${all ? 'Hide' : 'Show'} all: ${title}`} onClick={() => toggle(ids, !all)}>{all ? 'Hide all' : 'Show all'}</button></div>
               {parts.includes('spine') && <>
                 <Segmented<BoneFinish> label="Bone finish" value={boneFinish} options={[['bone','Bone'],['titanium','Titanium']]} onChange={setBoneFinish} />
-                {boneFinish === 'titanium' && <p className="hint">3D appearance only. CT and dose still use bone.</p>}
+                {boneFinish === 'titanium' && <p className="hint">This changes the look only. To scan or treat it, turn on Titanium skeleton in the CT scanner or in Radiation therapy.</p>}
               </>}
               <ul className="layers">
                 {ids.map((id) => (
                   <li key={id} className={organ === id ? 'on' : ''}>
                     <input type="checkbox" aria-label={`Show ${ORGANS[id].name}`} checked={visible.has(id)} onChange={(e) => toggle([id], e.target.checked)} />
-                    <i style={{ background: ORGANS[id].color }} />
+                    <i style={{ background: tissueColor(id) }} />
                     <button type="button" aria-pressed={organ === id} onClick={() => choose(id)}>{ORGANS[id].name}</button>
                   </li>
                 ))}

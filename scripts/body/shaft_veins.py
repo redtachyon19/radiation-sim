@@ -59,7 +59,7 @@ def mesh(skin, faces, paths, root):
     for index,(radius,ids,w) in enumerate(paths):
         normal = unit((normals[ids]*w[:,:,None]).sum(1))
         # The narrowest measured skin-to-corpus gap is 0.86 mm.
-        line = (skin[ids]*w[:,:,None]).sum(1)-0.49*normal
+        line = (skin[ids]*w[:,:,None]).sum(1)-0.61*normal
         if index == 0:
             # Route around the corpus to the proximal dorsal junction.
             t = np.arange(18)[:,None]/18

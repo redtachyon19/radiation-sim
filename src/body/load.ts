@@ -5,6 +5,12 @@ import femaleSkeleton from './data/female/skeleton.bin?url';
 import femaleSkin from './data/female/skin.bin?url';
 import femaleTissues from './data/female/tissues.bin?url';
 import femaleVessels from './data/female/vessels.bin?url';
+import lightFat from './data/female/light-fat.bin?url';
+import lightMuscles from './data/female/light-muscles.bin?url';
+import lightOrgans from './data/female/light-organs.bin?url';
+import lightSkeleton from './data/female/light-skeleton.bin?url';
+import lightSkin from './data/female/light-skin.bin?url';
+import lightVessels from './data/female/light-vessels.bin?url';
 import maleFat from './data/male/fat.bin?url';
 import maleMuscles from './data/male/muscles.bin?url';
 import maleOrgans from './data/male/organs.bin?url';
@@ -22,6 +28,12 @@ import { readPresets, type Presets } from './model/presets.ts';
 const FILES: Record<Sex, Record<LayerName | 'tissues', string>> = {
   male: { skin: maleSkin, fat: maleFat, muscles: maleMuscles, skeleton: maleSkeleton, organs: maleOrgans, vessels: maleVessels, tissues: maleTissues },
   female: { skin: femaleSkin, fat: femaleFat, muscles: femaleMuscles, skeleton: femaleSkeleton, organs: femaleOrgans, vessels: femaleVessels, tissues: femaleTissues },
+};
+
+/** The same layers with fewer triangles, made by light.py. The man's are small enough as they are. */
+const LIGHT: Record<Sex, Record<LayerName, string>> = {
+  male: FILES.male,
+  female: { skin: lightSkin, fat: lightFat, muscles: lightMuscles, skeleton: lightSkeleton, organs: lightOrgans, vessels: lightVessels },
 };
 
 async function unpack(url: string): Promise<ArrayBuffer> {
@@ -46,7 +58,7 @@ export const loadAnatomy = (sex: Sex, pelvis: PelvisState = 'flaccid') => {
   const url = sex === 'male' && pelvis === 'erect' ? erectTissues : FILES[sex].tissues;
   return remember(bodies, url, (b) => readAnatomy(b, sex));
 };
-export const loadLayer = (sex: Sex, name: LayerName) => remember(layers, FILES[sex][name], readLayer);
+export const loadLayer = (sex: Sex, name: LayerName, light = false) => remember(layers, (light ? LIGHT : FILES)[sex][name], readLayer);
 
 const presets = new Map<string, Promise<Presets>>();
 /** The change between the Flaccid and Erect presets of the man. */

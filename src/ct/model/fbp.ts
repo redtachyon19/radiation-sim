@@ -1,5 +1,5 @@
 import { detectorOffset } from './scanner.ts';
-import { GEOMETRY, type FilterName } from './settings.ts';
+import { GEOMETRY, type FilterName, type Geometry } from './settings.ts';
 
 function fft(re: Float64Array, im: Float64Array, inverse: boolean): void {
   const n = re.length;
@@ -44,14 +44,14 @@ function filterResponse(name: FilterName, n: number, pitch: number): Float64Arra
   });
 }
 
-export function createFilter(name: FilterName): (line: Float32Array) => Float32Array {
-  const { sourceDistance: D, detectors, pitch } = GEOMETRY;
+export function createFilter(name: FilterName, g: Geometry = GEOMETRY): (line: Float32Array) => Float32Array {
+  const { sourceDistance: D, detectors, pitch } = g;
   const n = 2 ** Math.ceil(Math.log2(2 * detectors));
   const response = filterResponse(name, n, pitch);
   return (line) => {
     const re = new Float64Array(n);
     const im = new Float64Array(n);
-    for (let i = 0; i < detectors; i++) re[i] = (line[i] * D) / Math.hypot(D, detectorOffset(i));
+    for (let i = 0; i < detectors; i++) re[i] = (line[i] * D) / Math.hypot(D, detectorOffset(i, g));
     fft(re, im, false);
     for (let i = 0; i < n; i++) { re[i] *= response[i]; im[i] *= response[i]; }
     fft(re, im, true);
@@ -59,8 +59,8 @@ export function createFilter(name: FilterName): (line: Float32Array) => Float32A
   };
 }
 
-export function backproject(image: Float32Array, size: number, filtered: Float32Array, angle: number, views: number): void {
-  const { sourceDistance: D, detectors, pitch, fieldOfView } = GEOMETRY;
+export function backproject(image: Float32Array, size: number, filtered: Float32Array, angle: number, views: number, g: Geometry = GEOMETRY): void {
+  const { sourceDistance: D, detectors, pitch, fieldOfView } = g;
   const pixel = fieldOfView / size;
   const [c, s] = [Math.cos(angle), Math.sin(angle)];
   const weight = Math.PI / views;

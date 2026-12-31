@@ -27,28 +27,46 @@ The code for each step is in `src/ct/model/`: `trace.ts`, `spectrum.ts`, `scanne
 | Speed | Fast, and builds up as the scanner turns | Several rounds over all the data |
 | Best when | There are plenty of angles | There are few angles |
 
-## Experiments
+## Presets
 
-| Experiment | What to notice |
+The presets are under the settings. Each one only sets those sliders and switches, so you can do the same by hand.
+
+| Preset | What to notice |
 |---|---|
-| Chest | A clean scan. The round spot in the right lung is a tumor |
-| Head | Fluid and brain differ by so little that the contrast has to be stretched |
+| Normal scan | A clean picture. In the woman's chest, the round spot in the right lung is a tumor |
 | Too few angles | Streaks spread from every sharp edge |
 | Few angles, iterative | The same data with most streaks gone, and some fine detail too |
-| Low dose | Streaks run side to side, where rays cross the shoulders |
-| Metal hip | Almost nothing gets through the titanium |
+| Low dose | At the shoulders, streaks run side to side, where rays cross both of them |
+| No filter | The image turns into a blur, which shows what the filter does |
+| No hardening correction | In the head, the middle of the brain looks darker than it is |
 
 Then try your own:
 
-- Set the filter to *None*. The image turns into a blur, which shows what the filter does.
-- Turn off beam hardening correction and view the head with the *Brain* contrast.
+- Turn on *Titanium skeleton*, under *Patient*. Far fewer X-rays get through metal than bone, so dark bands and streaks spread from it.
+- Move the line to the head and choose the *Brain* contrast. Fluid and brain differ by so little that it has to be stretched.
 - Choose *Error* to see where a scan is wrong, not just that it is.
+
+## Results
+
+The numbers at the top are compared with a normal scan at the same height, made in the background with real bones and the arms out of the way. The graphs below them:
+
+| Graph | What it shows |
+|---|---|
+| Line | CT numbers along the dashed line, in the scan and in the true body |
+| Brightness | How much of the image has each CT number, with the chosen contrast shaded |
+| Tissues | The average of each tissue, scanned and true |
+| Energies | The beam before and after the body. Weak X-rays are absorbed first |
+| Detector | Photons counted at the latest angle, which moves as the scanner turns |
+
+The scale beside the image shows what each gray means. The names are the tissues in this slice, with their true CT numbers. The green box is the chosen contrast: only numbers inside it get different grays. Point at the image, and an arrow shows where that spot lies.
+
+*Contrast* only changes how a finished scan is shown. *Lung* and *Brain* are offered only where the slice has them.
 
 ## What it leaves out
 
-- The arms are always out of the way, as if raised above the head.
+- The arms are raised out of the way unless *Arms in the scan* is on. The scan is then 70 cm wide instead of 50, with the same number of pixels.
 - It scans one flat slice at a time, not a spiral through the body.
 - X-rays that scatter in the body and still reach the detector are ignored.
-- The number of photons per mAs is a realistic choice, not a measurement of one scanner.
+- The number of photons per mAs is a realistic choice, not a measurement of one scanner. It is the same at every voltage, while a real tube gives fewer at low voltage. So *Dose* is right for exposure, but too high for low voltage.
 
 How well it works: [Accuracy](accuracy.md#ct-scanner)

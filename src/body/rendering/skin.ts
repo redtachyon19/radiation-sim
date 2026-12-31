@@ -57,10 +57,10 @@ export function setSweat(material: MeshPhysicalMaterial, sweat: Sweat, done: () 
   wet.amount.value = SWEAT[sweat];
 }
 
-export function texturedMaterial(sex: Sex, texture: string, renderer: WebGLRenderer, environment: Texture, done: () => void): MeshPhysicalMaterial {
+export function texturedMaterial(sex: Sex, texture: string, renderer: WebGLRenderer, environment: Texture, done: () => void, light = false): MeshPhysicalMaterial {
   const loader = new TextureLoader();
   const load = (kind: string, color = false) => {
-    const url = urlOf(sex, `${texture}-${kind}`);
+    const url = urlOf(sex, `${light && kind !== 'sweat' ? 'light-' : ''}${texture}-${kind}`);
     if (!url) return null;
     const map = loader.load(url, done);
     map.wrapS = map.wrapT = RepeatWrapping;

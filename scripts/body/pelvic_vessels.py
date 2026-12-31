@@ -72,6 +72,35 @@ def jobs():
             yield sign, MOVING+side.lower()+' '+label, target, side+' '+supply+' artery of penis', 'Deep dorsal vein of penis', count
 
 
+    # The male crop ends below the origins of the superior mesenteric
+    # vessels and the portal confluence. Follow those trunks to the cut.
+    for sign, label, target, count in [
+        (0,'jejunum','Jejunum',45), (0,'ileum','Ileum',45),
+        (-1,'right colon','Colon',27), (1,'left colon','Colon',27),
+        (0,'appendix','Appendix',5)]:
+        artery = 'Inferior mesenteric artery' if sign==1 else STATIC+'superior mesenteric artery'
+        vein = STATIC+('inferior' if sign==1 else 'superior')+' mesenteric vein'
+        yield sign, STATIC+label, target, artery, vein, count
+
+
+BOWEL = {'Jejunum','Ileum','Colon','Appendix'}
+
+
+def mesenteric_trunks():
+    from scipy.interpolate import CubicSpline
+    # Millimetres in the male fit, in the space anterior to the iliacs.
+    for kind,name,radius,knots in [
+        ('arteries','superior mesenteric artery',2.6,
+         [[0,-69,1090],[-1,-66,1060],[-7,-63,1032],[-22,-61,1007],[-40,-59,990]]),
+        ('veins','superior mesenteric vein',3.2,
+         [[-8,-69,1090],[-9,-66,1060],[-14,-63,1032],[-28,-60,1007],[-45,-57,995]]),
+        ('veins','inferior mesenteric vein',2.,
+         [[28,-51,1090],[31,-46,1056],[43,-37,1020],[50,-28,993],[42,-21,975]])]:
+        curve = CubicSpline(np.arange(len(knots)),knots)(np.linspace(0,len(knots)-1,64))
+        p,f = weld(sweep(curve,[radius,.76*radius,.65],around=8,step=1.6)[:,::-1])
+        yield kind,STATIC+name,p/10,f
+
+
 class Grid:
     def __init__(self, moving):
         self.moving = moving
@@ -105,7 +134,7 @@ class Grid:
     def sample(self, field, points):
         return ndi.map_coordinates(field, ((points-self.low)/self.step-.5).T, order=1)
 
-    def route(self, target, roots, count):
+    def route(self, target, roots, count, wall=None):
         cells = np.argwhere(target)
         positions = self.world(cells)
         # Seed from actual triangle centres on the named vessel. Prefer
@@ -129,17 +158,28 @@ class Grid:
         box = tuple(map(slice,lo,hi))
         inside = ndi.distance_transform_edt(target[box])
         cost = np.where(inside>0, 1+2/(inside+1), 6.) + self.penalty[box]
+        if wall is not None:
+            # Approach through mesentery and follow the outer bowel wall.
+            # A filled organ mask alone would favour crossing the lumen.
+            cost = np.where(target[box],1.,4.) + self.penalty[box]
         cost += 2*np.maximum(0, 3-self.clearance[box]/self.step)
         cost[self.clearance[box] < self.step*.45] = -1
         anchors = {tuple(c-lo):p for c,p in zip(idx,roots) if cost[tuple(c-lo)]>0}
         solver = MCP_Geometric(cost)
         distances,_ = solver.find_costs(list(anchors))
         valid = (inside >= 1.65) & (self.clearance[box] > 1.5*self.step) & np.isfinite(distances)
+        if wall is not None:
+            valid = target[box] & (self.clearance[box] > 1.5*self.step) & np.isfinite(distances)
         if not valid.any():
             valid = (inside > 0) & (self.clearance[box] > 1.5*self.step) & np.isfinite(distances)
         options = np.argwhere(valid)
         options = options[::max(1,len(options)//4000)]
         world = self.world(options+lo)
+        if wall is not None:
+            from trimesh.triangles import closest_point
+            near = wall[cKDTree(wall.mean(1)).query(world,k=24)[1]]
+            points = closest_point(near.reshape(-1,3,3),np.repeat(world,24,axis=0)).reshape(-1,24,3)
+            world = points[np.arange(len(world)),np.linalg.norm(points-world[:,None],axis=2).argmin(1)]
         score = cKDTree(roots).query(world)[0]
         lines = []
         for _ in range(min(len(score),count*20)):
@@ -153,6 +193,8 @@ class Grid:
             if len(trace)<4:
                 continue
             p = self.world(np.array(trace)+lo)
+            if wall is not None:
+                p[-1] = world[k]
             p[0] = anchors[tuple(trace[0])]
             # Share neighbouring runs even when the voxel paths are offset.
             if lines:
@@ -216,12 +258,35 @@ def additions(base):
     within = np.array([l not in (None,'skin') for l in labels])[cells[np.ix_(*[q.clip(0,cells.shape[j]-1) for j,q in enumerate(indexes)])]]
     within[:,indexes[1]<0,:] = False
     moving.clearance = ndi.distance_transform_edt(shaft & within & ~urethra)*moving.step
+    for kind,name,p,f in mesenteric_trunks():
+        sources[name] = p[f].mean(1)*10
+        yield kind,name,p,f
+    bowel = Grid(False)
+    bowel.clearance = fixed.clearance
+    bowel.penalty[np.isin(grid,['bowel','rectum','bladder','prostate','arteries','veins'])] = 10
+    walls = {}
+    for name in sorted(BOWEL):
+        # Sample triangles including their edges even at open crop boundaries.
+        tri = meshes[name]
+        mask = np.zeros(bowel.shape,bool)
+        for i in range(7):
+            for j in range(7-i):
+                xyz = (tri[:,0]*i+tri[:,1]*j+tri[:,2]*(6-i-j))/6
+                indices = bowel.at(xyz)
+                mask[tuple(indices.clip(0,np.array(bowel.shape)-1).T)] = True
+        walls[name] = mask
+    bowel.penalty[np.logical_or.reduce(list(walls.values()))] = 0
     for sign, title, target, artery, vein, count in jobs():
         g = moving if title.startswith(MOVING) else fixed
-        region = g.mask(meshes[target])
+        wall = target in BOWEL
+        if wall:
+            g = bowel
+            region = walls[target].copy()
+        else:
+            region = g.mask(meshes[target])
         region[(g.low[0]+(np.arange(g.shape[0])+.5)*g.step)*sign<0] = False
         for kind, source in [('arteries',artery), ('veins',vein)]:
-            lines = g.route(region,sources[source],count)
+            lines = g.route(region,sources[source],count,meshes[target] if wall else None)
             if not lines:
                 raise ValueError((title,source))
             tubes = []
