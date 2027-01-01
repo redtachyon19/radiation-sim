@@ -1,4 +1,4 @@
-import { compactModel } from '../body/modelQuality.ts';
+import { clearModelChoice, compactModel, loadLightModel } from '../body/modelQuality.ts';
 import { parseRoute } from './routes.ts';
 import { observeDownloads } from '../body/download.ts';
 
@@ -22,7 +22,14 @@ const files = import.meta.glob<string>('../body/data/{female/*.bin,female/textur
 const screen = document.getElementById('startup')!;
 const root = document.getElementById('root')!;
 const status = screen.querySelector('p')!;
-const retry = screen.querySelector('button')!;
+const retry = screen.querySelector<HTMLButtonElement>('#retry')!;
+const light = screen.querySelector<HTMLButtonElement>('#load-light')!;
+const offerLight = () => { if (!compactModel && root.inert) light.hidden = false; };
+const slowLoad = compactModel ? undefined : window.setTimeout(offerLight, Math.max(0, 5000 - performance.now()));
+light.onclick = () => {
+  light.disabled = true;
+  loadLightModel();
+};
 retry.onclick = () => location.reload();
 const bar = screen.querySelector('progress')!;
 const label = screen.querySelector('output')!;
@@ -59,6 +66,8 @@ export function startupFailed(message: string) {
   status.textContent = message;
   status.hidden = false;
   retry.hidden = false;
+  clearTimeout(slowLoad);
+  offerLight();
   observeDownloads();
 }
 
@@ -78,6 +87,9 @@ export async function revealApp(begin?: () => void) {
   }
   requestAnimationFrame(() => {
     if (!retry.hidden) return;
+    clearTimeout(slowLoad);
+    light.hidden = true;
+    clearModelChoice();
     begin?.();
     root.inert = false;
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) screen.remove();

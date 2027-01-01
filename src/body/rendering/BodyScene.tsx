@@ -196,7 +196,7 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
       controls.minPolarAngle = card ? Math.PI / 2 : 0;
       controls.maxPolarAngle = card ? Math.PI / 2 : Math.PI;
       controls.enableZoom = controls.enablePan = !card;
-      renderer.domElement.style.touchAction = card || compactModel ? 'pan-y' : 'none';
+      renderer.domElement.style.touchAction = card || matchMedia('(any-pointer: coarse)').matches ? 'pan-y' : 'none';
       if (card) {
         controls.target.set(0, (card.low + card.high) / 2, 0);
         camera.position.set(0, controls.target.y, 300);

@@ -20,7 +20,8 @@
         overflow: hidden; background: #383837; accent-color: #53ddbd; }
       #startup progress::-webkit-progress-bar { background: #383837; }
       #startup progress::-webkit-progress-value { background: #53ddbd; }
-      #startup button { margin-top: 20px; color: #53ddbd; }
+      #startup .actions { display: flex; justify-content: center; gap: 12px; position: absolute; left: 0; right: 0; margin-top: 20px; }
+      #startup button { min-height: 44px; color: #53ddbd; padding: 6px 12px; }
     </style>
   </head>
   <body>
@@ -31,7 +32,12 @@
         <output aria-hidden="true">0%</output>
       </div>
       <p role="alert" hidden></p>
-      <button type="button" hidden>Try again</button>
+      <div>
+        <div class="actions">
+          <button type="button" id="retry" hidden>Try again</button>
+          <button type="button" id="load-light" hidden>Load light version</button>
+        </div>
+      </div>
     </div>
     <div id="root" inert></div>
     <script type="module" src="/src/app/main.tsx"></script>

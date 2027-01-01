@@ -61,6 +61,7 @@ test('startup offers a retry when a body texture cannot be decoded', async ({ pa
   await page.route('**/torso-color*.webp*', (route) => route.fulfill({ body: 'invalid', contentType: 'image/webp' }), { times: 1 });
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Load light version' })).toBeVisible();
   await expect(page.locator('.home')).toBeHidden();
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.locator('#startup')).toHaveCount(0, { timeout: 45_000 });
@@ -1022,7 +1023,29 @@ test.describe('touch startup', () => {
     }
   });
 
-  test('phone loads one compact model and opens all three screens by touch', async ({ page }) => {
+  test('a slow full download can switch to Light without losing the route', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route('**/torso-color*.webp*', async (route) => { await held; await route.continue(); });
+    try {
+      await page.goto('/?demo=1#/body');
+      const light = page.getByRole('button', { name: 'Load light version' });
+      await expect(light).toBeHidden();
+      await expect(light).toBeVisible({ timeout: 9000 });
+      const loading = page.waitForRequest('**/light-skin*.bin*');
+      await light.tap();
+      await loading;
+      await expect(page.locator('#startup')).toHaveCount(0, { timeout: 45_000 });
+      await expect(page).toHaveURL(/\/\?demo=1#\/body$/);
+      await expect(page.getByRole('radio', { name: 'Transparent' })).toBeChecked();
+      await expect(page.locator('.home-stage canvas')).toBeVisible();
+    } finally {
+      release();
+    }
+  });
+
+  test('phone loads the full model by default and opens all three screens by touch', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
     await expect(page.locator('#startup')).toHaveCount(0, { timeout: 45_000 });
@@ -1030,11 +1053,9 @@ test.describe('touch startup', () => {
     await expect(canvas).toBeVisible();
     await expect(canvas).toHaveCSS('touch-action', 'pan-y');
     await canvas.evaluate((el) => { el.dataset.original = 'yes'; });
-    const sizes = await page.evaluate(() => JSON.parse(document.querySelector('#model-sizes')!.textContent!).mobile.assembly);
-    expect(Object.keys(sizes)).toContain('female/light-skin.bin');
     const resources = await page.evaluate(() => performance.getEntriesByType('resource').map((r) => r.name));
-    expect(resources.some((url) => url.includes('/light-skin'))).toBe(true);
-    expect(resources.some((url) => url.includes('/vessels-') && url.includes('.bin'))).toBe(false);
+    expect(resources.some((url) => url.includes('/light-skin'))).toBe(false);
+    expect(resources.some((url) => url.includes('/vessels') && url.includes('.bin'))).toBe(true);
     for (const name of ['CT scan', 'Radiation therapy', 'Explore anatomy']) {
       await page.getByRole('link', { name: new RegExp(name) }).tap();
       if (name === 'Explore anatomy') {
