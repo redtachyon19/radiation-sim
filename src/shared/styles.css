@@ -79,6 +79,12 @@ html { scroll-padding-top: var(--top); }
 .top nav a:hover { color: var(--ink); }
 .top nav a[aria-current] { color: var(--ink); font-weight: 500; box-shadow: inset 0 -2px var(--accent); }
 .top-right { margin-left: auto; }
+.model-detail { position: absolute; left: 20px; bottom: 18px; z-index: 2; font-size: 13px; }
+.model-detail .segmented span { min-width: 46px; text-align: center; }
+@media (max-width: 480px) {
+  .model-detail .named > span { display: none; }
+  .model-detail .segmented label span { padding: 7px 9px; }
+}
 main { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .model-card { flex: none; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 20px; padding: 16px 20px; font-size: 12px; color: var(--ink2); }
 .model-card a { color: inherit; }
@@ -355,6 +361,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 @media (prefers-reduced-motion: no-preference) { .popup { animation: appear .18s ease-out; } button, .segmented span { transition: background .12s, border-color .12s; } }
 
 .top-home { border-color: transparent; }
+.app:has(.model-detail) .top { position: static; background: transparent; }
 .home { --step: clamp(16px, 2.4vw, 40px); position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .home-side, .chooser { position: absolute; z-index: 1; inset: 0 auto 0 0; }
 .home-side { width: clamp(510px, 44vw, 720px); pointer-events: none; display: grid; align-content: center; gap: 18px; min-height: 0; padding: 16px 0 24px 20px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
@@ -369,6 +376,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 .simulations p { color: var(--ink2); font-size: 15px; line-height: 1.45; text-wrap: pretty; }
 .home-side .explore { justify-self: start; margin-left: calc(20px + 2 * var(--step)); font-size: 16px; }
 .home-side > * { pointer-events: auto; }
+.home .home-side { padding-bottom: 60px; }
 .chooser { width: var(--side); background: var(--page); display: flex; flex-direction: column; gap: 12px; padding: 16px 32px 24px 40px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
 .chooser .segmented + .segmented { gap: 0 11px; }
 :is(.exploring, .leaving) .home-side, .home:not(.exploring) .chooser { visibility: hidden; }
@@ -407,20 +415,30 @@ progress::-moz-progress-bar { background: var(--accent); }
 .home.leaving, .home.returning:has(+ .lab) { position: absolute; inset: 0 0 auto; height: max(584px, 100vh - var(--top)); z-index: 5; pointer-events: none; }
 .leaving .home-side > * { pointer-events: none; }
 .home.leaving .picked, .home-stage[data-preview="therapy"] .picked { visibility: hidden; }
-.assembling .home-side { opacity: var(--assembly, 0); }
+.app:has(.assembling) .model-detail { pointer-events: none; }
+.app:has(.assembling) .model-detail, .assembling .home-side { opacity: var(--assembly, 0); }
 .assembling .picked { visibility: hidden; }
 .assembling .scene { opacity: var(--bones, 0); }
-@keyframes cards-out { to { opacity: 0; transform: translateX(-12vw); } }
+@keyframes cards-out { to { opacity: 0; transform: translateX(var(--card-offset, -12vw)); } }
 .home.returning { pointer-events: none; overflow-x: clip; }
+.app:has(.returning) .model-detail,
 .returning .home-side :is(.simulations a, .explore) {
   animation: cards-out .44s .16s cubic-bezier(.45, 0, .25, 1) reverse both;
 }
+.app:has(.returning) .model-detail {
+  --card-offset: 0px;
+}
+
 .pages.departing { opacity: 0; }
 .arriving .stage > .loading { visibility: hidden; }
 @media (prefers-reduced-motion: no-preference) {
   .leaving .home-side :is(.simulations a, .explore) {
     transform: translateX(-12vw);
     transition: opacity .44s cubic-bezier(.45, 0, .25, 1), transform .44s cubic-bezier(.45, 0, .25, 1);
+  }
+  .app:not(:has(.assembling, .returning)) .model-detail {
+    transition: opacity .5s;
+    @starting-style { opacity: 0; }
   }
   .pages.departing { transition: opacity .38s ease-in; }
   .pages:not(.departing) { animation: appear .38s .22s ease-out backwards; }

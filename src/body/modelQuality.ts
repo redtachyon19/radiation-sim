@@ -25,8 +25,13 @@ function interrupted() {
   catch { return false; }
 }
 
-const requestedLight = new URLSearchParams(location.search).get('model') === 'light';
-export const compactModel = requestedLight || interrupted() || preferLight(navigator, matchMedia('(pointer: coarse)').matches);
+const requested = new URLSearchParams(location.search).get('model');
+export const compactModel = interrupted() || requested === 'light' ||
+  (requested !== 'full' && preferLight(navigator, matchMedia('(pointer: coarse)').matches));
+
+// Consume a manual Full request before allocating graphics memory. Even if
+// Safari kills the page and loses session storage, its retry uses Auto.
+if (requested === 'full') clearModelChoice();
 
 export function beginModelLoad() {
   if (compactModel) return;
@@ -48,17 +53,21 @@ export function modelReady() {
 export function graphicsFailed() {
   if (compactModel) return;
   try { sessionStorage.setItem(key, 'light'); } catch { /* The URL also selects Light. */ }
-  if (document.getElementById('root')?.inert) loadLightModel();
+  if (document.getElementById('root')?.inert) loadModel('light');
 }
 
-export function loadLightModel() {
+export function loadModel(detail: 'light' | 'full') {
+  if (detail === 'full') {
+    // Explicitly allow one new attempt after a previous graphics failure.
+    try { sessionStorage.removeItem(key); } catch { /* Storage is optional. */ }
+  }
   const url = new URL(location.href);
-  url.searchParams.set('model', 'light');
+  url.searchParams.set('model', detail);
   location.replace(url);
 }
 
 export function clearModelChoice() {
-  if (!requestedLight) return;
+  if (requested !== 'light' && requested !== 'full') return;
   const url = new URL(location.href);
   url.searchParams.delete('model');
   history.replaceState(history.state, '', url);

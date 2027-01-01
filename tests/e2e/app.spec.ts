@@ -79,6 +79,8 @@ test('the opening assembly runs once and stays off on both trips home', async ({
       const body = home.querySelector('.scene');
       const opacity = body && Number(getComputedStyle(body).opacity);
       const fade = Number(getComputedStyle(cards).opacity);
+      const detail = document.querySelector('.model-detail')!;
+      if (Number(getComputedStyle(detail).opacity) !== fade) document.body.dataset.mismatch = 'yes';
       if (opacity && opacity < 1 && fade === 0) document.body.dataset.bones = 'yes';
       if (opacity === 1 && fade > 0 && fade < 1) document.body.dataset.cards = 'yes';
       if (document.body.dataset.finished) document.body.dataset.repeated = 'yes';
@@ -89,6 +91,7 @@ test('the opening assembly runs once and stays off on both trips home', async ({
   await expect(page.locator('body')).toHaveAttribute('data-bones', 'yes', { timeout: 45_000 });
   await expect(page.locator('body')).toHaveAttribute('data-cards', 'yes', { timeout: 45_000 });
   await expect(page.locator('.home.assembling')).toHaveCount(0);
+  await expect(page.locator('body')).not.toHaveAttribute('data-mismatch', 'yes');
   await page.evaluate(() => { document.body.dataset.finished = 'yes'; });
   for (const name of ['CT scan', 'Radiation therapy']) {
     await card(page, name).click();
@@ -1029,6 +1032,28 @@ test('a slow full download can switch to Light without losing the route', async 
 
 test.describe('touch startup', () => {
   test.use({ isMobile: true, hasTouch: true, deviceScaleFactor: 2, reducedMotion: 'no-preference' });
+
+  test('home detail switch overrides Auto for one load and reflects the actual model', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 670 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/?demo=1#/');
+    const detail = page.getByRole('group', { name: 'Model detail' });
+    const light = detail.getByRole('radio', { name: 'Light' });
+    const full = detail.getByRole('radio', { name: 'Full' });
+    await expect(light).toBeChecked();
+    await expect(detail).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    for (const [button, asset] of [[full, '**/torso-color*.webp*'], [light, '**/light-torso-color*.webp*']] as const) {
+      const request = page.waitForRequest(asset);
+      await button.tap();
+      await request;
+      await expect(page.locator('#startup')).toHaveCount(0, { timeout: 45_000 });
+      await expect(button).toBeChecked();
+      await expect(page).toHaveURL(/\/\?demo=1#\/$/);
+    }
+    await page.locator('.home-side .explore').tap();
+    await expect(detail).toHaveCount(0);
+  });
 
   test('tablet starts at 1024px and keeps the body when rotated', async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 });

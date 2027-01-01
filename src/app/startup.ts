@@ -1,4 +1,4 @@
-import { clearModelChoice, compactModel, loadLightModel } from '../body/modelQuality.ts';
+import { clearModelChoice, compactModel, loadModel } from '../body/modelQuality.ts';
 import { parseRoute } from './routes.ts';
 import { observeDownloads } from '../body/download.ts';
 
@@ -28,7 +28,7 @@ const offerLight = () => { if (!compactModel && root.inert) light.hidden = false
 const slowLoad = compactModel ? undefined : window.setTimeout(offerLight, Math.max(0, 5000 - performance.now()));
 light.onclick = () => {
   light.disabled = true;
-  loadLightModel();
+  loadModel('light');
 };
 retry.onclick = () => location.reload();
 const bar = screen.querySelector('progress')!;

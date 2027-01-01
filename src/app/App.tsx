@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { revealApp } from './startup.ts';
-import { compactModel } from '../body/modelQuality.ts';
+import { compactModel, loadModel } from '../body/modelQuality.ts';
+import { Segmented } from '../shared/controls.tsx';
 import { SharedBody } from '../body/SharedBody.tsx';
 import type { CardLook } from '../body/BodyCard.tsx';
 import type { Sex } from '../body/model/anatomy.ts';
@@ -77,6 +78,12 @@ export function App() {
               : route.tab === 'ct' ? <ScannerMethods /> : <PlannerMethods />)}
           </Suspense>
         </SharedBody>
+        {route.tab === 'home' && (
+          <div inert={!!flight} className="model-detail" title="Changing model detail reloads the page">
+            <Segmented label="Model detail" named value={compactModel ? 'light' : 'full'}
+              options={[['light', 'Light'], ['full', 'Full']]} onChange={loadModel} />
+          </div>
+        )}
       </main>
       <footer className="model-card"><span>Educational models, not for medical use.</span><a href="https://github.com/redtachyon19/radiation-sim">Source code and credits on GitHub</a></footer>
     </div>
