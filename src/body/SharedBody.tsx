@@ -26,15 +26,29 @@ export function SharedBody({ children }: { children: ReactNode }) {
   );
 }
 
-export function BodySlot(props: Props) {
+export function BodySlot({ paused, ...props }: Props & { paused?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const container = useContext(Container)!;
   const show = useContext(Show);
   useLayoutEffect(() => {
+    if (paused) {
+      // Keep the outgoing frame visible while the live canvas changes slots.
+      const source = container.querySelector('canvas');
+      if (!source) return;
+      const frame = document.createElement('canvas');
+      frame.width = source.width;
+      frame.height = source.height;
+      frame.getContext('2d')?.drawImage(source, 0, 0);
+      const scene = document.createElement('div');
+      scene.className = 'scene still-frame';
+      scene.append(frame);
+      host.current!.append(scene);
+      return () => scene.remove();
+    }
     host.current!.append(container);
     // Scout, Coronal and Methods have no slot. Park the live portal off-DOM.
     return () => container.remove();
-  }, [container]);
-  useLayoutEffect(() => show(props), [props, show]);
+  }, [container, paused]);
+  useLayoutEffect(() => { if (!paused) show(props); }, [paused, props, show]);
   return <div className="body-slot" ref={host} />;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { EXTENT, HALF_WIDTH, SEXES, titaniumSkeleton, type Anatomy, type Sex } from './model/anatomy.ts';
 import { PELVIS_STATES, type PelvisState } from './model/presets.ts';
 import type { OrganId } from './model/organs.ts';
@@ -19,12 +19,12 @@ const D = 0.2;
 const DEPTH = 0;
 const HIDDEN: ReadonlySet<OrganId> = new Set(['muscle', 'fat', 'linings']);
 
-export interface Spot { x: number; y: number; scale: number; height: number }
+
 export interface Zone { low: number; high: number; target: readonly [number, number] }
 
-export function BodyCard({ line, zone = null, away = null, sex, onSex, look, onLook, preset, anatomy, failed, z, onChange, waiting, returning, onSpot }: {
+export function BodyCard({ line, zone = null, away = null, sex, onSex, look, onLook, preset, anatomy, failed, z, onChange, departing }: {
   sex: Sex; onSex: (sex: Sex) => void; look: CardLook; onLook: (look: CardLook) => void; anatomy: Anatomy | null; failed: boolean; z: number; onChange: (z: number) => void;
-  waiting: boolean; returning: boolean; onSpot: (spot: Spot) => void;
+  departing: boolean;
   line: string; zone?: Zone | null; away?: string | null; preset: ReturnType<typeof usePreset>;
 }) {
   const [bottom, top] = EXTENT[sex];
@@ -44,11 +44,6 @@ export function BodyCard({ line, zone = null, away = null, sex, onSex, look, onL
   }, []);
 
   const place = (w: number, h: number) => fit(w, h, 2 * half, high - low);
-  useLayoutEffect(() => {
-    if (!size[0]) return;
-    const b = card.current!.getBoundingClientRect();
-    onSpot({ x: b.left + b.width / 2, y: b.top + b.height / 2, scale: place(...size).scale, height: (low + high) / 2 });
-  }, [size, returning]);
   const scanned = useMemo(() => anatomy && (titanium ? titaniumSkeleton(anatomy) : anatomy), [anatomy, titanium]);
   const image = useMemo(() => {
     if (!scanned || view === 'body') return null;
@@ -78,8 +73,8 @@ export function BodyCard({ line, zone = null, away = null, sex, onSex, look, onL
         <Segmented<View> label="Body view" value={view} options={VIEWS} onChange={(v) => onLook({ ...look, view: v })} />
       </div>
       <div className="body-card" ref={card}>
-        {!waiting && (view === 'body' ? (
-          <BodySlot sex={sex} visible={visible} boneFinish={titanium ? 'titanium' : 'bone'} skin={open ? 'half' : 'solid'} preset={sex === 'male' ? preset.at : null}
+        {view === 'body' ? (
+          <BodySlot paused={departing} sex={sex} visible={visible} boneFinish={titanium ? 'titanium' : 'bone'} skin={open ? 'half' : 'solid'} preset={sex === 'male' ? preset.at : null}
             focus={FOCUS[sex]} flat={{ width: 2 * half, low, high, onClick: (y) => pick(y, ...size) }} />
         ) : (
           <Canvas cursor="ns-resize" label={view === 'scout' ? `Scout: an X-ray through the whole body, from front to back.${sex === 'female' && !arms ? ' The arms are faint because they are raised out of the way for the scan.' : ''}` : 'Coronal slice: the body cut from left to right, seen from the front.'}
@@ -93,15 +88,15 @@ export function BodyCard({ line, zone = null, away = null, sex, onSex, look, onL
             }}>
             {!anatomy && <p className="notice">{failed ? 'The body could not be loaded. Reload the page to try again.' : 'Loading the body…'}</p>}
           </Canvas>
-        ))}
+        )}
         {sex === 'male' && <Segmented<PelvisState> label="Penile state" value={preset.chosen} options={PELVIS_STATES} onChange={preset.choose} />}
         {away && <p className="notice away">{away}</p>}
-        {!waiting && size[0] > 0 && !away && zone && (
+        {size[0] > 0 && !away && zone && (
           <div className="zone" style={{ top: f.y + (high - zone.high) * f.scale, height: (zone.high - zone.low) * f.scale }}>
             {view !== 'body' && <i style={{ left: size[0] / 2 + zone.target[0] * f.scale, top: (zone.high - zone.target[1]) * f.scale }} />}
           </div>
         )}
-        {!waiting && size[0] > 0 && !away && (
+        {size[0] > 0 && !away && (
           <div className="scan-line" role="slider" tabIndex={0} aria-label={line} aria-orientation="vertical" aria-valuemin={least} aria-valuemax={most} aria-valuenow={z} aria-valuetext={`${z} centimeters`}
             style={{ top: f.y + (high - z) * f.scale }}
             onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); drag(e); }}

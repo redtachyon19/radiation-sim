@@ -316,14 +316,13 @@ progress::-moz-progress-bar { background: var(--accent); }
   .controls { grid-row: 4; }
 }
 @media (max-width: 1080px) {
-  .app-full main { height: auto; }
   .lab { grid-template-columns: 250px minmax(0, 1fr); }
   .settings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .settings .wide { grid-column: 1 / -1; }
   .canvas.main, .scene { flex: none; aspect-ratio: 1.1; }
   .left { grid-row: 1 / span 2; }
 }
-@media (max-width: 760px) {
+@media (max-width: 860px) {
   .top { position: static; flex-wrap: wrap; height: auto; gap: 0 12px; padding: 8px 12px 0; }
   .top nav { height: 40px; }
   .top-right { margin-left: auto; }
@@ -376,14 +375,17 @@ progress::-moz-progress-bar { background: var(--accent); }
 :is(.exploring, .leaving) .home-side :is(.simulations a, .explore) { opacity: 0; transform: translateX(-90px); }
 .home:not(.exploring) .chooser { opacity: 0; transform: translateX(-60px); }
 .home-stage { position: absolute; inset: 0; display: flex; }
-.home-stage .scene { flex: 1; margin: 0; }
+.home-stage .scene { flex: 1; margin: 0; aspect-ratio: auto; }
 .picked { position: absolute; right: 28px; bottom: 24px; width: 185px; color: var(--ink2); font-size: 15px; pointer-events: none; }
 .picked h2 { color: var(--ink); font-size: 20px; }
+/* Above this breakpoint both home children are absolute, so main must
+   keep its viewport height until the cards enter normal flow. */
 @media (max-width: 1000px) {
+  .app-full main { height: auto; }
   .home { --step: 0px; overflow: visible; }
   .home-side, .chooser { position: static; width: auto; }
   .exploring .home-side, .home:not(.exploring) .chooser { display: none; }
-  .home-stage { position: relative; flex-direction: column; height: min(560px, 66vh); }
+  .home-stage { position: relative; flex-direction: column; height: clamp(260px, 66vh, 560px); }
   .home-side { padding: 16px; }
   .simulations { min-height: 0; padding: 0; }
   .simulations a { min-height: 200px; }
@@ -402,16 +404,25 @@ progress::-moz-progress-bar { background: var(--accent); }
   .chooser { transition: opacity .45s .3s, transform .65s .3s cubic-bezier(.2, .7, .2, 1), visibility 0s; }
   .home:not(.exploring) .chooser { transition: opacity .25s, transform .4s ease-in, visibility 0s .4s; }
 }
-.home:is(.leaving, .returning) { position: absolute; inset: 0 0 auto; height: max(584px, 100vh - var(--top)); z-index: 5; pointer-events: none; }
+.home.leaving, .home.returning:has(+ .lab) { position: absolute; inset: 0 0 auto; height: max(584px, 100vh - var(--top)); z-index: 5; pointer-events: none; }
 .leaving .home-side > * { pointer-events: none; }
-.home:is(.leaving, .returning) .picked { visibility: hidden; }
+.home.leaving .picked, .home-stage[data-preview="therapy"] .picked { visibility: hidden; }
 .assembling .home-side { opacity: var(--assembly, 0); }
 .assembling .picked { visibility: hidden; }
 .assembling .scene { opacity: var(--bones, 0); }
-.returning .home-side { opacity: clamp(0, 2 * var(--return, 0) - 1, 1); }
-.departing { opacity: var(--glide, 1); }
-.arriving { opacity: var(--glide, 0); }
+@keyframes cards-out { to { opacity: 0; transform: translateX(-12vw); } }
+.home.returning { pointer-events: none; overflow-x: clip; }
+.returning .home-side :is(.simulations a, .explore) {
+  animation: cards-out .44s .16s cubic-bezier(.45, 0, .25, 1) reverse both;
+}
+.pages.departing { opacity: 0; }
 .arriving .stage > .loading { visibility: hidden; }
 @media (prefers-reduced-motion: no-preference) {
+  .leaving .home-side :is(.simulations a, .explore) {
+    transform: translateX(-12vw);
+    transition: opacity .44s cubic-bezier(.45, 0, .25, 1), transform .44s cubic-bezier(.45, 0, .25, 1);
+  }
+  .pages.departing { transition: opacity .38s ease-in; }
+  .pages:not(.departing) { animation: appear .38s .22s ease-out backwards; }
   .scan-line { animation: appear .2s ease-out both; }
 }

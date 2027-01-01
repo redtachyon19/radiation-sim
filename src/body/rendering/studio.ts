@@ -1,6 +1,6 @@
 import { Group, DirectionalLight, HemisphereLight } from 'three';
 
-export function studioLights(middle: number): Group {
+export function studioLights(middle: number, shadowSize: number): Group {
   const rig = new Group();
   const light = (color: string, strength: number, x: number, y: number, z: number) => {
     const l = new DirectionalLight(color, strength);
@@ -11,7 +11,7 @@ export function studioLights(middle: number): Group {
   };
   const key = light('#fff0e0', 2.7, -215, 125, 120);
   key.castShadow = true;
-  key.shadow.mapSize.set(4096, 4096);
+  key.shadow.mapSize.set(shadowSize, shadowSize);
   key.shadow.radius = 5;
   key.shadow.bias = -0.0004;
   key.shadow.normalBias = 0.25;

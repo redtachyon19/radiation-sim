@@ -115,7 +115,7 @@ test('the body is home, and both simulations open from its cards', async ({ page
 });
 
 for (const name of ['CT scan', 'Radiation therapy']) {
-  test(`the body glides from home into ${name} even after choosing Scout`, async ({ page }) => {
+  test(`home crossfades with ${name} even after choosing Scout`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.goto('/#/ct');
     await page.locator('.body-card .scene canvas').evaluate((canvas) => { canvas.dataset.original = 'yes'; });
@@ -126,29 +126,35 @@ for (const name of ['CT scan', 'Radiation therapy']) {
     page.on('request', (request) => { if (request.url().includes('/light-')) light.push(request.url()); });
     await expect(page.locator('.home-stage canvas')).toHaveAttribute('data-original', 'yes');
     await page.evaluate(() => {
-      const observer = new MutationObserver(() => {
-        if (!document.querySelector('.home.leaving')) return;
-        if (document.querySelector('.lab .scan-line')) document.body.dataset.earlyLine = 'yes';
-        const lab = document.querySelector<HTMLElement>('.lab.arriving');
-        if (lab?.querySelector('.toolbar')) {
-          const progress = Number(lab.style.getPropertyValue('--glide'));
-          if (progress > 0 && progress < 1 && Math.abs(Number(getComputedStyle(lab).opacity) - progress) < 0.001) {
-            document.body.dataset.earlyTools = 'yes';
-          }
+      const sample = () => {
+        const stage = document.querySelector('.home.leaving .home-stage');
+        const lab = document.querySelector('.lab');
+        if (stage && Number(getComputedStyle(stage).opacity) < 1) {
+          const cards = [...document.querySelectorAll('.simulations a')];
+          if (new DOMMatrix(getComputedStyle(stage).transform).m41 > 0 &&
+              cards.length === 2 && cards.every((card) => Number(getComputedStyle(card).opacity) < 1 &&
+                new DOMMatrix(getComputedStyle(card).transform).m41 < 0)) document.body.dataset.split = 'yes';
+          if (lab?.querySelector('.body-card canvas[data-original]') && stage.querySelector('.still-frame canvas') &&
+              Number(getComputedStyle(stage).opacity) > 0 && Number(getComputedStyle(lab).opacity) > 0) document.body.dataset.overlap = 'yes';
         }
-      });
-      observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+        if (lab?.querySelector('.toolbar') && lab.querySelector('.body-card canvas[data-original]')) {
+          const opacity = Number(getComputedStyle(lab).opacity);
+          if (opacity > 0 && opacity < 1) document.body.dataset.panelFade = 'yes';
+          if (opacity === 1) return;
+        }
+        requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
     });
     await card(page, name).click();
-    await expect(page.locator('.home.leaving canvas')).toBeVisible();
-    await expect(page.locator('body')).toHaveAttribute('data-early-tools', 'yes');
+    await expect(page.locator('body')).toHaveAttribute('data-split', 'yes');
+    await expect(page.locator('body')).toHaveAttribute('data-panel-fade', 'yes');
     await expect(page.getByRole('radio', { name: 'Body', exact: true })).toBeChecked();
     await expect(page.locator('.home')).toHaveCount(0);
     await expect(page.locator('.lab')).toHaveCSS('opacity', '1');
-    await expect(page.locator('.lab')).toHaveCSS('--glide', '1');
     await expect(page.locator('.body-card .scene canvas')).toHaveAttribute('data-original', 'yes');
     await expect(page.locator('.body-card .scan-line')).toHaveCSS('opacity', '1');
-    await expect(page.locator('body')).not.toHaveAttribute('data-early-line', 'yes');
+    await expect(page.locator('body')).toHaveAttribute('data-overlap', 'yes');
     expect(light).toEqual([]);
     const line = page.locator('.body-card .scan-line');
     const before = Number(await line.getAttribute('aria-valuenow'));
@@ -157,18 +163,34 @@ for (const name of ['CT scan', 'Radiation therapy']) {
 
     const lab = page.locator('.lab');
     await lab.evaluate((node) => {
-      const observer = new MutationObserver(() => {
-        const opacity = Number(getComputedStyle(node).opacity);
-        if (node.classList.contains('departing') && opacity > 0 && opacity < 1 &&
-            document.querySelector('.home.returning canvas[data-original]')) {
-          document.body.dataset.returnFade = 'yes';
-          observer.disconnect();
+      const sample = () => {
+        if (node.isConnected) {
+          const opacity = Number(getComputedStyle(node).opacity);
+          if (node.classList.contains('departing') && opacity > 0 && opacity < 1 &&
+              node.querySelector('.body-card .still-frame canvas') && document.querySelector('.home.returning canvas[data-original]') &&
+              Number(getComputedStyle(document.querySelector('.home-stage')!).opacity) > 0) {
+            document.body.dataset.returnFade = 'yes';
+          }
+        } else {
+          const stage = document.querySelector('.home.returning .home-stage');
+          if (!stage) return;
+          const cards = [...document.querySelectorAll('.simulations a')];
+          const opacity = Number(getComputedStyle(stage).opacity);
+          if (opacity > 0 && opacity < 1 && new DOMMatrix(getComputedStyle(stage).transform).m41 > 0 &&
+              cards.length === 2 && cards.every((card) => Number(getComputedStyle(card).opacity) < 1 &&
+                new DOMMatrix(getComputedStyle(card).transform).m41 < 0)) {
+            document.body.dataset.returnSlide = 'yes';
+            return;
+          }
         }
-      });
-      observer.observe(node, { attributes: true, attributeFilter: ['style'] });
+        requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
     });
     await page.getByRole('link', { name: 'Radiation Sim' }).click();
     await expect(page.locator('body')).toHaveAttribute('data-return-fade', 'yes');
+    await expect(page.locator('body')).toHaveAttribute('data-return-slide', 'yes');
+    await expect(page.locator('.home.returning')).toHaveCount(0);
     await expect(lab).toHaveCount(0);
     await expect(page.locator('.home-stage canvas')).toHaveAttribute('data-original', 'yes');
     await expect(card(page, name)).toBeVisible();
@@ -207,6 +229,48 @@ test('pointing at a card shows that simulation on the body', async ({ page }) =>
   await expect(stage).not.toHaveAttribute('data-preview', /./);
 });
 
+test('lab previews reset the camera and Explore anatomy preserves the adjusted view', async ({ page }) => {
+  await page.goto('/');
+  const canvas = page.locator('.home-stage canvas');
+  await expect(page.locator('.home-stage .scene')).toHaveAttribute('data-layers', '4', { timeout: 45_000 });
+  const sample = () => canvas.evaluate((node: HTMLCanvasElement) => {
+    const ctx = new OffscreenCanvas(96, 60).getContext('2d')!;
+    ctx.drawImage(node, 0, 0, 96, 60);
+    return Array.from(ctx.getImageData(0, 0, 96, 60).data);
+  });
+  const explore = page.locator('.home-side .explore');
+  for (const link of [card(page, 'CT scan'), card(page, 'Radiation therapy'), explore]) {
+    await link.hover();
+    await expect.poll(async () => (await sample()).some(Boolean)).toBe(true);
+    // Wait for the preview materials and scan or beam overlays to be drawn.
+    await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    let reference = await sample();
+    const difference = async () => {
+      const pixels = await sample();
+      return pixels.reduce((sum, value, i) => sum + Math.abs(reference[i] - value), 0) / pixels.length;
+    };
+    await page.mouse.move(920, 380);
+    await page.mouse.down();
+    await page.mouse.move(675, 310, { steps: 6 });
+    await page.mouse.up();
+    await page.mouse.down({ button: 'right' });
+    await page.mouse.move(780, 410, { steps: 5 });
+    await page.mouse.up({ button: 'right' });
+    await page.mouse.wheel(0, -600);
+    await expect.poll(difference).toBeGreaterThan(5);
+    if (link === explore) {
+      await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+      const adjusted = await sample();
+      await link.hover();
+      await expect(page.locator('.home-stage')).toHaveAttribute('data-skin', 'faint');
+      reference = adjusted;
+      await expect.poll(difference).toBeGreaterThan(2);
+      await page.mouse.move(5, 5);
+    } else await link.hover();
+    await expect.poll(difference).toBeLessThan(1);
+  }
+});
+
 test('home stays fully covered until a simulation is highlighted', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/');
@@ -224,7 +288,7 @@ test('home stays fully covered until a simulation is highlighted', async ({ page
 
 test('only the woman has sweat modes, and only where her skin is solid', async ({ page }) => {
   await page.goto('/#/body');
-  await expect(page.getByRole('radio', { name: 'Organs' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Transparent' })).toBeChecked();
   await expect(page.getByRole('checkbox', { name: 'Show Skeletal system' })).toBeChecked();
   await expect(page.getByRole('radio', { name: 'Wet' })).toHaveCount(0);
   await page.getByRole('radio', { name: 'Skin' }).check({ timeout: 45_000 });
@@ -264,7 +328,7 @@ test('Explore anatomy swaps the cards for a panel down the whole left side', asy
   await explore.click(patient);
   await expect(cards).toBeHidden();
   await expect(stage).toHaveAttribute('data-skin', 'faint');
-  await expect(panel.getByRole('radio', { name: 'Organs' })).toBeChecked();
+  await expect(panel.getByRole('radio', { name: 'Transparent' })).toBeChecked();
   await expect(skeleton).toBeChecked();
   await skeleton.uncheck();
   await expect(skeleton).not.toBeChecked();
@@ -283,7 +347,7 @@ test('Explore anatomy swaps the cards for a panel down the whole left side', asy
   await page.goto('/#/ct');
   expect((await page.locator('.body-rest .segmented').boundingBox())!.x).toBeCloseTo(sex.x, 0);
   await page.getByRole('link', { name: 'Explore anatomy' }).click(patient);
-  await expect(panel.getByRole('radio', { name: 'Organs' })).toBeChecked();
+  await expect(panel.getByRole('radio', { name: 'Transparent' })).toBeChecked();
   await expect(skeleton).toBeChecked();
 });
 
@@ -339,8 +403,20 @@ test('body shows its parts and switches views', async ({ page }) => {
   const lungs = page.getByRole('checkbox', { name: 'Lungs' });
   await lungs.uncheck();
   await expect(lungs).not.toBeChecked();
-  await page.getByRole('radio', { name: 'Muscles' }).check();
-  await expect(page.getByRole('checkbox', { name: 'Muscles', exact: true })).toBeChecked();
+  await expect(page.getByRole('radio', { name: /^(Muscles|Skeleton|Organs)$/ })).toHaveCount(0);
+  const muscles = page.getByRole('checkbox', { name: 'Muscles', exact: true });
+  const skeleton = page.getByRole('checkbox', { name: 'Show Skeletal system' });
+  const hair = page.getByRole('checkbox', { name: 'Hair', exact: true });
+  await muscles.check();
+  await skeleton.uncheck();
+  await hair.check();
+  for (const view of ['Half', 'Skin', 'Transparent', 'Skin', 'Half', 'Transparent']) {
+    await page.getByRole('radio', { name: view, exact: true }).check();
+    await expect(lungs).not.toBeChecked();
+    await expect(skeleton).not.toBeChecked();
+    await expect(muscles).toBeChecked();
+    await expect(hair).toBeChecked();
+  }
 });
 
 test('clicking the body names the part', async ({ page }) => {
@@ -386,9 +462,12 @@ test('the male pelvis has only its own organs, scans and cases', async ({ page }
   await openParts(page, 'Reproductive');
   await expect(page.getByRole('checkbox', { name: 'Prostate' })).toBeChecked();
   await expect(page.getByRole('checkbox', { name: 'Uterus' })).toHaveCount(0);
-  await page.getByRole('link', { name: 'CT scanner' }).click({ timeout: 45_000 });
+  await expect(page.getByRole('radio', { name: 'Transparent' })).toBeChecked();
+  await page.locator('.brand').click();
+  await card(page, 'CT scan').click();
   await expect(page.getByText('Scan complete')).toBeVisible({ timeout: 40_000 });
-  await page.getByRole('link', { name: 'Radiation therapy' }).click();
+  await page.locator('.brand').click();
+  await card(page, 'Radiation therapy').click();
   await expect(page.getByRole('button', { name: 'Lung' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Prostate' })).toBeVisible();
 });
@@ -469,7 +548,7 @@ test('leaving a page as its chart appears causes no error', async ({ page }) => 
 
 test('cartilage can be turned off on its own', async ({ page }) => {
   await page.goto('/#/body');
-  await page.getByRole('radio', { name: 'Skeleton' }).check({ timeout: 45_000 });
+  await expect(page.getByRole('radio', { name: 'Transparent' })).toBeChecked({ timeout: 45_000 });
   await openParts(page, 'Skeletal');
   const cartilage = page.getByRole('checkbox', { name: 'Cartilage' });
   await expect(cartilage).toBeChecked();
@@ -923,4 +1002,52 @@ test('the total dose decides whether the tumor is treated and which organs are h
   await page.getByRole('button', { name: 'Water tank' }).click();
   await expect(safety.getByText(/no one to harm/)).toBeVisible();
   await expect(total).toHaveValue('2');
+});
+
+test.describe('touch startup', () => {
+  test.use({ isMobile: true, hasTouch: true, deviceScaleFactor: 2, reducedMotion: 'no-preference' });
+
+  test('tablet starts at 1024px and keeps the body when rotated', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.goto('/');
+    await expect(page.locator('#startup')).toHaveCount(0, { timeout: 45_000 });
+    const canvas = page.locator('.home-stage canvas');
+    await expect(canvas).toBeVisible();
+    await canvas.evaluate((el) => { el.dataset.original = 'yes'; });
+    for (const width of [768, 1001, 1080, 1024]) {
+      await page.setViewportSize({ width, height: width === 768 ? 1024 : 768 });
+      await expect(canvas).toBeVisible();
+      await expect(canvas).toHaveAttribute('data-original', 'yes');
+      await expect(card(page, 'CT scan')).toBeVisible();
+    }
+  });
+
+  test('phone loads one compact model and opens all three screens by touch', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await expect(page.locator('#startup')).toHaveCount(0, { timeout: 45_000 });
+    const canvas = page.locator('.home-stage canvas');
+    await expect(canvas).toBeVisible();
+    await expect(canvas).toHaveCSS('touch-action', 'pan-y');
+    await canvas.evaluate((el) => { el.dataset.original = 'yes'; });
+    const sizes = await page.evaluate(() => JSON.parse(document.querySelector('#model-sizes')!.textContent!).mobile.assembly);
+    expect(Object.keys(sizes)).toContain('female/light-skin.bin');
+    const resources = await page.evaluate(() => performance.getEntriesByType('resource').map((r) => r.name));
+    expect(resources.some((url) => url.includes('/light-skin'))).toBe(true);
+    expect(resources.some((url) => url.includes('/vessels-') && url.includes('.bin'))).toBe(false);
+    for (const name of ['CT scan', 'Radiation therapy', 'Explore anatomy']) {
+      await page.getByRole('link', { name: new RegExp(name) }).tap();
+      if (name === 'Explore anatomy') {
+        await expect(page.getByRole('radio', { name: 'Transparent' })).toBeChecked();
+      } else {
+        await expect(page.locator('.body-card .scene canvas')).toHaveAttribute('data-original', 'yes');
+        await expect(page.locator('.lab')).toHaveCSS('opacity', '1');
+        if (name === 'CT scan') await expect(page.getByText('Scan complete')).toBeVisible({ timeout: 40_000 });
+        else await expect(page.getByRole('button', { name: 'Lung' })).toBeVisible();
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+      await page.locator('.brand').tap();
+      await expect(page.locator('.home:not(.returning, .exploring) canvas')).toHaveAttribute('data-original', 'yes');
+    }
+  });
 });

@@ -1,3 +1,5 @@
+import { compactModel } from '../modelQuality.ts';
+import { createSkinFade, FAINT_OPACITY } from './skinFade.ts';
 import { createAssembly } from './assembly.ts';
 import { loadTexture } from './loadTexture.ts';
 import { TissueMaps, tissueColor, isBone, type BoneFinish } from './tissueMaps.ts';
@@ -5,7 +7,7 @@ import { coronaryDistance, organSurface } from './organSurface.ts';
 import { studioLights } from './studio';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  ACESFilmicToneMapping, AmbientLight, BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, Group, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  ACESFilmicToneMapping, AmbientLight, ShaderMaterial, BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, Group, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   NoToneMapping, OrthographicCamera, PCFShadowMap, PMREMGenerator, PerspectiveCamera, Plane, Raycaster, SRGBColorSpace, Scene, SphereGeometry, Spherical, Vector2, Vector3, WebGLRenderer, type MeshPhysicalMaterial, type Texture,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -15,25 +17,29 @@ import { loadLayer, loadPresets } from '../load.ts';
 import { tumorOf, type Sex, type TumorSite } from '../model/anatomy.ts';
 import type { LayerName, Piece } from '../model/layers.ts';
 import type { Mesh as Surface } from '../model/mesh.ts';
-import { ORGANS, type OrganId } from '../model/organs.ts';
+import { ORGANS, ORGAN_IDS, type OrganId } from '../model/organs.ts';
 import { applyPreset, type Presets } from '../model/presets.ts';
 import { drawLobules } from './fat.ts';
 import { drawFibers } from './fibers.ts';
 import { surfaceMaterial } from './surface.ts';
 import { disposeMaterial, isStrands, setSweat, texturedMaterial, wispyMaterial, type Sweat } from './skin.ts';
 
-export interface Extra { id: string; surface: Surface; color: string; opacity: number; plain?: boolean }
-export interface Inset { left: number; height: number; distance: number; glide: boolean; down?: number; front?: boolean; homeLeft?: number; onFrame?: (progress: number) => void }
+export interface Extra { id: string; surface: Surface; color: string; opacity: number; plain?: boolean; halo?: boolean }
+export interface Inset { left: number; height: number; distance: number; glide: boolean; }
 export interface Picked { organ: OrganId; title: string }
 export type { Sweat };
 export type SkinStyle = 'solid' | 'half' | 'faint';
 export interface Flat { width: number; low: number; high: number; onClick: (y: number) => void }
 
+type Center = readonly [number, number, number];
+
 interface Stage {
   intro?: ReturnType<typeof createAssembly>;
+  fade: ReturnType<typeof createSkinFade>;
   cut: Plane;
-  setCover: (half: boolean, animate: boolean) => void;
-  sex: Sex; dock: (flat: Flat | undefined) => void; light: boolean; texture: typeof loadTexture; maps: TissueMaps; body: Group; extras: Group; draw: () => void; prepare: () => void; raise: (on: boolean) => void; shift: (inset: Inset) => void; renderer: WebGLRenderer; environment: () => Texture }
+  setCover: (to: number, animate: boolean) => void;
+  toggle: (changed: OrganId[], showing: boolean, style: SkinStyle) => void;
+  sex: Sex; dock: (flat: Flat | undefined) => void; light: boolean; texture: typeof loadTexture; maps: TissueMaps; body: Group; extras: Group; draw: () => void; prepare: () => void; preview: (raised: boolean, lung: Center | undefined, anatomy: boolean) => void; shift: (inset: Inset) => void; renderer: WebGLRenderer; environment: () => Texture }
 
 const COVER: ReadonlySet<OrganId> = new Set(['skin', 'hair']);
 const GLOSS: Partial<Record<OrganId, number>> = { hair: 0.42, eyes: 0.2, skin: 0.62, muscle: 0.55, fat: 0.5 };
@@ -48,6 +54,24 @@ const GLIDE_MS = 900;
 export const FOV = 28;
 const GLIDE_TURN = 0.45;
 const FULL_COVER = 40; // Outside the model in centimetres.
+
+// Fade the halo toward the sphere silhouette, leaving the lit tumor visible.
+const haloMaterial = (x: Extra) => new ShaderMaterial({
+  uniforms: { tint: { value: new Color(x.color) }, strength: { value: x.opacity } },
+  transparent: true, depthWrite: false, depthTest: false,
+  vertexShader: `varying float facing;
+    void main() {
+      facing = max(0.0, normalize(normalMatrix * normal).z);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: `varying float facing;
+    uniform vec3 tint;
+    uniform float strength;
+    void main() {
+      gl_FragColor = vec4(tint, strength * pow(facing, 7.0));
+      #include <colorspace_fragment>
+    }`,
+});
 
 const geometry = (positions: Float32Array, indices: Uint16Array | Uint32Array) => {
   const g = new BufferGeometry();
@@ -110,12 +134,12 @@ function pieceMesh(piece: Piece, s: Stage, natural: boolean): Mesh {
   return mesh;
 }
 
-export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, selected = null, colors, extras = [], focus, skin: look, sweat = 'dry', preset = null, raised = false, inset = null, onPick, onReady, onFailure, flat, assembly, shared = false }: {
+export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, selected = null, colors, extras = [], focus, skin: look, sweat = 'dry', preset = null, raised = false, lungCenter, inset = null, onPick, onReady, onFailure, flat, assembly, exploring = false, anatomyPreview = false, shared = false }: {
   sex: Sex; boneFinish?: BoneFinish; tumor?: TumorSite | null; visible: ReadonlySet<OrganId>; selected?: Picked | null; colors?: Partial<Record<OrganId, string>>;
   extras?: Extra[]; focus: [number, number, number, number]; sweat?: Sweat;
   skin?: SkinStyle;
-  preset?: number | null; onPick?: (p: Picked | null) => void; onReady?: (begin?: () => void) => void; assembly?: (opacity: number) => void; onFailure?: (message: string) => void; raised?: boolean; inset?: Inset | null;
-  flat?: Flat; shared?: boolean;
+  preset?: number | null; onPick?: (p: Picked | null) => void; onReady?: (begin?: () => void) => void; assembly?: (opacity: number) => void; onFailure?: (message: string) => void; raised?: boolean; lungCenter?: Center; inset?: Inset | null;
+  flat?: Flat; exploring?: boolean; shared?: boolean; anatomyPreview?: boolean;
 }) {
   const skin = look ?? 'faint';
   const lit = look !== undefined;
@@ -141,7 +165,9 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
       setFailed('This browser could not start WebGL, which the 3D view needs. Every other view works without it.');
       return;
     }
-    renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+    renderer.setPixelRatio(Math.min(compactModel ? 1.5 : 2, devicePixelRatio));
+    const contextLost = () => setFailed('Graphics memory was lost. Close other tabs and try again.');
+    renderer.domElement.addEventListener('webglcontextlost', contextLost);
     renderer.localClippingEnabled = true;
     renderer.debug.checkShaderErrors = import.meta.env.DEV;
     renderer.shadowMap.enabled = true;
@@ -159,6 +185,9 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
     let card = flat;
     let camera = card ? orthographic : perspective;
     const controls = new OrbitControls(camera, renderer.domElement);
+    const homeTarget = new Vector3(focus[0], focus[2], -focus[1]);
+    const homeOffset = new Vector3(shared ? 0.3 : -0.3, 0.08, 0.95).multiplyScalar(focus[3]);
+    const homeOrbit = new Spherical().setFromVector3(homeOffset);
     const aim = () => {
       perspective.zoom = 1;
       perspective.far = 1500;
@@ -167,13 +196,13 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
       controls.minPolarAngle = card ? Math.PI / 2 : 0;
       controls.maxPolarAngle = card ? Math.PI / 2 : Math.PI;
       controls.enableZoom = controls.enablePan = !card;
-      renderer.domElement.style.touchAction = card ? 'pan-y' : 'none';
+      renderer.domElement.style.touchAction = card || compactModel ? 'pan-y' : 'none';
       if (card) {
         controls.target.set(0, (card.low + card.high) / 2, 0);
         camera.position.set(0, controls.target.y, 300);
       } else {
-        controls.target.set(focus[0], focus[2], -focus[1]);
-        camera.position.set(focus[0] + focus[3] * (shared ? 0.3 : -0.3), focus[2] + focus[3] * 0.08, -focus[1] + focus[3] * 0.95);
+        controls.target.copy(homeTarget);
+        camera.position.copy(homeTarget).add(homeOffset);
       }
       controls.update();
     };
@@ -187,7 +216,7 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
     const back = new DirectionalLight('#7fb4e8', 1.2);
     back.position.set(-60, 120, -200);
     even.add(key, fill, back);
-    const rig = studioLights(focus[2]);
+    const rig = studioLights(focus[2], compactModel ? 1024 : 4096);
     even.visible = !lit;
     rig.visible = lit;
     renderer.toneMapping = lit ? ACESFilmicToneMapping : NoToneMapping;
@@ -214,41 +243,73 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
         draw();
       });
     };
+    const fade = createSkinFade(renderer);
     // Keep the same clipping shader for skin and hair while the cut moves.
     const cut = new Plane(new Vector3(1, 0, 0), skin === 'half' ? 0 : FULL_COVER);
-    let sweep: { from: number; to: number; start: number } | null = null;
-    const setCover = (half: boolean, animate: boolean) => {
-      const to = half ? 0 : FULL_COVER;
+    let sweep: { from: number; to: number; start?: number; duration: number } | null = null;
+    const setCover = (to: number, animate: boolean) => {
       sweep = null;
-      if (cut.constant === to) return;
-      if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        sweep = { from: cut.constant, to, start: performance.now() };
-      } else cut.constant = to;
+      if (cut.constant !== to && animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const duration = 420 * Math.max(1, Math.abs(to - cut.constant) / FULL_COVER);
+        sweep = { from: cut.constant, to, duration };
+      } else {
+        cut.constant = to;
+      }
       draw();
     };
-    let afterPaint: (() => void) | undefined;
+    const toggle = (changed: OrganId[], showing: boolean, style: SkinStyle) => {
+      const { width, height } = renderer.domElement;
+      const kind = changed.includes('skin') && style !== 'faint' ? 'skin'
+        : changed.some((id) => layerOf(id) === 'vessels') ? 'vessels'
+        : changed.every((id) => layerOf(id) === 'skeleton') ? 'bones' : 'fade';
+      // Project the model axis and the heart into the current panned/zoomed view.
+      const center = new Vector3(0, sex === 'female' ? 137 : 89, 0);
+      if (kind === 'vessels' && sex === 'female') {
+        const heart = body.children.find((part) => part.name === 'heart') as Mesh | undefined;
+        if (heart) {
+          heart.geometry.computeBoundingBox();
+          heart.localToWorld(heart.geometry.boundingBox!.getCenter(center));
+        }
+      }
+      center.project(camera);
+      const x = MathUtils.clamp((center.x + 1) * width / 2, 0, width);
+      const y = MathUtils.clamp((center.y + 1) * height / 2, 0, height);
+      const radius = Math.hypot(Math.max(x, width - x), Math.max(y, height - y));
+      const span = Math.max(1, Math.min(width, height * (sex === 'male' ? 0.95 : 0.5)));
+      const half = style === 'half';
+      fade.toggle(kind, showing, kind === 'skin' && half ? x + span / 4 : x,
+        kind === 'bones' ? height / 2 : y, kind === 'skin' ? span / (half ? 2 : 1) : kind === 'bones' ? height : radius);
+    };
+    let dirty = true;
     const paint = () => {
       id = 0;
-      // A queued flight frame must replace the card-sized buffer immediately,
-      // even if background shader preparation is still finishing.
-      if ((busy && !afterPaint) || !el.clientWidth || !el.clientHeight) return;
+      if (busy || !el.clientWidth || !el.clientHeight) return;
       // Changing canvas dimensions clears its pixels. Resize only when the
       // replacement frame can be rendered in the same turn.
       if (width !== el.clientWidth || height !== el.clientHeight) {
         width = el.clientWidth;
         height = el.clientHeight;
+        fade.cancel();
         renderer.setSize(width, height);
       }
       const now = performance.now();
+      const waiting = applied.current < asked.current.size;
+      if (!dirty && !sweep && fade.cached() && fade.composite(now, waiting, false)) {
+        id = requestAnimationFrame(paint);
+        return;
+      }
+      dirty = false;
       const animating = intro?.advance(now);
       if (sweep) {
-        const k = MathUtils.smoothstep(now - sweep.start, 0, 420);
+        sweep.start ??= now;
+        const k = MathUtils.smoothstep(now - sweep.start, 0, sweep.duration);
         cut.constant = MathUtils.lerp(sweep.from, sweep.to, k);
         if (k === 1) sweep = null;
       }
       rig.rotation.y = controls.getAzimuthalAngle();
       renderer.render(scene, camera);
-      if (animating || sweep) draw();
+      const fading = fade.composite(now, waiting);
+      if (animating || sweep || fading) id ||= requestAnimationFrame(paint);
       if (!announced && !busy && !textures && applied.current > 0 && applied.current === asked.current.size) {
         announced = true;
         readyCallback.current?.(intro && (() => {
@@ -257,11 +318,8 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
           draw();
         }));
       }
-      const notify = afterPaint;
-      afterPaint = undefined;
-      notify?.();
     };
-    const draw = () => { id ||= requestAnimationFrame(paint); };
+    const draw = () => { dirty = true; id ||= requestAnimationFrame(paint); };
     const prepare = () => {
       if (busy) { again = true; return; }
       busy = true;
@@ -278,71 +336,88 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
       window.addEventListener('keydown', skip);
     }
     controls.addEventListener('change', draw);
+    controls.addEventListener('start', fade.cancel);
     let lift = 0;
-    let rest: number | null = null;
-    const settle = () => { cancelAnimationFrame(lift); rest = null; };
+    let previewing = false;
+    const settle = () => { cancelAnimationFrame(lift); lift = 0; previewing = false; };
     controls.addEventListener('start', settle);
-    const raise = (on: boolean) => {
-      if (!on && rest === null) return;
-      const from = controls.getPolarAngle();
-      rest ??= from;
-      const to = on ? Math.min(rest, RAISED) : rest;
-      const offset = new Vector3();
-      const turn = new Spherical();
+    const yawTo = (theta: number, goal: number) => {
+      const delta = goal - theta;
+      return Math.atan2(Math.sin(delta), Math.cos(delta));
+    };
+    const preview = (raised: boolean, lung: Center | undefined, anatomy: boolean) => {
+      // Anatomy changes layers in place, even mid-transition from a lab preview.
+      if (anatomy) { settle(); return; }
+      if (card || (!raised && !previewing)) return;
+      settle();
+      previewing = raised;
+      const target = controls.target.clone();
+      const offset = camera.position.clone().sub(target);
+      const from = new Spherical().setFromVector3(offset);
+      const turn = from.clone();
+      // The model group rotates anatomical coordinates -90° around X.
+      const scan = raised && sex === 'female' && !lung;
+      const pelvis = raised && sex === 'male';
+      const goal = lung ? new Vector3(lung[0], lung[2], -lung[1]) : homeTarget.clone();
+      // Keep the front rim visible at the bottom of the head-to-thigh sweep.
+      if (scan) goal.y = 111;
+      const radius = lung ? 98 : scan ? 310 : pelvis ? 125 : homeOrbit.radius;
+      const phi = lung ? MathUtils.degToRad(69) : raised ? RAISED : homeOrbit.phi;
+      const theta = lung ? MathUtils.degToRad(-35) : pelvis ? MathUtils.degToRad(-50) : homeOrbit.theta;
+      // Take the short route, including when the user rotated past the back.
+      const yaw = yawTo(from.theta, theta);
       const begun = performance.now();
-      cancelAnimationFrame(lift);
+      const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const aligned = target.distanceToSquared(goal) < 1e-8 &&
+        Math.abs(from.radius - radius) < 1e-4 && Math.abs(yaw) < 1e-5 && Math.abs(from.phi - phi) < 1e-5;
       const step = (now: number) => {
-        const k = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : Math.min(1, Math.max(0, now - begun) / RAISE_MS);
-        turn.setFromVector3(offset.copy(camera.position).sub(controls.target));
-        turn.phi = from + (to - from) * k * k * (3 - 2 * k);
+        const k = still || aligned ? 1 : MathUtils.smoothstep(now - begun, 0, raised ? RAISE_MS : 560);
+        controls.target.lerpVectors(target, goal, k);
+        turn.theta = from.theta + yaw * k;
+        turn.phi = MathUtils.lerp(from.phi, phi, k);
+        turn.radius = from.radius * Math.pow(radius / from.radius, k);
         camera.position.copy(controls.target).add(offset.setFromSpherical(turn));
         controls.update();
-        if (k < 1) lift = requestAnimationFrame(step); else if (!on) rest = null;
+        if (k < 1) lift = requestAnimationFrame(step);
+        else lift = 0;
       };
-      lift = requestAnimationFrame(step);
+      step(begun);
     };
     let left = 0;
-    let down = 0;
     let gliding = 0;
-    let cardAngle = 0;
     let spot = [focus[2], focus[3]];
     const frame = () => {
       if (!(camera instanceof PerspectiveCamera)) return;
       const [w, h] = [el.clientWidth, Math.max(1, el.clientHeight)];
       camera.aspect = w / h;
-      if (left || down) camera.setViewOffset(w, h, -left / 2, -down / 2, w, h); else camera.clearViewOffset();
+      if (left) camera.setViewOffset(w, h, -left / 2, 0, w, h); else camera.clearViewOffset();
       camera.updateProjectionMatrix();
     };
     const shift = (next: Inset) => {
-      afterPaint = undefined;
+      fade.cancel();
       cancelAnimationFrame(gliding);
-      // Traverse the same home-to-card camera path backwards on return.
-      const returning = next.homeLeft !== undefined;
-      const [from, above] = [next.homeLeft ?? left, returning ? 0 : down];
-      const initialCover = cut.constant;
-      if (next.front) { settle(); sweep = null; }
+      const from = left;
       const offset = new Vector3();
       const way = new Spherical();
-      const moved = next.front || next.height !== spot[0] || next.distance !== spot[1];
+      const moved = next.height !== spot[0] || next.distance !== spot[1];
+      // Opening anatomy mid-preview hands camera movement to the page glide.
+      const finishPreview = moved && (previewing || lift !== 0);
+      const target = controls.target.clone();
+      const initial = new Spherical().setFromVector3(offset.copy(camera.position).sub(target));
+      const yaw = yawTo(initial.theta, homeOrbit.theta);
+      if (moved) settle();
       const [low, near] = [controls.target.y, camera.position.distanceTo(controls.target) / perspective.zoom];
       const startZoom = perspective.zoom;
-      const [aside, ahead, around, tilt] = [controls.target.x, controls.target.z, controls.getAzimuthalAngle(), controls.getPolarAngle()];
-      const place = (progress: number, turn = 0) => {
-        const k = returning ? 1 - progress : progress;
+      const place = (k: number, turn = 0) => {
         way.setFromVector3(offset.copy(camera.position).sub(controls.target));
-        if (next.front) {
-          cut.constant = returning
-            ? FULL_COVER * MathUtils.smoothstep(progress, 0.4, 1)
-            : initialCover * (1 - progress);
-          way.theta = around * (1 - k) + (returning ? cardAngle * k : 0);
-          way.phi = tilt + (Math.PI / 2 - tilt) * k;
-          controls.target.x = aside * (1 - k);
-          controls.target.z = ahead * (1 - k);
+        if (finishPreview) {
+          controls.target.lerpVectors(target, homeTarget, k);
+          way.theta = initial.theta + yaw * k + turn;
+          way.phi = MathUtils.lerp(initial.phi, homeOrbit.phi, k);
         } else way.theta += turn;
         if (moved) {
           // Interpolate apparent size, which is proportional to inverse distance.
-          // Pull back while zooming in to flatten perspective before docking.
-          const zoom = 1 / ((1 - k) / startZoom + k / (next.front ? 24 : 1));
+          const zoom = 1 / ((1 - k) / startZoom + k);
           perspective.zoom = zoom;
           perspective.far = 1500 * zoom;
           way.radius = zoom / ((1 - k) / near + k / next.distance);
@@ -350,20 +425,12 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
         }
         camera.position.copy(controls.target).add(offset.setFromSpherical(way));
         left = from + (next.left - from) * k;
-        down = above + ((next.down ?? 0) - above) * k;
         controls.update();
         frame();
-        if (next.onFrame) afterPaint = () => next.onFrame?.(progress);
         draw();
       };
-      spot = returning ? [focus[2], focus[3]] : [next.height, next.distance];
+      spot = [next.height, next.distance];
       if (!next.glide || matchMedia('(prefers-reduced-motion: reduce)').matches) { place(1); return; }
-      if (returning) {
-        // Paint at the card bounds before the browser presents the larger canvas.
-        place(0);
-        cancelAnimationFrame(id);
-        paint();
-      }
       let previous: number | undefined;
       let elapsed = 0;
       let turned = 0;
@@ -372,11 +439,11 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
         const delta = now - (previous ?? now);
         previous = now;
         if (busy) { gliding = requestAnimationFrame(step); return; }
-        elapsed += next.front ? Math.min(delta, GLIDE_MS / 5) : delta;
+        elapsed += delta;
         const t = Math.min(1, elapsed / GLIDE_MS);
         const k = t * t * (3 - 2 * t);
         const turn = Math.sign(next.left - from) * GLIDE_TURN * Math.sin(Math.PI * k);
-        place(k, turn - turned);
+        place(k, finishPreview ? turn : turn - turned);
         turned = turn;
         if (t < 1) gliding = requestAnimationFrame(step);
       };
@@ -396,11 +463,9 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
       if (card === next) return;
       cancelAnimationFrame(gliding);
       settle();
-      afterPaint = undefined;
-      if (card && !next) cardAngle = controls.getAzimuthalAngle();
       card = next;
       if (!card) announced = false;
-      left = down = 0;
+      left = 0;
       spot = [focus[2], focus[3]];
       aim();
       if (card) resize();
@@ -436,8 +501,9 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
       return surroundings;
     };
     const maps = new TissueMaps(draw, texture);
-    stage.current = { intro, cut, setCover, sex, dock, texture, light: !!flat && !shared, maps, body, extras: extraMarks, draw, prepare, raise, shift, renderer, environment };
+    stage.current = { intro, fade, cut, setCover, toggle, sex, dock, texture, light: compactModel || (!!flat && !shared), maps, body, extras: extraMarks, draw, prepare, preview, shift, renderer, environment };
     return () => {
+      renderer.domElement.removeEventListener('webglcontextlost', contextLost);
       el.removeEventListener('pointerdown', skip, true);
       window.removeEventListener('keydown', skip);
       observer.disconnect(); cancelAnimationFrame(id); cancelAnimationFrame(lift); cancelAnimationFrame(gliding); controls.dispose();
@@ -448,6 +514,7 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
           o.userData.titanium?.dispose();
         } else disposeMaterial(o.material as MeshPhysicalMaterial);
       } });
+      fade.dispose();
       maps.dispose();
       surroundings?.dispose();
       (rig.children[0] as DirectionalLight).dispose();
@@ -545,7 +612,7 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
         mesh.visible &&= mesh.geometry.boundingSphere!.center.x > 0;
       }
       if (!painted && !metal) m.color.set(colors?.[organ] ?? (lit ? tissueColor(organ) : ORGANS[organ].color));
-      m.opacity = faint ? 0.14 : dim ? 0.22 : 1;
+      m.opacity = faint ? FAINT_OPACITY : dim ? 0.22 : 1;
       m.transparent = m.opacity < 1;
       m.depthWrite = !m.transparent;
       const inside = lit && !cover && !painted;
@@ -563,40 +630,66 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
         (wisps.material as MeshStandardMaterial).clippingPlanes = cover && !faint ? [s.cut] : null;
       }
       m.clippingPlanes = cover && !faint ? [s.cut] : null;
-      m.emissive.set(chosen ? '#3a3020' : '#000000');
+      m.emissive.set(lungCenter && organ === 'tumor' ? '#ff8c12' : chosen ? '#3a3020' : '#000000');
       setSweat(m as MeshPhysicalMaterial, sweat, s.draw);
       m.needsUpdate = true;
       mesh.renderOrder = faint ? 3 : m.transparent ? 2 : 1;
     }
     applied.current = ready;
     s.prepare();
-  }, [visible, selected, colors, skin, sweat, ready, boneFinish, tumor]);
+  }, [visible, selected, colors, skin, sweat, ready, boneFinish, tumor, lungCenter]);
 
   useLayoutEffect(() => { stage.current?.dock(flat); }, [!!flat]);
+  const previousCover = useRef({ skin, visible, exploring });
   useLayoutEffect(() => {
-    stage.current?.setCover(skin === 'half', shared && !flat);
-  }, [skin, !!flat]);
+    const previous = previousCover.current;
+    previousCover.current = { skin, visible, exploring };
+    const s = stage.current;
+    if (!s) return;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (exploring && previous.exploring && skin === previous.skin) {
+      const changed = ORGAN_IDS.filter((id) => previous.visible.has(id) !== visible.has(id));
+      if (changed.length && !reduced) s.toggle(changed, visible.has(changed[0]), skin);
+      else if (reduced) s.fade.cancel();
+      return;
+    }
+    const transparent = skin === 'faint';
+    s.fade.target(skin, anatomyPreview || (exploring && transparent), reduced, exploring);
+    const sweep = shared && !flat && !transparent && previous.skin !== 'faint';
+    s.setCover(skin === 'half' ? 0 : FULL_COVER, sweep);
+  }, [skin, !!flat, visible, exploring, anatomyPreview]);
 
   useLayoutEffect(() => {
     if (!inset) return;
-    if (failed && inset.onFrame) inset.onFrame(1);
-    else stage.current?.shift(inset);
-  }, [inset, failed]);
+    stage.current?.shift(inset);
+  }, [inset]);
 
-  useEffect(() => { stage.current?.raise(raised); }, [raised]);
+  useLayoutEffect(() => { stage.current?.preview(raised, lungCenter, anatomyPreview); }, [raised, lungCenter, anatomyPreview]);
 
   useEffect(() => {
     const s = stage.current;
     if (!s) return;
     for (const m of [...s.extras.children] as Mesh[]) { m.geometry.dispose(); (m.material as MeshStandardMaterial).dispose(); s.extras.remove(m); }
+    let pulse = 0;
     for (const x of extras) {
-      const mesh = new Mesh(geometry(x.surface.positions, x.surface.indices), x.plain
+      const mesh = new Mesh(geometry(x.surface.positions, x.surface.indices), x.halo ? haloMaterial(x) : x.plain
         ? new MeshBasicMaterial({ color: x.color, transparent: true, opacity: x.opacity, depthWrite: false, toneMapped: false })
         : new MeshStandardMaterial({ color: x.color, transparent: true, opacity: x.opacity, side: DoubleSide, depthWrite: false, roughness: 0.8 }));
       mesh.renderOrder = 4 + s.extras.children.length / 100;
       s.extras.add(mesh);
+      if (x.halo && mesh.material instanceof ShaderMaterial && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const strength = mesh.material.uniforms.strength;
+        const start = performance.now();
+        pulse = requestAnimationFrame(function step(now) {
+          const t = MathUtils.clamp((now - start) / 320, 0, 1);
+          strength.value = x.opacity + 0.24 * Math.sin(Math.PI * t);
+          s.draw();
+          if (t < 1) pulse = requestAnimationFrame(step);
+        });
+      }
     }
     s.draw();
+    return () => cancelAnimationFrame(pulse);
   }, [extras]);
 
   return (

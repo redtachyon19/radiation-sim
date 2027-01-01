@@ -1,3 +1,4 @@
+import { compactModel } from '../body/modelQuality.ts';
 import { parseRoute } from './routes.ts';
 import { observeDownloads } from '../body/download.ts';
 
@@ -8,7 +9,8 @@ function modelSizes(): Record<string, number> {
   try {
     const sizes = JSON.parse(data);
     const assemble = parseRoute(location.hash).tab === 'home' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-    return (assemble ? sizes.assembly : sizes.standard) ?? {};
+    const profile = compactModel ? sizes.mobile : sizes;
+    return (assemble ? profile?.assembly : profile?.standard) ?? {};
   }
   catch { return {}; }
 }

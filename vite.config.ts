@@ -42,7 +42,10 @@ const restingEditor: Plugin = {
   },
 };
 
-const sizes = JSON.stringify({ standard: startupAssets(), assembly: startupAssets(true) });
+const sizes = JSON.stringify({
+  standard: startupAssets(), assembly: startupAssets(true),
+  mobile: { standard: startupAssets(false, true), assembly: startupAssets(true, true) },
+});
 
 export default defineConfig({
   base: './',
