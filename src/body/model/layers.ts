@@ -17,7 +17,6 @@ export function readLayer(buffer: ArrayBuffer): Piece[] {
   const places = h.uv ? new Uint16Array(buffer, after, h.vertices * 2) : null;
   const normals = h.uv ? new Int16Array(buffer, after + h.vertices * 4, h.vertices * 3) : null;
   const lines = h.fibers ? new Uint16Array(buffer, after + (h.painted ? h.vertices * 3 : 0), h.vertices * 4) : null;
-  // Single parts of a layer can show a picture of the skin: which part, which picture, and where its points lie in it.
   const pictures = new Map<number, { texture: string; uv: Float32Array }>();
   let at = after;
   for (const [part, picture, left, low, size] of h.pictures ?? []) {
@@ -27,7 +26,6 @@ export function readLayer(buffer: ArrayBuffer): Piece[] {
   }
   return h.parts.map(([organ, title, v, n, i, m, texture], part) => ({
     texture: texture ?? pictures.get(part)?.texture ?? null, normals: normals && normals.subarray(v * 3, (v + n) * 3),
-    // Where each point sits among the fibers of its muscle, and how much of it is tendon.
     fibers: lines && Float32Array.from(lines.subarray(v * 4, (v + n) * 4), (q, k) => (k % 4 === 3 ? q / 65535 : h.origin[k % 4] + q * h.scale)),
     uv: places ? Float32Array.from(places.subarray(v * 2, (v + n) * 2), (q, k) => h.uv![k % 2] + q * h.uv![2]) : pictures.get(part)?.uv ?? null,
     organ, title, indices: indices.subarray(i, i + m), colors: colors && colors.subarray(v * 3, (v + n) * 3),

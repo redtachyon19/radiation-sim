@@ -1,5 +1,3 @@
-"""Gives her the pelvis of a woman. The source has a man's: narrow, with a tight arch at the front. A real woman's pelvis from HuBMAP is laid
-over it, and every point of his hip bones, sacrum and tailbone moves onto it. What lies around the bones moves along, so muscles stay attached."""
 from functools import lru_cache
 
 import numpy as np
@@ -10,21 +8,15 @@ from parts import CACHE
 
 SAVED = CACHE / 'basin.npz'
 BONES = ('left hip bone', 'right hip bone', 'sacrum')
-MIDDLE = -9.0  # where the middle of the HuBMAP body lies
+MIDDLE = -9.0
 STEP = 0.8
-# How the bones go into her: the middle of the left socket there and here, the size of each axis, and the forward tilt. They keep her hips and
-# spine about where they were, and leave at least 5 mm between the bone and her skin. She is slim, so they are small for her height.
 SOCKET, SEAT = np.array([103.0, 59.7, 17.1]), np.array([81.0, -120.5, 844.0])
 SIZE, TILT = np.array([0.79, 0.79, 0.87]), np.radians(12.5)
-GAP = 2.5  # half the width of the joint at the front
-# How far from the bones the space around them still moves along, in mm.
+GAP = 2.5
 NEAR, FAR = 25.0, 110.0
 
 
 def shell(corners, soft=1.0, gap=0):
-    """The outer surface of several closed pieces taken together, as evenly spread points with the way each one faces.
-
-    With a gap the pieces may be open skins: openings up to twice as wide are closed and the inside is filled."""
     from skimage.measure import marching_cubes
 
     from solids import crossings
@@ -39,7 +31,6 @@ def shell(corners, soft=1.0, gap=0):
         for a, b in zip(u, v):
             i = np.floor(((1 - a - b) * corners[:, 0] + a * corners[:, 1] + b * corners[:, 2] - low) / STEP).astype(int)
             whole[tuple(i.T)] = True
-    # The hip bones are hollow shells there, so any space that cannot be reached from outside is bone too.
     grown = ndi.binary_fill_holes(ndi.distance_transform_edt(~whole) <= (gap or 2.5))
     whole = whole | (ndi.distance_transform_edt(grown) > (gap or 2.5))
     away = np.clip(ndi.distance_transform_edt(whole) - ndi.distance_transform_edt(~whole), -6, 6)
@@ -67,7 +58,6 @@ def facing(points, faces):
 
 
 def home(points):
-    """Where a point of the HuBMAP body goes, so that her organs keep their places in the pelvis they came with."""
     c, k = np.cos(TILT), np.sin(TILT)
     x, y, z = ((points - [MIDDLE, 0, 0] - SOCKET * [0, 1, 1]) * SIZE).T
     return np.stack([x, c * y - k * z + SEAT[1], k * y + c * z + SEAT[2]], 1)
@@ -75,7 +65,6 @@ def home(points):
 
 @lru_cache
 def hers():
-    """The woman's bones in place: points, the way each faces, and triangles. The left hip bone serves for both sides, so that she is even."""
     from female import scene
     from place import tuck
     out = {}
@@ -96,7 +85,6 @@ def bone(name):
 
 
 def his(name):
-    """The man's bone, placed in her by the general change of proportions only."""
     import bones
     return shell(bones.plain_trunk(bones.cloud(name)).reshape(-1, 3, 3))[:2]
 
@@ -107,7 +95,6 @@ def thin(points, normals, n, seed=0):
 
 
 def onto(points, normals, goal, goal_normals):
-    """Moves one surface onto another. It starts as a broad change of shape and gets finer, so that every ridge finds its own partner."""
     now = points.copy()
     tree = cKDTree(np.concatenate([goal, 14 * goal_normals], 1))
     for wide in (60, 45, 34, 26, 20, 15, 11, 8, 6, 5, 4, 4, 3):
@@ -124,7 +111,6 @@ def onto(points, normals, goal, goal_normals):
 
 
 def turned(points, normals, now):
-    """Which way the surface faces after the change so far."""
     near = cKDTree(points).query(points, k=13)[1]
     x, y = points[near] - points[near].mean(1, keepdims=True), now[near] - now[near].mean(1, keepdims=True)
     u, _, v = np.linalg.svd(np.einsum('nki,nkj->nij', y, x) + 1e-6 * np.eye(3))
@@ -133,7 +119,6 @@ def turned(points, normals, now):
 
 
 def smoothed(where, step, weight, at, wide):
-    """The average step around each point."""
     cell = wide / 2.5
     low = where.min(0) - 4 * wide
     shape = tuple(np.ceil((where.max(0) + 4 * wide - low) / cell).astype(int))
@@ -185,7 +170,6 @@ def trees():
 
 
 def step(points, name=None):
-    """How far each point moves. A point of a bone goes with that bone alone. Others go with all the bones around them, less the further off they are."""
     if name in BONES:
         tree, move = trees()[1][BONES.index(name)]
         far, at = tree.query(points, k=8)

@@ -1,6 +1,3 @@
-"""Cuts the finished man down to his pelvis, which is the only part of him that the app shows. See docs/body.md.
-
-The other steps write the whole man to .cache/body/male/full. This reads him from there, so it takes seconds to cut him somewhere else."""
 import gzip
 import json
 import os
@@ -22,12 +19,9 @@ from cells import pack, unpack
 ROOT = Path(__file__).resolve().parents[2]
 WHOLE = ROOT / '.cache/body/male/full'
 OUT = ROOT / 'src/body/data/male'
-# Heights in cm above the soles. This keeps the hip bones and the upper thighs, and ends just under the ribs. Also in src/body/model/anatomy.ts.
 LOW, HIGH = 70.0, 109.0
 SKIN = ('torso', 'groin', 'legs', 'curls')
-# The middle color of the woman's skin around the hips, and the brown of her nipple: its darker part, made as much darker than the hips as it is than her breast.
 HER_SKIN, HER_NIPPLE = (174, 127, 107), (125, 80, 69)
-# The glans is as dark as the skin around it, but pinker.
 GLANS = (136, 74, 76)
 Image.MAX_IMAGE_PIXELS = None
 
@@ -45,7 +39,6 @@ def saved(name, meta, *arrays):
 
 
 def tissues():
-    """Writes the part of the tissue grid between the two cuts, without the arms. Gives its cells, corner, step and labels."""
     meta, blob, start = opened('tissues')
     (nx, ny, nz), step, origin = meta['size'], np.array(meta['step']), np.array(meta['origin'])
     labels = meta['labels']
@@ -53,7 +46,6 @@ def tissues():
     cells = unpack(blob[start:], meta)[first:last].reshape(last - first, -1)
     empty = next(i for i, l in enumerate(labels) if l[0] is None)
     cells = np.where(np.array([l[2] for l in labels], bool)[cells], empty, cells).reshape(-1, ny, nx)
-    # Only the trunk and thighs count. A crumb of a hand is left out with the hand.
     loose, _ = ndi.label(cells != empty)
     sizes = np.bincount(loose.ravel())
     sizes[0] = 0
@@ -77,7 +69,6 @@ def tissues():
 
 
 def sliced(points, faces, height, above):
-    """Cuts away one side of a surface. The points can carry other numbers after their place, which are blended at the cut. Also gives the edges of the cut."""
     sign = 1 if above else -1
     d = sign * (points[:, 2] - height)
     d[d == 0] = 1e-6
@@ -94,7 +85,6 @@ def sliced(points, faces, height, above):
         return known[key]
     for n in (1, 2):
         rows = np.flatnonzero(many == n)
-        # The corner that is alone on its side comes first.
         lone = (inside[rows] == (n == 1)).argmax(1)
         for (a, b, c) in np.take_along_axis(faces[rows], (lone[:, None] + np.arange(3)) % 3, 1).tolist():
             p, q = between(a, b), between(a, c)
@@ -105,7 +95,6 @@ def sliced(points, faces, height, above):
 
 
 def lid(points, edges, above):
-    """A flat lid for the cut through a closed surface, with points of its own so that the edge stays sharp."""
     ring = np.unique(edges)
     flat = points[ring, :2]
     if len(ring) < 3 or np.linalg.matrix_rank(flat - flat[0], tol=1e-4) < 2:
@@ -113,7 +102,6 @@ def lid(points, edges, above):
     faces = Delaunay(flat).simplices
     middle = flat[faces].mean(1)
     a, b = points[edges[:, 0], :2], points[edges[:, 1], :2]
-    # A place is inside if a line from it crosses the edge an odd number of times.
     crossed = np.zeros(len(middle), int)
     for (ax, ay), (bx, by) in zip(a, b):
         if ay != by:
@@ -122,7 +110,6 @@ def lid(points, edges, above):
     faces = faces[crossed % 2 == 1]
     p = flat[faces]
     turn = (p[:, 1, 0] - p[:, 0, 0]) * (p[:, 2, 1] - p[:, 0, 1]) - (p[:, 1, 1] - p[:, 0, 1]) * (p[:, 2, 0] - p[:, 0, 0])
-    # The lid looks away from the part that stays.
     wrong = (turn > 0) == above
     faces[wrong] = faces[wrong][:, ::-1]
     return ring, faces
@@ -146,7 +133,6 @@ def between_cuts(points, faces, closed):
 
 
 def without_hands(points, faces, trunk):
-    """The fat of each side is one piece. Once it is cut, the hands and forearms are no longer joined to the hips, so they can be left out."""
     sides = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]]])
     _, lump = connected_components(coo_matrix((np.ones(len(sides)), sides.T), (len(points),) * 2), directed=False)
     good = np.array([trunk(points[lump == k, :3]) > 0.5 for k in range(lump.max() + 1)])
@@ -155,7 +141,6 @@ def without_hands(points, faces, trunk):
 
 
 def surfaces(name, trunk):
-    """Cuts one layer of the 3D view. Gives its pieces."""
     meta, blob, start = opened(name)
     v, i = meta['vertices'], meta['indices']
     read = lambda kind, count, at: np.frombuffer(blob, kind, count, at)
@@ -176,30 +161,23 @@ def surfaces(name, trunk):
         piece = between_cuts(points[a:a + n].copy(), faces[b // 3:(b + m) // 3], not skin)
         if piece and organ == 'fat':
             piece = without_hands(*piece, trunk)
-        # The muscles of the hands and forearms hang beside the hips.
         if piece and (skin or trunk(piece[0][:, :3]) > 0.5):
             pieces.append((organ, title, *texture, *piece))
     return pieces, skin, fibers
 
 
 def own_glans(points, faces, skin):
-    """Makes the model's own glans the outside of this organ, with its slit and its place in the picture of the groin.
-
-    The skin of the glans ends early underneath and is open behind. There the solid that erectile.py makes goes on, and a strip joins the two."""
     around, sides = skin
     size = 2048
-    # The mask is 0.4 just outside the patch and more inside it.
     mask = glans(size) > 0.41
     spot = around[:, 3:5][sides].mean(1)
     sides = sides[mask[np.clip(((1 - spot[:, 1]) * size).astype(int), 0, size - 1), np.clip((spot[:, 0] * size).astype(int), 0, size - 1)]]
     used, front = np.unique(sides, return_inverse=True)
     front, shell = front.reshape(-1, 3), around[used]
-    # It lies a hair under the skin, so that the two never flicker where both are seen.
     outer = shell[:, :3] - 0.03 * shell[:, 5:8] / np.maximum(np.linalg.norm(shell[:, 5:8], axis=1), 1e-9)[:, None]
     edges = np.concatenate([front[:, [0, 1]], front[:, [1, 2]], front[:, [2, 0]]])
     _, index, count = np.unique(np.sort(edges, 1), axis=0, return_inverse=True, return_counts=True)
     rim = edges[count[index.ravel()] == 1]
-    # Right behind this skin the solid sinks deeper, more and more away from the rim, so it never shows through.
     steps = np.array([(a, b, 5 - a - b) for a in range(6) for b in range(6 - a)]) / 5
     places = np.einsum('sk,tkj->tsj', steps, shell[front]).reshape(-1, 8)
     far, near = cKDTree(places[:, :3]).query(points)
@@ -207,7 +185,6 @@ def own_glans(points, faces, skin):
     way = places[near, 5:8] / np.maximum(np.linalg.norm(places[near, 5:8], axis=1), 1e-9)[:, None]
     points = points - way * (0.16 * np.clip((edge - 0.04) / 0.25, 0, 1) * np.clip((0.35 - far) / 0.15, 0, 1))[:, None]
     back = faces + len(outer)
-    # The strip runs from the rim into the solid. Its inner edge is evened out, since the solid's own points lie unevenly.
     ends, order = np.unique(rim, return_inverse=True)
     goal = points[cKDTree(points).query(outer[ends])[1]] - outer[ends]
     beside = cKDTree(outer[ends]).query(outer[ends], k=15)[1]
@@ -242,7 +219,6 @@ def write(name, pieces, skin, fibers, pictures={}):
     if fibers:
         meta['fibers'] = True
         arrays.append(packed(np.concatenate([(points[:, 3:6] - low) / scale, points[:, 6:]], 1)))
-    # Single parts can carry a picture as well: which part, which picture, and where each of its points lies in it.
     meta['pictures'] = []
     for part, (texture, uv) in pictures.items():
         size = float(np.ptp(uv, 0).max() / 65535)
@@ -255,7 +231,6 @@ def write(name, pieces, skin, fibers, pictures={}):
 
 
 def section(cells, corner, step, labels, above):
-    """The cut face of the body: a picture of the tissues there, on a flat piece of skin."""
     text = (ROOT / 'src/body/model/organs.ts').read_text()
     bone = re.search(r"BONE = '#(\w+)'", text)[1]
     tint = {k: c or bone for k, c in re.findall(r"^  (\w+): \{.*?color: (?:'#(\w+)'|BONE)", text, re.M)}
@@ -264,7 +239,6 @@ def section(cells, corner, step, labels, above):
                        else rgb(tint[organ]) for organ, material, _ in labels], float)
     layer = cells[1 if above else -2]
     solid = np.array([l[0] is not None for l in labels])[layer]
-    # The colors run on past the edge, so that no dark line shows there.
     near = ndi.distance_transform_edt(~solid, return_distances=False, return_indices=True)
     image = colors[layer[tuple(near)]]
     grown = np.stack([ndi.zoom(image[..., k], 3, order=1) for k in range(3)], 2)
@@ -276,13 +250,11 @@ def section(cells, corner, step, labels, above):
 
 
 def cover(name, low, size, pieces, above):
-    """A flat face over the opening of the skin."""
     edges, points = [], []
     height = LOW if above else HIGH
     for *_, texture, p, f in pieces:
         if texture == 'curls':
             continue
-        # The edge of the cut is where both ends of a triangle's side lie on it.
         sides = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
         sides = sides[(np.abs(p[sides, 2] - height) < 1e-6).all(1)]
         edges.append(sides + sum(map(len, points)))
@@ -301,9 +273,6 @@ def light(image):
 
 
 def evened(image, mine, goal, wide, strength=1.0):
-    """Gives one part of a picture the same color everywhere. Only the slow changes of color are taken out, so pores, veins and creases stay.
-
-    `mine` says how much each spot belongs to the part, and `wide` is how far a change must reach to count as slow, in eighths of a pixel."""
     bright, weight = light(image), mine.astype(float)
     small = lambda v: v[:v.shape[0] // 8 * 8, :v.shape[1] // 8 * 8].reshape(v.shape[0] // 8, 8, v.shape[1] // 8, 8).mean((1, 3))
     around = ndi.gaussian_filter(small(weight), wide) + 1e-6
@@ -317,7 +286,6 @@ def evened(image, mine, goal, wide, strength=1.0):
 
 
 def glans(size):
-    """Where the picture of the groin shows the glans, which has a patch of its own there. Its edge fades over a few pixels."""
     model = np.load(ROOT / '.cache/Jason/jason.npz')
     rows = model['body_material'] == model['body_materials'].tolist().index('Jason Penis')
     uv = model['body_uv Dicktator UVs v2'][model['body_maps'][rows]]
@@ -326,7 +294,6 @@ def glans(size):
     sides = np.concatenate([at[:, [0, 1]], at[:, [1, 2]], at[:, [2, 3]]])
     _, patch = connected_components(coo_matrix((np.ones(len(sides)), sides.T), (at.max() + 1,) * 2), directed=False)
     patch = patch[at[:, 0]]
-    # The patch that holds the point furthest forward.
     front = model['body_points'][model['body_quads'][rows]].mean(1)[:, 1].argmin()
     mask = Image.new('L', (size, size))
     draw = ImageDraw.Draw(mask)
@@ -337,9 +304,7 @@ def glans(size):
 
 
 def recolored(pictures, used):
-    """Gives his body the color of her skin, his genitals the brown of her nipple, and the glans a dark pink."""
     out = {p: evened(pictures[p], used[p], HER_SKIN, 25, 0.85) for p in ('torso', 'legs')}
-    # White where the picture of the groin shows the genitals. It fades out into the skin around them.
     groin, size = pictures['groin'], len(pictures['groin'])
     share = np.asarray(Image.open(ROOT / '.cache/Jason/textures/Dicktator_DK_TM.jpg').convert('L').resize((size, size), Image.LANCZOS)) / 255
     pink = glans(size)
@@ -353,9 +318,7 @@ def recolored(pictures, used):
 
 
 def textures(pieces):
-    """Keeps the pictures of the skin that is left. The rest of each picture is made plain, which takes almost no space."""
     curls = WHOLE / 'textures/curls-color.webp'
-    # Without this picture the app paints the hair in one plain color.
     if curls.exists():
         shutil.copy(curls, OUT / 'textures')
     colors, kept = {}, {}

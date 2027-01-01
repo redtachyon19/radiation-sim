@@ -1,6 +1,3 @@
-"""Her lymph nodes, by the groups that radiation plans name, and the channels that join them.
-
-Each node starts from the usual place of its group and moves to the nearest free spot: outside bones, muscles, vessels and nerves. Places are in mm as on her left side."""
 from functools import lru_cache
 
 import numpy as np
@@ -16,7 +13,6 @@ K = 'lymph'
 
 @lru_cache
 def filled():
-    """How far each cell is from the vessels, nerves, glands and ligaments that were added, and from the vessels of the source."""
     full = np.zeros(SIZE, bool)
     clouds = [c.mean(1) for g in ('throat', 'net', 'joints') for _, _, c in extra.saved(g)] + [c[:, i] for g in ('throat', 'net', 'joints') for _, _, c in extra.saved(g) for i in range(3)]
     from ways import solids
@@ -41,7 +37,6 @@ def true_skin():
 
 
 def along(name, side, heights, off=(0, 0, 0)):
-    """Places beside a vessel at the given heights."""
     p = bone(name, side) if not name.startswith('net:') else added(name[4:], side)
     return [p[np.abs(p[:, 2] - z) < 4].mean(0) + off for z in heights]
 
@@ -58,7 +53,6 @@ class Nodes:
         self.random = np.random.default_rng(11)
 
     def free(self, guess, size, reach, skin):
-        """The best spot near a guess, in true coordinates."""
         g = np.arange(-reach, reach + 1, 1.5)
         q = np.stack(np.meshgrid(g, g, g, indexing='ij'), -1).reshape(-1, 3)
         q = q[np.linalg.norm(q, axis=1) <= reach]
@@ -68,7 +62,6 @@ class Nodes:
         cost += 20 * np.clip(1.3 * size + 0.8 - look(ground()[2], p), 0, None)
         deep = under(p)
         if 1285 < guess[2] < 1350:
-            # The hollow above the collarbone is too fine for the coarse map of her skin.
             deep = np.minimum(deep, true_skin()(p)[0])
         cost += 30 * np.clip(1.2 * size + 2.6 - deep, 0, None)
         for other, r in self.put:
@@ -76,7 +69,6 @@ class Nodes:
         return p[cost.argmin()]
 
     def group(self, title, places, size=2.4, skin=False, reach=12.0, chain=True, one_side=True):
-        """A row of nodes. The size is half the short width of a node."""
         name = f'{WORD[self.side]} {title}' if one_side else title
         spots = []
         for guess in places:
@@ -95,7 +87,6 @@ class Nodes:
         return [s for s, _ in spots]
 
     def join(self, a, b, skin=False, r=0.55):
-        """A thin channel between two nodes, in true coordinates."""
         flip = [self.side, 1, 1]
         line = self.net.way([a * flip, b * flip], skin) if np.linalg.norm(a - b) > 14 else resample(np.array([a, b]), 2)
         self.made.setdefault(f'{WORD[self.side]} lymph vessels', []).append(sweep(line, r, around=6, step=3.0))
@@ -105,13 +96,11 @@ class Nodes:
 
 
 def bean(center, r, axis, random):
-    """A small bean, dented on one side where its vessels enter."""
     from skimage import measure
     n = 15
     g = np.linspace(-2.0, 2.0, n)
     q = np.stack(np.meshgrid(g, g, g, indexing='ij'), -1)
     long = random.uniform(1.35, 1.75)
-    # The bean bends around the dent.
     y = q[..., 1] - 0.16 * q[..., 2] ** 2
     field = np.sqrt((q[..., 0] / 0.92) ** 2 + y ** 2 + (q[..., 2] / long) ** 2) - 1
     field = np.maximum(field, 0.42 - np.sqrt(q[..., 0] ** 2 + (q[..., 1] + 1.12) ** 2 + (q[..., 2] / 1.2) ** 2))
@@ -126,7 +115,6 @@ def bean(center, r, axis, random):
 def region(side):
     n = Nodes(side)
     jug = 'net:SIDE internal jugular vein (upper part)'
-    # Head and neck.
     ear = n.group('parotid lymph nodes', [[55, -120, 1474], [53, -106, 1444]], 2.0, True)
     n.group('mastoid lymph nodes', [[52, -80, 1462]], 1.8, True)
     back = n.group('occipital lymph nodes', [[30, -46, 1462], [22, -45, 1454]], 1.8, True)
@@ -141,7 +129,6 @@ def region(side):
     above = n.group('supraclavicular lymph nodes', [[42, -98, 1338], [52, -94, 1338], [62, -90, 1336]], 2.3)
     for a, b in ((chin[-1], jaw[0]), (jaw[-1], upper[1]), (ear[-1], upper[0]), (back[-1], five[0]), (upper[-1], middle_[0]), (middle_[-1], lower[0]), (five[-1], above[1]), (lower[-1], above[0])):
         n.join(a, b)
-    # Arm and breast.
     elbow = n.group('cubital lymph nodes', [[168, -76, 1098], [170, -80, 1084]], 1.9, True)
     chest = n.group('pectoral axillary lymph nodes', [[108, -110, 1206], [107, -112, 1224], [105, -112, 1242]], 2.7)
     blade = n.group('subscapular axillary lymph nodes', [[108, -48, 1222], [112, -54, 1240]], 2.6)
@@ -152,12 +139,10 @@ def region(side):
     for a, b in ((elbow[0], arm[0]), (chest[-1], core[0]), (blade[-1], core[0]), (arm[-1], core[-1]), (core[-1], top[0]), (top[-1], above[-1])):
         n.join(a, b)
     n.group('internal mammary lymph nodes', [chest_edge(z) + [5, 1, 0] for z in (1290, 1270, 1248, 1224)], 1.8)
-    # Chest.
     mid = n.group('paratracheal lymph nodes', [[13, -99, 1322], [14, -94, 1306], [14, -90, 1292]], 2.4)
     hilar = n.group('hilar lymph nodes', [[31, -80, 1266], [34, -86, 1252], [36, -76, 1240]], 2.5)
     n.join(hilar[0], mid[-1])
     n.join(mid[0], lower[-1])
-    # Belly and pelvis.
     aorta = n.group('para-aortic lymph nodes', [[22, front(z) - 5, z] for z in (1070, 1054, 1038, 1022, 1006, 990)], 2.5)
     common = n.group('common iliac lymph nodes', along('SIDE common iliac artery', side, (972, 958, 944), [8, 2, 0]), 2.5)
     outer = n.group('external iliac lymph nodes', along('SIDE external iliac artery', side, (922, 904, 886, 868), [8, 1, 0]), 2.7)
@@ -166,7 +151,6 @@ def region(side):
     s = bone('sacrum')
     face = lambda z: s[(np.abs(s[:, 0]) < 12) & (np.abs(s[:, 2] - z) < 5)][:, 1].min()
     n.group('presacral lymph nodes', [[9, face(z) - 4, z] for z in (916, 900)], 1.8)
-    # Groin and leg.
     flat = n.group('superficial inguinal lymph nodes', [[92, -168, 872], [78, -172, 862], [64, -175, 850], [52, -177, 838]], 3.2, True)
     down = n.group('superficial inguinal lymph nodes', [[46, -176, 822], [42, -172, 804]], 3.2, True)
     deep = n.group('deep inguinal lymph nodes', [[36, -160, 834], [36, -156, 818]], 2.4)
@@ -189,7 +173,6 @@ def middle():
     stem = 'Superior mesenteric vein (lower part)'
     n.group('mesenteric lymph nodes', [mean(stem, z) + [d, -4, 0] for z, d in ((1040, 9), (1030, 14), (1020, 7), (1010, 16), (1000, 8), (990, 12), (982, -4))], 1.9, one_side=False, chain=False)
     print('middle', n.count, 'nodes')
-    # The main channel: from a small sac in front of the spine, up between the aorta and the azygos vein, to the veins at the root of the left neck.
     jug, sub = bone('SIDE internal jugular vein', 1), bone('SIDE subclavian vein', 1)
     end = (jug[jug[:, 2] < jug[:, 2].min() + 5].mean(0) + sub[sub[:, 0] < sub[:, 0].min() + 6].mean(0)) / 2
     line = [[1, front(z) - 4.5, z] for z in range(1066, 1240, 18)] + [[7, front(1262) - 4, 1262], [13, front(1290) - 5, 1290], [17, -80, 1318], [23, -84, 1338], [27, -90, 1338], end]

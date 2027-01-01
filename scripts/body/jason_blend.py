@@ -1,6 +1,3 @@
-"""Reads the Jason Duval model into one file of plain arrays, without Blender. See docs/body.md.
-
-The cap, clothes, beard, body hair and tattoo of the model are left out."""
 import sys
 
 import numpy as np
@@ -42,7 +39,6 @@ def main(source, target):
         size = np.diff(starts)
         assert set(np.unique(size)) <= {3, 4}
         loops = starts[:-1, None] + np.minimum(np.arange(4), size[:, None] - 1)
-        # The hair is held by a bone that has not moved, so only its own place and size count.
         out[f'{key}_points'] = (have['position'] * thing['size'] + thing['loc']) * 1000
         out[f'{key}_quads'] = have['.corner_vert'][loops]
         out[f'{key}_maps'] = loops

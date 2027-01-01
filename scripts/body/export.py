@@ -6,7 +6,6 @@ import sys
 from multiprocessing import get_context
 from pathlib import Path
 
-# Apple's math library locks up in divided work when it uses several threads.
 os.environ.setdefault('VECLIB_MAXIMUM_THREADS', '1')
 
 import fast_simplification
@@ -22,7 +21,6 @@ from solids import LOW, STEP, solid
 from tissues import MATERIALS, ORGAN, ORGANS, PAINT, layer
 
 Pool = get_context('fork').Pool
-# The app only shows the man's pelvis, so all of him goes to the cache and pelvis.py cuts it out.
 OUT = CACHE / 'full' if SEX == 'male' else Path(__file__).resolve().parents[2] / 'src/body/data' / SEX
 CENTER = np.array([0.0, -98.0, -14.0])
 LAYERS = {
@@ -129,7 +127,6 @@ def grid_file(tissue, settings=None):
         openings.apply_air(organ, material, settings or openings.values())
     code = organ.astype(np.uint16) * 32 + material * 2 + arm
     code[organ == 0] = 0
-    # Codes are small integers. Avoid sorting the entire volume on each editor save.
     present = np.zeros(len(ORGANS) * 32 + 32, dtype=bool)
     present[code] = True
     values = np.flatnonzero(present)
@@ -181,24 +178,20 @@ def anatomy(tissue, only=None):
             sizes = pool.map(area, [p[0] for p in mine], chunksize=4)
             weights = np.array([a ** 0.6 for a, _ in sizes])
             if name == 'muscles':
-                # The bands between the abs, the muscles of the mouth and those in the folds of the groin need small triangles.
                 from truth import FACE
                 weights *= [8 if 'rectus abdominis' in p[1] or p[1] == 'linea alba' else 6 if re.search(FACE, p[1]) else 5 if re.search('gracilis|anal sphincter', p[1]) else 1 for p in mine]
             counts = np.minimum([n for _, n in sizes], np.maximum(420 if name == 'muscles' else 160, budget * weights / weights.sum())).astype(int)
             made = np.array([str(p[0]).startswith('extra') for p in mine])
             if made.any():
-                # What extra.py makes is already light, except for what it cuts out of small cells.
                 own = budget * weights / weights[~made].sum()
                 full = np.array([n for _, n in sizes])
                 counts = np.where(made, np.where(np.array([p[2] in ('arteries', 'veins', 'nerves', 'ligaments', 'lymph') for p in mine]), full, np.minimum(full, np.maximum(900, 1.6 * own))), np.minimum(full, np.maximum(160, own))).astype(int)
             if name == 'organs':
-                # The small round lobes of the milk glands need more triangles than their size gives them.
                 counts = [24_000 if p[1].endswith('milk glands') else 9_000 if p[1].endswith('milk ducts') else c for p, c in zip(mine, counts)]
             if name == 'organs' and SEX == 'female':
                 from openings import TRIANGLES
                 counts = [TRIANGLES.get(p[1], c) for p, c in zip(mine, counts)]
             if name == 'organs' and SEX == 'male':
-                # These are seen up close, and their round shape shows every corner. They are light enough as erectile.py makes them.
                 close = {'glans penis': 3000, 'corpus spongiosum of penis': 4000, 'corpus cavernosum of penis': 7000, 'urethra': 1186}
                 counts = [close.get(p[1], c) for p, c in zip(mine, counts)]
             meshes = pool.map(reduce_part, [(p[0], int(c)) for p, c in zip(mine, counts)], chunksize=2)
@@ -224,7 +217,6 @@ def anatomy(tissue, only=None):
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
     stages = sys.argv[1:] or ['grid', 'anatomy']
-    # One or more layers of the 3D view on their own, such as: export.py organs vessels
     if set(stages) <= set(LAYERS):
         anatomy(dict(np.load(CACHE / 'tissues.npz')) if 'organs' in stages else None, stages)
         sys.exit()

@@ -19,10 +19,8 @@ export function Table({ head, rows, text = 0 }: { head: ReactNode[]; rows: React
   );
 }
 
-/** The section being read: the last one whose heading has reached the top part of the window. */
 function useReading(ids: readonly string[]) {
   const [reading, setReading] = useState(ids[0]);
-  // The last sections are too short to reach the top, so a chosen one counts until the reader scrolls on.
   const chosen = useRef<string | null>(null);
   useEffect(() => {
     const look = () => {

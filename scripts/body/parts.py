@@ -124,7 +124,6 @@ def raw(file):
 
 
 def triangles(file, filled=False, apart=True):
-    """The placed surface of a part. The woman's vagina, urethra and rectum are open below, unless they are asked for filled."""
     import place
     if SEX == 'male':
         if file.name.startswith('extra_pelvic_'):

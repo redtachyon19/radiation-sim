@@ -54,8 +54,6 @@ export async function preview() {
       input.previousElementSibling.textContent = input.value + '%';
       return input.valueAsNumber / 100;
     });
-    // The source drivers use (scale - 1) and 1.5 * (scale - 1).
-    // Each slider is normalized to the resulting key weight, clamped to [0,1].
     for (let i = 0; i < base.length; i++) pos.array[i] = base[i] + (u - 0.19) * vaginal[i] + (v - 0.08) * anal[i];
     pos.needsUpdate = true;
     geo.computeVertexNormals();

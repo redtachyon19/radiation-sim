@@ -9,7 +9,6 @@ export interface ScanMessage {
   id: number; phase: 'scanning' | 'solving' | 'done'; view: number; iteration: number; size: number; geometry: Geometry; counts: Float32Array;
   hounsfield: Float32Array; sinogram: Float32Array; result: Omit<ScanResult, 'sinogram' | 'hounsfield'> | null;
 }
-/** What a normal scan gives at the same height, with real bones and the arms out of the way, to compare with. */
 export interface NormalMessage { id: number; z: number; normal: Pick<ScanResult, 'quality' | 'grain' | 'absorbed' | 'fewestPhotons' | 'meanKev'> & { measurements: number } }
 
 let current = 0;
@@ -26,7 +25,6 @@ self.onmessage = async (e: MessageEvent<ScanRequest>) => {
   current = id;
   const anatomy = await loadAnatomy(sex, pelvis);
   if (current !== id) return;
-  /** Goes through a scan in small steps, so that a newer request can stop it. */
   const play = (run: ReturnType<typeof runScan>, each: (value: ScanProgress & { sinogram: Float32Array[] }, result: ScanResult | null) => void) => {
     const advance = () => {
       if (current !== id) return;

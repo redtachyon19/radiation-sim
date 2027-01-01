@@ -4,7 +4,6 @@ import { ORGANS, type OrganId } from '../model/organs.ts';
 
 const files = import.meta.glob<string>('../data/organ-textures/*.jpg', { eager: true, query: '?url', import: 'default' });
 
-// Studio albedos are independent of the high-contrast planning legend.
 const natural: Partial<Record<OrganId,string>> = {
   muscle:'#862f2b', fat:'#dfb46f', cartilage:'#d6c9b9', ligaments:'#d9c5a7',
   brain:'#cca8a0', brainstem:'#d6bda8', cord:'#dfcdb1', csf:'#e2d7bd',
@@ -22,7 +21,6 @@ export function tissueColor(organ: OrganId) {
   return natural[organ] ?? ORGANS[organ].color;
 }
 
-// Map name, physical span in cm, color contribution.
 type Sample = readonly [string, number, number];
 const bone = ['bone', 5, .43] as const;
 const gland = ['gland', 4, .47] as const;
@@ -54,7 +52,6 @@ export function isBone(organ: OrganId, title: string) {
 
 export function sampleFor({ organ, title, texture }: Pick<Piece,'organ'|'title'|'texture'>): Sample | undefined {
   if (texture) return;
-  // Vessel names include the organ they supply, e.g. colon arteries.
   if (organ === 'arteries' || organ === 'veins') return tissues[organ];
   if (organ === 'eyes') {
     if (isBone(organ,title)) return bone;
@@ -76,8 +73,6 @@ export function sampleFor({ organ, title, texture }: Pick<Piece,'organ'|'title'|
   return tissues[organ];
 }
 
-// The exported organs do not have UVs. Blend three orthogonal projections
-// using smooth object-space normals. Reflected repeats prevent hard tile seams.
 const projection = `
 varying vec3 tissuePosition;
 varying vec3 tissueNormal;
@@ -97,7 +92,6 @@ vec3 projectTissue() {
 }
 `;
 
-// One texture per tissue per scene, even for layers with hundreds of parts.
 export class TissueMaps {
   private loader = new TextureLoader();
   private maps = new Map<string, { texture: Texture; ready: boolean; uniforms: Set<Float32Array> }>();
@@ -152,7 +146,6 @@ export class TissueMaps {
     material.customProgramCacheKey = () => cacheKey;
     material.onBeforeCompile = (shader, renderer) => {
       base(shader, renderer);
-      // Soften the old synthetic cell pattern under the image-based lobules.
       if (shader.uniforms.tissue) {
         const tissue = shader.uniforms.tissue.value.clone();
         tissue.w *= .36;
@@ -165,7 +158,6 @@ export class TissueMaps {
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 tissuePosition; varying vec3 tissueNormal;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\ntissuePosition = position; tissueNormal = normal;');
-      // Apply after the organ shader has supplied pigment and before lighting.
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\n' + projection)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -174,8 +166,6 @@ export class TissueMaps {
             vec3 albedo = projectTissue();
             float influence = photoSettings.y${heart ? ' * (1. - cushion*.97)' : fibers ? ' * (1. - sinew)' : ''};
             float value = dot(albedo, vec3(.299,.587,.114));
-            // Vessel textures supply local variation, without washing
-            // out the underlying venous or arterial pigment.
             ${vessel ? `albedo = diffuseColor.rgb * clamp(albedo / ${name === 'vascular' ? 'vec3(.127,.019,.034)' : 'vec3(.376,.080,.078)'}, .42, 2.1);` : ''}
             diffuseColor.rgb = mix(diffuseColor.rgb, albedo, influence);
             photoHeight = photoRelief * influence * log2(.07 + value);

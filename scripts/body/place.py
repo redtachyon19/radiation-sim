@@ -13,11 +13,9 @@ ROOM = 9.0
 INNER = ('lungs', 'trachea', 'bronchi', 'heart', 'liver', 'gallbladder', 'stomach', 'spleen', 'pancreas', 'kidneys', 'ureters',
          'glands', 'bowel', 'esophagus', 'arteries', 'veins')
 CELL = 3.0
-# brawn.py turns this off, because it needs the muscles as they lie before it.
 BRAWN = True
 CORNER = np.array([-345.0, -279, -24])
 SIZE = (230, 113, 592)
-# Where the model's pocket for the end of the bowel lies. The gap between the thighs has to stay open.
 POCKET = ((-30, -120, 803), (30, -50, 855))
 
 
@@ -46,7 +44,6 @@ def depth(flat=True, armless=False):
     body[tuple(slice(a, a + n) for a, n in zip(first, mask.shape))] = mask
     body = fill(body)
     if SEX == 'male':
-        # The neutral body closes the cleft between the buttocks and has no penis. Above the neck only the neutral body counts, because his mouth is open.
         import jason
         solids.LOW, solids.STEP, solids.SHAPE = CORNER, np.full(3, CELL), SIZE
         try:
@@ -57,11 +54,9 @@ def depth(flat=True, armless=False):
         body[:, :, :neck] = False
         mask = mask[:, :, :neck - first[2]]
         body[tuple(slice(a, a + n) for a, n in zip(first, mask.shape))] |= mask
-        # The model has a pocket for the end of the bowel. It lies inside him, so nothing has to stay away from it.
         pocket = tuple(slice(int(a), int(b)) for a, b in (np.array(POCKET).T - CORNER[:, None]) / CELL)
         body[pocket] = fill(body.copy())[pocket]
         if armless:
-            # Below the armpits, the arms hang so close to the chest that something could settle on the wrong side of the gap.
             from fit import on_arm
             cells = np.argwhere(body)
             near = cKDTree(person(SEX)[:13380]).query(CORNER + (cells + 0.5) * CELL)[1]
@@ -84,7 +79,6 @@ def settle(points, room):
 
 
 def tuck(points, margin=3.0, soft=14.0, armless=False, *, reference=None):
-    """Eases anything close to the visible skin inward, so that it ends up at least the margin below it. Deeper parts stay where they are."""
     field, slope = depth(False, armless) if reference is None else reference
     goal = None
     for _ in range(6):
@@ -110,14 +104,12 @@ def eyeball():
 
 @lru_cache
 def frame():
-    """The bones of the arms and of the rest of the source body."""
     from parts import raw, source_parts
     cloud = lambda kinds: np.concatenate([raw(f).reshape(-1, 3)[::12] for f, _, k in source_parts() if k in kinds])
     return cKDTree(cloud(('arms',))), cKDTree(cloud(('ribs', 'spine', 'pelvis', 'femurs', 'legs')))
 
 
 def carried(points, share):
-    """Moves points of the source with the arm or with the trunk. The share of the arm is between 0 and 1."""
     out = warp('trunk')(points)
     for side, mine in (('L', points[:, 0] > 0), ('R', points[:, 0] <= 0)):
         on = mine & (share > 0)
@@ -157,17 +149,14 @@ def settled(name, kind, points):
         out = carried(points, np.zeros(len(points)))
         free = ~free
     if kind in ('arms', 'legs') or name.endswith(('scapula', 'clavicle')):
-        # Bones do not take on the bumps of the skin, so each is turned and sized as a whole.
         flat = np.concatenate([points, np.ones((len(points), 1))], 1)
         out = flat @ np.linalg.lstsq(flat, out, rcond=None)[0]
     if kind == 'prostate':
-        # It comes out a little smaller than in most adults.
         out = out.mean(0) + 1.05 * (out - out.mean(0))
     if BRAWN and kind in ('muscle', 'tendons', 'arteries', 'veins'):
         import brawn
         out[free] = brawn.grow(out[free])
         if 'iliotibial' in name:
-            # This band lies over the muscles of the thigh, so none of them may show through it.
             out[free] += 2.0 * brawn.under(out[free])[1]
     out[free] = tuck(out[free], 1.5, 6.0, True)
     out[~free] = tuck(out[~free], 1.5, 6.0)
@@ -186,7 +175,6 @@ def place(name, kind, corners):
     if kind in bones.KINDS:
         points = bones.place_bone(name, corners.reshape(-1, 3))
         return (tuck(points, 1.5, 6.0) if kind == 'nose' or name.endswith('nasal bone') else points).reshape(corners.shape)
-    # The diaphragm lies between the lungs and the liver, so it has to move just as they do.
     if kind in ('muscle', 'tendons') and name != 'diaphragm':
         import flesh
         return flesh.fit(corners.reshape(-1, 3), name).reshape(corners.shape)

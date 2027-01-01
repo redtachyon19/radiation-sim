@@ -1,7 +1,3 @@
-"""Puts the man's lower spine, pelvis and thigh bones into him. Bones do not bend, so each is only turned, moved and evenly sized.
-
-The two hip bones and the sacrum move as one piece, which keeps their joints closed. The thigh bones hang from their sockets.
-Everything soft then settles between these bones and the skin: see `Warp` in fit.py."""
 from functools import lru_cache
 
 import numpy as np
@@ -11,7 +7,6 @@ from human import joint, our_joints, person
 
 RING = ('left hip bone', 'right hip bone', 'sacrum', 'coccyx')
 LUMBAR = ('first', 'second', 'third', 'fourth', 'fifth')
-# How deep the bones lie under the skin at least, in mm. The crest of the hip and the outside of the thigh come closest to it.
 COVER = 9.0
 
 
@@ -27,7 +22,6 @@ def thin(name, count=1500):
 
 
 def ring(v, middle):
-    """One turn about the axis through both hips, one size and one move. He is the same on both sides, so nothing moves sideways."""
     c, s = np.cos(v[0]), np.sin(v[0])
     change = v[1] * np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
     return change, middle + [0, v[2], v[3]] - change @ middle
@@ -35,7 +29,6 @@ def ring(v, middle):
 
 @lru_cache
 def moves():
-    """The change of every bone here."""
     from scipy.optimize import least_squares
 
     from place import warp
@@ -56,7 +49,6 @@ def moves():
     for side, word in (('L', 'left'), ('R', 'right')):
         hip, knee = ours[f'upperleg01.{side} head'], ours[f'lowerleg01.{side} head']
         out[f'{word} femur'] = between(hip, knee, use(pelvis, hip[None])[0], skin(knee[None])[0], size)
-    # The spine passes from the pelvis, just under the last vertebra, into the change of the trunk above.
     for n in files():
         if 'lumbar vertebra' in n:
             level = next(i for i, word in enumerate(LUMBAR) if word in n) + (0.5 if 'disk' in n else 0)
@@ -69,7 +61,6 @@ def moves():
 
 @lru_cache
 def held():
-    """Points all over these bones, before and after, for the change of everything soft around them."""
     before = [thin(n, 20000) for n in moves()]
     return np.concatenate(before), np.concatenate([use(m, p) for m, p in zip(moves().values(), before)])
 

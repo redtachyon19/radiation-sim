@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PelvisSelection, PelvisState } from './model/presets.ts';
 
-/** The chosen preset, and where the body is on its way there: 0 is the Flaccid preset and 1 is the Erect preset. It takes about a second, starting and ending softly. */
 export function usePreset(chosen: PelvisState, setChosen: PelvisSelection['onPelvis']) {
   const [at, setAt] = useState(chosen === 'erect' ? 1 : 0);
   const frame = useRef(0);

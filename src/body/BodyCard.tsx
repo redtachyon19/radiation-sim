@@ -14,22 +14,15 @@ const BodyScene = lazy(() => import('./rendering/BodyScene.tsx').then((m) => ({ 
 type View = 'body' | 'scout' | 'coronal';
 export interface CardLook { view: View; titanium: boolean; arms: boolean }
 const VIEWS: readonly (readonly [View, string])[] = [['body', 'Body'], ['scout', 'Scout'], ['coronal', 'Coronal']];
-/** What the card shows, in cm: how far to each side, and the room below and above the body.
-    Her arms make her wide, and her hair is tied up above her head. His buttons need the room below him. */
 const VIEW: Record<Sex, { half: number; below: number; above: number }> = { female: { half: HALF_WIDTH, below: 3, above: 12 }, male: { half: 19.5, below: 7, above: 7 } };
 const D = 0.2;
-/** How far behind the middle the coronal slice lies, in cm. */
 const DEPTH = 0;
-/** These hide what lies behind them, so the card starts without them. */
 const HIDDEN: ReadonlySet<OrganId> = new Set(['muscle', 'fat', 'linings']);
 
 const systemsOf = (sex: Sex) => SYSTEMS.map(([title, parts]) => [title, parts.filter((id) => belongsTo(id, sex))] as const).filter(([, ids]) => ids.length > 0);
 
-/** The part of the body a treatment covers. The line stays inside it. */
-export interface Zone { low: number; high: number; /** The middle of the target: across and up. */ target: readonly [number, number] }
+export interface Zone { low: number; high: number; target: readonly [number, number] }
 
-/** The body beside both simulators: three ways to see it, with one line that sets the height of the slice.
-    `away` says why the body is not in use, and hides the line. */
 export function BodyCard({ line, zone = null, away = null, sex, onSex, look, onLook, preset, anatomy, failed, z, onChange }: {
   sex: Sex; onSex: (sex: Sex) => void; look: CardLook; onLook: (look: CardLook) => void; anatomy: Anatomy | null; failed: boolean; z: number; onChange: (z: number) => void;
   line: string; zone?: Zone | null; away?: string | null; preset: ReturnType<typeof usePreset>;
@@ -56,7 +49,6 @@ export function BodyCard({ line, zone = null, away = null, sex, onSex, look, onL
     if (!scanned || view === 'body') return null;
     if (view === 'scout') return scoutImage(scanned, arms);
     const nz = Math.round((top - bottom) / D);
-    // Metal is so much brighter than tissue that it needs the wide window, as in a hospital.
     const { center, width } = WINDOWS[titanium ? 'bone' : 'soft'];
     return anatomyImage(cutPlane({ anatomy: scanned, arms }, { nx: (2 * HALF_WIDTH) / D, ny: 1, nz, d: D, x0: -HALF_WIDTH, y0: DEPTH, z0: bottom }, 'coronal', DEPTH, D), center, width);
   }, [scanned, view, arms]);
@@ -71,7 +63,6 @@ export function BodyCard({ line, zone = null, away = null, sex, onSex, look, onL
     e.preventDefault();
     onChange(limit(z + step));
   };
-  // With something inside to look at, the skin opens to one half.
   const open = [...visible].some((id) => id !== 'skin' && id !== 'hair');
   const f = place(...size);
   const toggle = (ids: readonly OrganId[], on: boolean) => setVisible((s) => { const n = new Set(s); ids.forEach((i) => (on ? n.add(i) : n.delete(i))); return n; });
@@ -104,7 +95,6 @@ export function BodyCard({ line, zone = null, away = null, sex, onSex, look, onL
         {away && <p className="notice away">{away}</p>}
         {size[0] > 0 && !away && zone && (
           <div className="zone" style={{ top: f.y + (high - zone.high) * f.scale, height: (zone.high - zone.low) * f.scale }}>
-            {/* The body can be turned in the 3D view, so the mark would be in the wrong place there. */}
             {view !== 'body' && <i style={{ left: size[0] / 2 + zone.target[0] * f.scale, top: (zone.high - zone.target[1]) * f.scale }} />}
           </div>
         )}

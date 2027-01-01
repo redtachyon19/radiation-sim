@@ -1,7 +1,3 @@
-"""Small parts inside and around her organs that no source has, or that come from the HuBMAP organs: bile ducts, the inside of the womb and what holds it,
-the insides of the eyes, the inner ears, the tear glands, the bag around the heart and the apron of fat over the bowel.
-
-They are built after everything else. Places are in mm, as on her left side where there are two."""
 import numpy as np
 from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
@@ -37,7 +33,6 @@ def pipe(stops, radii, around=12):
 
 
 def sheet(rows, thick):
-    """A closed thin sheet through a grid of points."""
     rows = np.asarray(rows, float)
     a, b = np.gradient(rows, axis=0), np.gradient(rows, axis=1)
     n = np.cross(a, b)
@@ -52,7 +47,6 @@ def sheet(rows, thick):
 
 
 def beside_bowel(line, room, away, slope):
-    """Keeps a duct outside the bowel. Its two ends stay where they are."""
     look = lambda field, p: ndi.map_coordinates(field, (p - room.low).T / room.step - 0.5, order=1, mode='nearest')
     line = resample(curve(np.asarray(line, float)), 1.5)
     hold = np.minimum(1, np.minimum(np.arange(len(line)), np.arange(len(line))[::-1]) / 4)[:, None]
@@ -65,13 +59,11 @@ def beside_bowel(line, room, away, slope):
 
 
 def bile():
-    """From the two halves of the liver and the gallbladder down behind the first part of the small bowel, into its second part."""
     portal = vessel('Portal vein')
     door = portal[portal[:, 2] > portal[:, 2].max() - 6].mean(0)
     sack = solid_points('gallbladder')
     neck = nearest_to(sack, door)
     duct = solid_points('pancreatic duct')
-    # The duct of the pancreas ends where the bile comes in.
     gate = duct[duct[:, 0] < duct[:, 0].min() + 4].mean(0)
     start = door + [-7, -4, 0]
     meet = start * [1, 1, 0] + (0.55 * start + 0.45 * gate) * [0, 0, 1] + [-2, 0, 0]
@@ -82,7 +74,6 @@ def bile():
     away = ndi.gaussian_filter(room.away(lambda n, k: k in ('bowel', 'stomach')), 1.0)
     slope = np.gradient(away)
     free = lambda stops: beside_bowel(stops, room, away, slope)
-    # The place where the ducts meet has to be free too.
     trunk = free([start, (start + meet) / 2, meet, middle, gate])
     start, k = trunk[4], np.abs(trunk[:, 2] - meet[2]).argmin()
     meet = trunk[k]
@@ -94,7 +85,6 @@ def bile():
 
 
 def cavity():
-    """The narrow space in the womb: a flat triangle that opens into the tubes above and into the canal of the cervix below."""
     import basin
     body, neck = cloud('uterus'), cloud('cervix')
     outer = female.as_womb(basin.home(female.scene('VH_F_Uterus', 'external_cervical_os').reshape(-1, 3))).mean(0) * [0, 1, 1]
@@ -114,7 +104,6 @@ def cavity():
 
 
 def holds():
-    """The bands and the sheet that hold the womb, the tubes and the ovaries."""
     out = []
     womb, neck = cloud('uterus'), cloud('cervix')
     sacrum = bone('sacrum')
@@ -125,7 +114,6 @@ def holds():
         corner = tube[tube[:, 0] < tube[:, 0].min() + 4].mean(0)
         near, far = nearest_to(ovary, corner), ovary[ovary[:, 2].argmax()]
         out.append(('folds', f'{w} ovarian ligament', pipe(flip([corner + [0, 3, -3], (corner + near) / 2 + [0, 3, -3], near], side), [1.8, 1.6])))
-        # Through the wall of the belly beside the large artery, and down to the pubic bone.
         artery = flip(cloud(f'iliac-arteries-{w}'), side)
         ring = low_end(artery) + [3, -9, 6]
         end = on('SIDE hip bone', side, [24, -158, 826]) + [0, -5, 0]
@@ -137,7 +125,6 @@ def holds():
         face = face[face[:, 1].argmin()] + [0, -2, 0]
         bow = (back + face) / 2 + [16, 0, -3]
         out.append(('folds', f'{w} uterosacral ligament', pipe(flip([back, bow, face], side), [2.4, 1.8])))
-        # The sheet hangs from the tube and reaches from the edge of the womb to the wall of the pelvis.
         inner = [nearest_to(np.concatenate([u, c]), p + [40, 0, 0]) for p in np.linspace(corner * [0, 1, 1], c.mean(0) * [0, 1, 1] + [0, 0, 2], 9)]
         x = np.linspace(corner[0], tube[:, 0].max() - 3, 9)
         rim = np.array([tube[np.abs(tube[:, 0] - v) < 3].mean(0) for v in x])
@@ -152,7 +139,6 @@ def holds():
 
 
 def eyes():
-    """The insides of a real woman's eyes, set into hers."""
     from place import eyeball
     out = []
     balls = eyeball()
@@ -167,7 +153,6 @@ def eyes():
         put = lambda t: (t - (c + d) / 2) * size + (a + b) / 2
         for pattern, title in (('cornea_[LR]', 'cornea'), ('iris', 'iris'), ('^lens', 'lens of eye'), ('ciliary_body', 'ciliary body'), ('^retina', 'retina'), ('vitreous', 'vitreous body')):
             out.append(('eye parts', f'{WORD[side]} {title}', put(female.scene(name, pattern))))
-        # The gland that makes tears lies above the eye, near its outer corner.
         room = Room(*np.sort(flip([a if side > 0 else [-b[0], a[1], a[2]], b if side > 0 else [-a[0], b[1], b[2]]], side), axis=0) + np.array([[-16.0, -8, -8], [16, 16, 18]]), 0.6)
         middle = (a + b) / 2
         q = room.points - middle
@@ -177,7 +162,6 @@ def eyes():
     return out
 
 
-# Where the inner ear lies: the start of the snail, inside the bone behind and below the temple.
 SNAIL = np.array([24.0, -106.0, 1473.0])
 
 
@@ -196,7 +180,6 @@ def ears():
         f = np.cross(tip, e)
         coil = SNAIL + r[:, None] * (np.cos(turn)[:, None] * e + np.sin(turn)[:, None] * f) + rise[:, None] * tip
         out.append(('ear parts', f'{w} cochlea', sweep(flip(coil, side), [1.15, 0.6], around=9, step=0.7)))
-        # Three half rings, each at a right angle to the others.
         rings = []
         for axis, start in (([0.7, 0.7, 0], [0, 0, 1.0]), ([0.7, -0.7, 0], [0, 0, 1.0]), ([0, 0.25, 1.0], [0.75, 0.65, 0])):
             axis, start = np.array(axis) / np.linalg.norm(axis), np.array(start) / np.linalg.norm(start)
@@ -214,11 +197,9 @@ def ears():
 
 
 def pericardium():
-    """The bag around the heart, a little outside it and around the roots of the large vessels."""
     heart = solid_points('wall of heart')
     room = Room(heart.min(0) - 12, heart.max(0) + 14, 1.0)
     away = room.away(lambda n, k: k == 'heart')
-    # First it is closed over the dips between the chambers.
     solid = ndi.binary_fill_holes(ndi.distance_transform_edt(away < 9) > 8.5) | (away < 1.5)
     outside = ndi.gaussian_filter(ndi.distance_transform_edt(~solid) - ndi.distance_transform_edt(solid), 1.2)
     shell = np.maximum(outside - 3.4, 1.8 - outside)
@@ -227,7 +208,6 @@ def pericardium():
 
 
 def omentum():
-    """The apron of fat that hangs from the stomach down in front of the small bowel."""
     room = Room([-95, -225, 905], [95, -95, 1075], 1.5)
     gut = room.solid(lambda n, k: k in ('bowel', 'stomach', 'uterus', 'bladder'))
     wall = room.away(lambda n, k: k in ('muscle', 'tendons') or k in BONES)

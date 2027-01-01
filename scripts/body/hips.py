@@ -1,5 +1,3 @@
-"""Fills her hips and upper thighs with muscle. The muscles come from a slimmer man, so they grow outward from the thigh bone until only a
-normal layer of fat is left between them and her skin. All of them move with one map, so they keep their order and stay on their bones."""
 import re
 from functools import lru_cache
 
@@ -11,12 +9,10 @@ import truth
 from female import smooth
 
 MUSCLES = r'gluteus|tensor fasciae|sartorius|semitendinosus|semimembranosus|biceps femoris|vastus|rectus femoris|adductor (longus|brevis|magnus|minimus)|gracilis|pectineus|iliotibial|quadratus femoris|gemellus|obturator externus|piriformis'
-# These slide over the knob of the thigh bone, so only the pelvis holds them.
 SLIDING = r'iliotibial|tensor fasciae|gluteus maximus'
 LOW, HIGH, RISE = 480.0, 1000.0, 8.0
-TURN = 120  # directions around the bone: 0 is her outer side, a quarter turn on is her back
+TURN = 120
 CORE = 14.0
-# How thick the fat stays, in mm, for each direction (outer side, back, inner side, front): on the thigh and at the hip.
 THIGH = (7.0, 7.0, 7.0, 6.0)
 HIP = (9.0, 9.0, 8.0, 8.0)
 
@@ -29,7 +25,6 @@ def skin():
 
 @lru_cache
 def axis(side):
-    """The middle of the thigh bone at each height. Above its head it goes straight up."""
     name = f'{"left" if side > 0 else "right"} femur'
     points = bones.place_bone(name, bones.cloud(name))
     rows = np.arange(LOW, HIGH + 1, RISE)
@@ -49,13 +44,11 @@ def at(values, angle, z):
 
 
 def middling(values):
-    """Drops single odd values. The directions go around in a circle."""
     return ndi.median_filter(np.pad(values, ((4, 4), (0, 0)), mode='wrap'), (5, 3), mode='nearest')[4:-4]
 
 
 @lru_cache
 def shape(side):
-    """For each direction and height: how far out the muscles may reach, how far they reach now, and how much further they should."""
     import flesh
     from parts import raw, source_parts
     word = 'left' if side > 0 else 'right'
@@ -80,12 +73,10 @@ def shape(side):
     fat = blur(thigh + (hip - thigh) * smooth(760, 830, rows), 4, 0)
     good = (deep >= fat[..., None]) & (np.arange(len(reach)) < end[..., None])
     goal = np.where(good.any(2), len(reach) - 1 - good[:, :, ::-1].argmax(2), CORE)
-    # Toward the middle of the pelvis there is no skin of this side to reach, so nothing moves there.
     across = np.take_along_axis(spots[..., 0] * side, end[..., None], 2)[..., 0]
     free = blur((across > 2).astype(float), 3, 2) ** 2
     more = np.clip(goal - now, -4, 60)
     more = blur(middling(more), 2.5, 1.5) * free
-    # Where these muscles hardly reach, and at the front above the groin, the belly wall lies in the way instead.
     degrees = np.degrees(turn)[:, None]
     belly = smooth(185, 205, degrees) * smooth(330, 300, degrees) * smooth(845, 885, rows)
     more = blur(more * smooth(18, 32, now) * (1 - belly), 1.5, 1)
@@ -100,7 +91,6 @@ def pelvis():
 
 @lru_cache
 def band(side):
-    """How far out the band on the outer side of the thigh lies: a smooth surface that stays just above the muscles below it."""
     import flesh
     from parts import named, raw
     word = 'left' if side > 0 else 'right'
@@ -133,8 +123,6 @@ def fill(points, name=''):
         share = np.clip((r - CORE) / np.maximum(12, now - CORE), 0, 1) * smooth(0, 13, clear[ids])
         push = more * share
         if 'iliotibial' in name:
-            # This band lies over all the others, so it goes all the way out and bridges the hollows around the knob.
-            # Its own outer face is measured first, so that it keeps its thickness.
             much = smooth(530, 610, p[:, 2]) * smooth(960, 890, p[:, 2]) * smooth(0, 13, clear[ids])
             face = np.full((TURN, len(axis(side)[0])), np.nan)
             np.fmax.at(face, (np.round((angle % (2 * np.pi)) / (2 * np.pi) * TURN).astype(int) % TURN, np.round((p[:, 2] - LOW) / RISE).astype(int)), r)

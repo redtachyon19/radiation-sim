@@ -6,14 +6,10 @@ import type { Slice } from './trace.ts';
 
 export interface Measurement {
   line: Float32Array;
-  /** The part of the line that is only chance: how far it is from the line without noise. */
   chance: Float32Array;
   fewestPhotons: number;
-  /** Photons counted by each detector. */
   counts: Float32Array;
-  /** Energy left in the body, in photons of average energy. */
   absorbed: number;
-  /** Energy that came through the body, for each photon energy. */
   through: Float64Array;
 }
 

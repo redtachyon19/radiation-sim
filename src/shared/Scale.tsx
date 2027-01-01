@@ -1,11 +1,10 @@
 import { Canvas } from './Canvas.tsx';
 import { ACCENT, INK, INK_2, LINE_2, SANS } from './theme.ts';
 
-export interface Mark { name: string; value: number; /** Said instead of the value. */ text?: string }
+export interface Mark { name: string; value: number; text?: string }
 
 const [LEFT, BAR, TEXT, ROW, EDGE] = [10, 20, 44, 15, 8];
 
-/** Where each name goes: beside its value, or as near as the names around it allow. */
 export function spread(wanted: number[], gap: number, low: number, high: number): number[] {
   const at = [...wanted];
   for (let i = 0; i < at.length; i++) at[i] = Math.max(at[i], i ? at[i - 1] + gap : low);
@@ -13,7 +12,6 @@ export function spread(wanted: number[], gap: number, low: number, high: number)
   return at;
 }
 
-/** What each shade beside it stands for. `box` marks the part a setting picks out, and `at` the value being pointed at. */
 export function Scale({ title, note, from, to, color, marks, box, at }: {
   title: string; note?: string; from: number; to: number; color: (value: number) => string; marks: Mark[]; box?: readonly [number, number]; at?: number | null;
 }) {

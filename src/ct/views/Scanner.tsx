@@ -6,7 +6,7 @@ import { Canvas, bitmap, circle } from '../../shared/Canvas.tsx';
 import { Segmented } from '../../shared/controls.tsx';
 import { Scale, type Mark } from '../../shared/Scale.tsx';
 import { ACCENT, INK_2, LINE_2, MINT, SANS, SECOND, YELLOW, faded } from '../../shared/theme.ts';
-import { GEOMETRY, PRESETS, WIDE, WINDOWS, brightness, presetSettings, type Contrast, type ScanSettings, type WindowName } from '../model/settings.ts';
+import { GEOMETRY, WIDE, WINDOWS, brightness, normalScan, type Contrast, type ScanSettings, type WindowName } from '../model/settings.ts';
 import type { ScanResult } from '../model/scan.ts';
 import type { NormalMessage, ScanMessage, ScanRequest } from '../worker/worker.ts';
 import type { CardLook } from '../../body/BodyCard.tsx';
@@ -19,12 +19,9 @@ const errorColor = (hu: number) => {
   const f = Math.max(-1, Math.min(1, hu / ERROR_RANGE));
   return (f > 0 ? YELLOW : MINT).map((pole) => 28 + Math.abs(f) * (pole - 28));
 };
-/** The CT numbers on the scale beside the image, and the tissues named there if the slice has them. Metal is far above it. */
 const SCALE = [-1000, 2000] as const;
 const NAMED: Partial<Record<MaterialName, string>> = { lung: 'Lung', fat: 'Fat', muscle: 'Muscle', brain: 'Brain', spongiosa: 'Spongy bone', bone: 'Hard bone', titanium: 'Titanium' };
-/** How many cells of a tissue a slice needs before its contrast is offered: about 2 square cm. */
 const ENOUGH = 200;
-/** The scanner ring, next to the size of the image, and the room its moving dot needs, in pixels. The ring is as tall as the body card. */
 const DOT = 7;
 
 function useScan(sex: Sex, pelvis: PelvisState, titanium: boolean, arms: boolean, settings: ScanSettings): { scan: ScanMessage | null; normal: NormalMessage | null; again: () => void } {
@@ -52,33 +49,27 @@ function useScan(sex: Sex, pelvis: PelvisState, titanium: boolean, arms: boolean
   return { scan, normal, again: () => setRun((n) => n + 1) };
 }
 
-/** The scanner, for the slice at height `z`. The body it scans is beside it. */
 export function Scanner({ sex, pelvis, anatomy, failed, z, look, onLook }: {
   sex: Sex; pelvis: PelvisState; anatomy: Anatomy | null; failed: boolean; z: number; look: CardLook; onLook: (look: CardLook) => void;
 }) {
-  const [preset, setPreset] = useState<string | null>(PRESETS[0].id);
-  const [chosenSettings, setSettings] = useState<ScanSettings>(() => presetSettings(PRESETS[0], sex));
+  const [chosenSettings, setSettings] = useState<ScanSettings>(() => normalScan(sex));
   const settings = useMemo(() => ({ ...chosenSettings, z }), [chosenSettings, z]);
   const [chosen, setWindow] = useState<WindowName>('soft');
   const [display, setDisplay] = useState<Display>('measured');
   const [row, setRow] = useState(0);
   const [hover, setHover] = useState<[number, number] | null>(null);
-  // The male body ends at the hips, so he has no arms.
   const arms = look.arms && sex === 'female';
   const { scan, normal, again } = useScan(sex, pelvis, look.titanium, arms, settings);
-  // Until the new scan starts, the old image keeps its own size.
   const field = (scan?.geometry ?? (arms ? WIDE : GEOMETRY)).fieldOfView;
   const reach = 0.44 * field;
-  const change = (s: Partial<ScanSettings>) => { setSettings((old) => ({ ...old, ...s })); setPreset(null); };
+  const change = (s: Partial<ScanSettings>) => setSettings((old) => ({ ...old, ...s }));
   const result = scan?.result ?? null;
   const shown: Display = result ? display : 'measured';
-  // While a new scan runs, the names of the last one stay.
   const [tissues, setTissues] = useState<ScanResult['tissues']>([]);
   useEffect(() => { if (result) setTissues(result.tissues); }, [result]);
   const marks: Mark[] = [{ name: 'Air', value: -1000 }, { name: 'Water', value: 0 },
     ...tissues.flatMap((t) => (NAMED[t.name] && t.pixels >= ENOUGH / 2 ? [{ name: NAMED[t.name]!, value: t.truth, ...(t.truth > SCALE[1] && { text: 'far above' }) }] : []))];
 
-  // A contrast is offered only if the slice has the tissue it is for.
   const contrasts = useMemo(() => {
     const names = Object.keys(WINDOWS) as WindowName[];
     if (!anatomy) return names.filter((n) => !(WINDOWS[n] as Contrast).only);
@@ -159,7 +150,6 @@ export function Scanner({ sex, pelvis, anatomy, failed, z, look, onLook }: {
             ctx.fillStyle = ACCENT;
             ctx.beginPath(); ctx.arc(sx, sy, 6, 0, 7); ctx.fill();
           } else if (scan?.phase === 'solving') {
-            // The scanner has stopped turning, so the ring fills up with the rounds instead.
             ctx.strokeStyle = ACCENT;
             ctx.lineWidth = 3;
             ctx.beginPath(); ctx.arc(cx, cy, ring, -Math.PI / 2, -Math.PI / 2 + (2 * Math.PI * scan.iteration) / settings.iterations); ctx.stroke();
@@ -196,9 +186,7 @@ export function Scanner({ sex, pelvis, anatomy, failed, z, look, onLook }: {
           <button type="button" className="primary" onClick={again}>{busy ? 'Restart' : 'Scan again'}</button>
           <span className="status" role="status">{status}</span>
         </div>
-        <Controls sex={sex} look={look} onLook={onLook} settings={settings} onChange={change} preset={preset} onPreset={(id) => {
-          setPreset(id); setSettings(presetSettings(PRESETS.find((p) => p.id === id)!, sex)); setDisplay('measured');
-        }} />
+        <Controls sex={sex} look={look} onLook={onLook} settings={settings} onChange={change} />
       </div>
     </div>
   );

@@ -18,7 +18,6 @@ export interface Layer { nx: number; ny: number; d: number; x0: number; y0: numb
 
 export const OUTSIDE = 255;
 export const HALF_WIDTH = 35;
-/** The lowest and highest point of each body, in cm above the soles. Only the pelvis of the man is kept. It is cut out by scripts/body/pelvis.py. */
 export const EXTENT: Record<Sex, readonly [number, number]> = { female: [0, 178.4], male: [70, 109] };
 
 interface Tumor { center: Point; radii: Point }
@@ -50,7 +49,6 @@ export function readAnatomy(buffer: ArrayBuffer, sex: Sex): Anatomy {
   };
 }
 
-/** The same body with every bone made of solid titanium. Discs and cartilage stay as they are. */
 export function titaniumSkeleton(a: Anatomy): Anatomy {
   const bone = (['bone', 'spongiosa', 'marrow'] as const).map(materialIndex);
   return { ...a, material: a.material.map((m) => (bone.includes(m) ? materialIndex('titanium') : m)) };

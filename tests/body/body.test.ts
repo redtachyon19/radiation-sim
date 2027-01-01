@@ -162,7 +162,6 @@ describe('the pelvis of the woman', () => {
     const bone = part('skeleton', 'left hip bone');
     const front = bone.filter((p) => Math.abs(p[0]) < 1.2 && p[1] < 0);
     const top = Math.min(...front.map((p) => p[2]));
-    // 2 cm below the joint the two bones are this far apart. In a man it is less than 4 cm.
     const gap = 2 * Math.min(...bone.filter((p) => Math.abs(p[2] - (top - 2)) < 0.25).map((p) => Math.abs(p[0])));
     expect(gap).toBeGreaterThan(4);
   });
@@ -182,13 +181,11 @@ describe('the pelvis of the woman', () => {
   it('joins the vagina to the cervix', () => {
     expect(apart(part('organs', 'vagina'), part('organs', 'cervix'))).toBeLessThan(0.15);
   });
-  // The way each channel goes from its opening, as depth and height. The end of the rectum is slanted.
   it.each([['vagina', 0, 1], ['urethra', 0.16, 0.99], ['rectum', -0.55, 0.83]] as const)('leaves the lower end of the %s open', (title, back, up) => {
     const points = part('organs', title).map((p) => [p[0], p[1] * up - p[2] * back, p[1] * back + p[2] * up]);
     const bottom = Math.min(...points.map((p) => p[2]));
     const end = points.filter((p) => p[2] < bottom + 0.08);
     const [x, y] = middle(end);
-    // A closed end would have points all over it. An open one only has its rim.
     expect(Math.min(...end.map((p) => Math.hypot(p[0] - x, p[1] - y)))).toBeGreaterThan(0.1);
   });
   it('ends the rectum at the opening of the model, inside its ring muscle', () => {
@@ -231,7 +228,6 @@ describe('surfaces', () => {
   it.each([[woman, 'Liver — veins', 'veins'], [woman, 'Left deep femoral artery', 'arteries'], [pelvis, 'Pelvic left gluteus maximus arteries', 'arteries']] as const)('puts small vessels into the grid too: $1', (anatomy, title, id) => {
     const part = pieces(anatomy.sex, 'vessels').find((p) => p.title === title)!;
     const layers = new Map<number, Layer>();
-    // By area, because a hair-thin tip has as many corners as a wide branch.
     let [near, all] = [0, 0];
     for (let t = 0; t < part.indices.length; t += 3) {
       const [a, b, c] = [0, 1, 2].map((n) => part.positions.subarray(3 * part.indices[t + n], 3 * part.indices[t + n] + 3));
@@ -245,7 +241,6 @@ describe('surfaces', () => {
       all += area;
       if ([0, -1, 1, -l.nx, l.nx].some((d) => l.organ[cell + d] === organIndex(id))) near += area;
     }
-    // It was under 0.05 before. The rest is thinner than a cell.
     expect(near / all).toBeGreaterThan(0.3);
   });
   it.each([[woman, 'Liver', 'liver'], [pelvis, 'Prostate', 'prostate']] as const)('line up with the tissue grid: $1', (anatomy, title, id) => {
@@ -264,7 +259,6 @@ describe('surfaces', () => {
   it.each(['skeleton', 'organs', 'vessels', 'muscles', 'fat'] as const)('of the male %s lie under his skin', (name) => {
     const layers = new Map<number, Layer>();
     const groin = pieces('male', 'skin').find((p) => p.texture === 'groin')!.positions;
-    // The outside of the glans is the skin itself, so its points lie on the edge of the body and not under it. What lies behind it still counts.
     const onSkin = (x: number, y: number, z: number) => {
       for (let k = 0; k < groin.length; k += 3) if (Math.hypot(groin[k] - x, groin[k + 1] - y, groin[k + 2] - z) < 0.05) return true;
       return false;
@@ -280,7 +274,6 @@ describe('surfaces', () => {
         const l = layers.get(k)!;
         const v = at(l, x, y);
         n++;
-        // The surfaces are smoother than the cells of the grid, so the next cell counts as well.
         if (Math.abs(x) > 20 || [0, -1, 1, -l.nx, l.nx].every((a) => l.organ[v + a] === OUTSIDE)) out++;
       }
       expect(out / Math.max(1, n), p.title).toBeLessThan(0.005);
@@ -294,7 +287,6 @@ describe('surfaces', () => {
     for (let i = 0; i < u.length; i += 3) {
       const [x, y, z] = u.subarray(i, i + 3);
       if (y > -5.4 || y < -14.5) continue;
-      // A line to the side crosses the surface an odd number of times from inside.
       let crossed = 0;
       for (let t = 0; t < indices.length; t += 3) {
         const [a, b, c] = [indices[t] * 3, indices[t + 1] * 3, indices[t + 2] * 3];
@@ -340,7 +332,6 @@ describe('surfaces', () => {
       for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i]) < 0.6 && p[i + 1] < -14.5) tip = Math.min(tip, p[i + 2]);
     expect(low - tip).toBeGreaterThan(0.05);
     expect(low - tip).toBeLessThan(0.35);
-    // The ridge on the skin is 2.2 cm above the tip in the Flaccid preset.
     expect(high - tip).toBeGreaterThan(1.5);
     expect(high - tip).toBeLessThan(2.5);
   });
@@ -348,7 +339,6 @@ describe('surfaces', () => {
     const organs = pieces('male', 'organs');
     const glans = organs.find((p) => p.title === 'Glans penis')!, shaft = organs.find((p) => p.title === 'Corpus cavernosum of penis')!;
     expect(glans.positions.length / 3).toBeGreaterThan(1000);
-    // The upper edge of the glans lies on the tissue behind it.
     let top = 0;
     for (let i = 0; i < glans.positions.length; i += 3) if (glans.positions[i + 2] > glans.positions[top + 2]) top = i;
     const [x, y, z] = glans.positions.slice(top, top + 3);
@@ -361,7 +351,6 @@ describe('surfaces', () => {
     const groin = pieces('male', 'skin').find((p) => p.texture === 'groin')!;
     expect(glans.texture).toBe('groin');
     expect(glans.uv!.length / 2).toBe(glans.positions.length / 3);
-    // Points of the skin that the organ shares lie at the same place in the picture.
     let shared = 0;
     for (let i = 0; i < 1400; i++) {
       for (let k = 0; k < groin.uv!.length / 2; k++) {
@@ -372,7 +361,6 @@ describe('surfaces', () => {
     expect(shared / 1400).toBeGreaterThan(0.98);
   });
   it('of his urethra end at the slit in the skin of the glans', () => {
-    // The slit in the Flaccid preset, at its outer end: depth and height in cm.
     const u = pieces('male', 'organs').find((p) => p.title === 'Urethra')!.positions;
     const slit = pieces('male', 'skin').filter((p) => p.title === 'Skin').flatMap(({ positions: p }) => {
       const out: number[][] = [];
@@ -385,7 +373,6 @@ describe('surfaces', () => {
     expect(Math.min(...slit.map((s) => Math.hypot(s[0] - end[0], s[1] - end[1], s[2] - end[2])))).toBeLessThan(0.12);
   });
   it('of his shaft fill the skin around it', () => {
-    // Side to side, halfway along the free part in the Flaccid preset.
     const wide = (p: ArrayLike<number>) => { let x = 0; for (let i = 0; i < p.length; i += 3) if (p[i + 1] < -13 && p[i + 2] > 84.5 && p[i + 2] < 86) x = Math.max(x, Math.abs(p[i])); return x; };
     const skin = Math.max(...pieces('male', 'skin').filter((p) => p.title === 'Skin').map((p) => wide(p.positions)));
     const tissue = wide(pieces('male', 'organs').find((p) => p.title === 'Corpus cavernosum of penis')!.positions);
@@ -393,7 +380,6 @@ describe('surfaces', () => {
     expect(tissue / skin).toBeLessThan(0.97);
   });
   describe('of his scrotum', () => {
-    /** The kinds of tissue in part of a slice. */
     const found = (z: number, [x0, x1, y0, y1]: number[]) => {
       const l = cutLayer({ anatomy: pelvis, arms: true }, z);
       const out: string[] = [];
@@ -406,7 +392,6 @@ describe('surfaces', () => {
         for (let i = 0; i < p.length; i += 3) if (inside(p[i], p[i + 1])) z = Math.min(z, p[i + 2]);
         return z;
       };
-      // Behind the penis and in front of the thighs.
       const skin = Math.min(...pieces('male', 'skin').filter((p) => p.title === 'Skin').map((p) => lowest(p.positions, (x, y) => Math.abs(x) < 2 && y > -11 && y < -9)));
       for (const title of ['Left testis', 'Right testis']) {
         const gap = lowest(pieces('male', 'organs').find((p) => p.title === title)!.positions) - skin;
@@ -417,7 +402,6 @@ describe('surfaces', () => {
     it('has no fat in it', () => {
       for (let z = 79.6; z < 83; z += 0.4) {
         const all = found(z, [-2.2, 2.2, -12, -8.4]);
-        // Where it presses against a thigh, a few cells can count as the thigh's.
         expect(all.filter((o) => o === 'fat').length / all.length, `at ${z}`).toBeLessThan(0.01);
       }
     });
@@ -426,12 +410,10 @@ describe('surfaces', () => {
     });
   });
   describe('at the end of his bowel', () => {
-    // The opening in the skin model, and the direction into the body there, in cm.
     const rim = [-0.052, 2.034, 84.943];
     const inward = [0, -Math.sin((25 * Math.PI) / 180), Math.cos((25 * Math.PI) / 180)];
     const back = [0, inward[2], -inward[1]];
     const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    /** Each point as seen square on to the skin: to the side, to the back, and how deep. */
     const seen = (layer: 'skin' | 'muscles' | 'organs', title: string) => {
       const out: number[][] = [];
       for (const { positions: p } of pieces('male', layer).filter((x) => x.title === title))
@@ -453,7 +435,6 @@ describe('surfaces', () => {
       expect(Math.max(...depths)).toBeLessThan(1.3);
       const sides = new Set(ring.map(([x, y]) => Math.floor(((Math.atan2(y, x) / Math.PI + 1) / 2) * 11.999)));
       expect(sides.size).toBe(12);
-      // The canal slants forward from the opening, and its radius is 0.26 cm. None of the muscle may lie in it.
       const canal = [-0.0933, -0.8275, 0.5537];
       const along = [canal[0], dot(canal, back), dot(canal, inward)];
       for (const p of ring) {

@@ -4,12 +4,10 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
 
-/** Lets tools/penis-editor.html save its numbers. This only exists in the local dev server. */
 const restingEditor: Plugin = {
   name: 'resting-editor',
   apply: 'serve',
   configureServer(server) {
-    // The values are checked in presets.py, which also works out the change between the presets.
     server.middlewares.use('/save-preset', (request, response) => {
       const answer = (code: number, text: string) => { response.statusCode = code; response.end(text); };
       const which = request.url?.replace(/^\//, '');

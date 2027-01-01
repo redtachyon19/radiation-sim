@@ -6,7 +6,6 @@ import { presetsFor, type PlanChoice } from '../model/presets.ts';
 
 const MAX_BEAMS = 6;
 
-/** What to treat, every setting, then the presets that fill them in. Anything that differs from the standard plan says so. */
 export function Controls({ sex, id, onCase, preset, onPreset, titanium, onTitanium, modality, onModality, plan, standard, onChange }: {
   sex: Sex; id: CaseId; onCase: (id: CaseId) => void; preset: string | null; onPreset: (id: string) => void;
   titanium: boolean; onTitanium: (on: boolean) => void; modality: Modality; onModality: (m: Modality) => void;
@@ -35,6 +34,8 @@ export function Controls({ sex, id, onCase, preset, onPreset, titanium, onTitani
             <div className="field-head"><span>Type<Info about="Radiation type">Photons are X-rays from a 6 MV machine, and pass right through the body. Protons are heavy particles that stop at a chosen depth and give most of their dose there.</Info></span></div>
             <Segmented<Modality> label="Radiation type" value={modality} options={[['photon', 'Photons'], ['proton', 'Protons']]} onChange={onModality} />
           </div>
+          <NumberField label="Total dose, Gy" value={plan.total} usual={standard.total} {...(id === 'water' ? { min: 0.5, max: 4, step: 0.1 } : { min: 10, max: 120, step: 1 })} onChange={(total) => onChange({ total })}
+            info="What the target gets on average, over the whole treatment. It is given as about 2 Gy a day for weeks, so that healthy tissue can recover. The same total in one go would do far more harm." />
           <NumberField label="Margin, cm" value={plan.margins[modality]} usual={standard.margins[modality]} min={0} max={2} step={0.1} onChange={(v) => onChange({ margins: { ...plan.margins, [modality]: v } })} info="How far the beam reaches past the edge of the target, in case the patient moves." />
         </section>
         </div>

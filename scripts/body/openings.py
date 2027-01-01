@@ -1,11 +1,3 @@
-"""The channels that open at the lower ends of the woman's vagina, urethra and rectum.
-
-The numbers are in openings.json. Command-line operations:
-
-    python3 openings.py preview   reads numbers, and writes the three organs for inspection
-    python3 openings.py save      reads numbers, keeps them, and puts the three organs into the 3D view
-
-The CT grid samples the vaginal and anal channels at voxel centers."""
 import gzip
 import hashlib
 import json
@@ -21,19 +13,18 @@ import numpy as np
 from scipy import ndimage as ndi
 
 FILE = Path(__file__).with_name('openings.json')
-# The middle of each channel, from just below its organ up: depth and height, then half the width from side to side and from front to back.
 LINES = {
     'vagina': [[-110, 780, 3.2, 8], [-110.3, 788, 3.2, 7.8], [-110, 793, 4.2, 6.6], [-108.6, 799, 3.2, 4.7], [-104.8, 812, 3.4, 4.8], [-102.5, 821, 5, 5], [-101.5, 827, 4, 4]],
     'urethra': [[-121.6, 779, 1.5, 1.5], [-118, 802, 1.5, 1.5], [-116, 818, 1.5, 1.5]],
     'rectum': [[-77.5, 784, 2.4, 2.4], [-81.5, 790, 2.4, 2.4], [-86.5, 796, 3.5, 4], [-88, 803, 6.5, 7], [-84.5, 810, 8, 8.5], [-80, 818, 7, 7]],
 }
-END = {'vagina': 784.5, 'urethra': 783.0, 'rectum': 788.0}  # the height of the lower end of each organ
+END = {'vagina': 784.5, 'urethra': 783.0, 'rectum': 788.0}
 STEP = {'vagina': 0.6, 'urethra': 0.4, 'rectum': 0.6}
 TITLES = {'vagina': 'Vagina', 'urethra': 'Urethra', 'rectum': 'Rectum'}
 TRIANGLES = {'vagina': 8000, 'urethra': 3000, 'rectum': 8000}
-WALL = 1.3  # the least that stays around a channel, so a wide opening widens the end of its organ
-LINING = 2.2  # the wall of the rectum around the model's own anal canal
-FLARE = 12.0  # over this length an opening passes into the channel behind it
+WALL = 1.3
+LINING = 2.2
+FLARE = 12.0
 
 
 def values():
@@ -41,7 +32,6 @@ def values():
 
 
 def checked(given):
-    """Only numbers within the ranges, and nothing else."""
     ranges = json.loads(FILE.read_text())['ranges']
     out = {}
     for key, sliders in ranges.items():
@@ -55,7 +45,6 @@ def checked(given):
 
 
 def moved(key, v, height):
-    """How far the lower end of an organ moves back at a height. It fades out over 20 mm."""
     return v['move'] * (1 - smooth(0, 20, height - END[key]))
 
 
@@ -65,7 +54,6 @@ def smooth(a, b, x):
 
 
 def channel(key, v, points):
-    """How far points lie outside the channel, and how far above the lower end of the organ, in mm."""
     from scipy.interpolate import PchipInterpolator
     from scipy.spatial import cKDTree
     stops = np.array(LINES[key], float)
@@ -91,7 +79,6 @@ def channel(key, v, points):
 
 
 def apply_air(organ, material, given):
-    """Only change material inside the corresponding organ in the original CT grid."""
     from solids import LOW, STEP as spacing
     from tissues import ORGAN, MATERIAL
     box = tuple(slice(a, b) for a, b in zip(
@@ -113,7 +100,6 @@ def filled(key):
 
 
 def field(key, corners=None):
-    """How far each cell lies outside the filled organ. This is kept, so the editor answers fast."""
     from parts import CACHE
     file = CACHE / f'openings-{key}.npz'
     if corners is None and file.exists():
@@ -127,7 +113,6 @@ def field(key, corners=None):
             return kept['low'], kept['field']
     from solids import crossings
     points, step = corners.reshape(-1, 3), STEP[key]
-    # Room for an opening that is wider than its organ.
     low = points.min(0) - [12, 12, 3]
     shape = tuple(int(n) for n in np.ceil((points.max(0) + [12, 12, 3] - low) / step))
     solid = np.logical_xor.accumulate(crossings(corners, low, np.full(3, step), shape), 1)
@@ -140,10 +125,8 @@ def field(key, corners=None):
 
 
 def opened(key, v, corners=None):
-    """The organ with its channel, as a field over cells."""
     low, away = field(key, corners)
     step, out = STEP[key], away.copy()
-    # The whole lower end moves, and then the channel is cut.
     for k, far in enumerate(moved(key, v, low[2] + (np.arange(out.shape[2]) + 0.5) * step) / step):
         if abs(far) > 1e-6:
             out[:, :, k] = ndi.shift(out[:, :, k], (0, far), order=1, mode='nearest')
@@ -151,7 +134,6 @@ def opened(key, v, corners=None):
         return lined(low, out, v)
     if v.get('open') == 0:
         return low, out
-    # Only cells near the channel can change.
     top = min(out.shape[2], int((LINES[key][-1][1] + 12 - low[2]) / step))
     cells = np.stack(np.meshgrid(*[np.arange(n) for n in (*out.shape[:2], top)], indexing='ij'), -1).reshape(-1, 3)
     outside, above = (a.reshape(*out.shape[:2], top) for a in channel(key, v, low + (cells + 0.5) * step))
@@ -162,7 +144,6 @@ def opened(key, v, corners=None):
 
 @lru_cache
 def anus():
-    """The model's own anal canal, on a grid: how deep each cell lies in her flesh, which is negative in the open air."""
     import panam
     import truth
     from human import split
@@ -171,7 +152,6 @@ def anus():
     corners = panam.placed(model)[0]['body'][split(model['body_quads'][truth.keep(model)])]
     step = STEP['rectum']
     low, shape = np.array([-30.0, -112.0, 770.0]), (100, 520, 128)
-    # Seen from behind, so that the canal comes before the vagina.
     corners = np.stack([corners[..., 0], 2 * low[1] + shape[1] * step - corners[..., 1], corners[..., 2]], -1)
     near = (corners.max(1) > low).all(1) & (corners.min(1) < low + np.array(shape) * step).all(1)
     flesh = np.logical_xor.accumulate(crossings(corners[near].astype(np.float64), low, np.full(3, step), shape), 1)[:, ::-1]
@@ -180,14 +160,11 @@ def anus():
 
 
 def lined(low, away, v):
-    """The lower end of the rectum is a wall around the model's own canal. It ends at the skin, and nothing of it lies in the open."""
     step = STEP['rectum']
     start, deep = anus()
     cells = np.stack(np.meshgrid(*[np.arange(n) for n in deep.shape], indexing='ij'), -1).reshape(-1, 3)
     outside, above = (a.reshape(deep.shape) for a in channel('rectum', v, start + (cells + 0.5) * step))
-    # Near the opening it is narrow, so the skin around it does not count as part of it.
     canal = (deep < 0) & (above > 2.5) & (outside < np.minimum(1 + 0.8 * above, 9))
-    # Only the air that is joined to the opening counts.
     canal = ndi.binary_propagation(canal & (np.abs(outside) < 1.5) & (above < 12), mask=canal)
     wall = np.maximum((ndi.distance_transform_edt(~canal) * step) - LINING, -above)
     at = np.stack(np.meshgrid(*[np.arange(n) for n in away.shape], indexing='ij')).reshape(3, -1) * 1.0
@@ -200,7 +177,6 @@ def lined(low, away, v):
 
 
 def eased(low, away, others):
-    """The wall of the vagina gives way where the urethra and the rectum lie against it."""
     near = np.argwhere(away < 1.0)
     for key, (start, field_) in others.items():
         at = (low + (near + 0.5) * STEP['vagina'] - start) / STEP[key] - 0.5
@@ -217,7 +193,6 @@ def surface(key, low, away):
 
 
 def hollow(key, corners):
-    """Triangles of a filled organ with its channel bored into it."""
     given = values()
     shape = opened(key, given[key], corners)
     if key == 'vagina':
@@ -233,7 +208,6 @@ def light(key, points, faces):
 
 
 def made(given):
-    """The three organs, and how deep each reaches into another one."""
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(3) as pool:
         fields = dict(zip(LINES, pool.map(lambda k: opened(k, given[k]), LINES)))
@@ -245,20 +219,17 @@ def made(given):
         low, away = fields[b]
         at = ((meshes[a][0] - low) / STEP[b] - 0.5).T
         deep = -float(ndi.map_coordinates(away, at, order=1, cval=6.0).min())
-        # Less than the size of a cell is only the walls lying against each other.
         if deep > STEP['rectum']:
             touching.append([a, b, round(deep, 1)])
     return meshes, touching
 
 
 def shown(points):
-    """In cm, as the app has it."""
     from export import CENTER, SIZE
     return (points - CENTER) / 10 * SIZE
 
 
 def replace(meshes):
-    """Puts the three organs into the layer of organs. Every other part stays as it is."""
     from export import OUT
     file = OUT / 'organs.bin'
     blob = gzip.decompress(file.read_bytes())
@@ -271,7 +242,6 @@ def replace(meshes):
     keys = {title: key for key, title in TITLES.items()}
     if sorted(p[1] for p in meta['parts'] if p[1] in keys) != sorted(keys):
         raise SystemExit('The organs in the 3D view are not as expected. Run export.py organs first.')
-    # The whole layer shares one range of numbers. It only changes if an organ now reaches past it.
     fresh = np.concatenate([shown(p) for p, _ in meshes.values()])
     if ((fresh - low) / scale).min() < 0 or ((fresh - low) / scale).max() > 65535:
         real = points * scale + low

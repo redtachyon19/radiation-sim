@@ -1,6 +1,5 @@
 import { Group, DirectionalLight, HemisphereLight } from 'three';
 
-/** One strong light from the side that casts shadows, a weak fill, and a rim light behind, as in a portrait studio. */
 export function studioLights(middle: number): Group {
   const rig = new Group();
   const light = (color: string, strength: number, x: number, y: number, z: number) => {

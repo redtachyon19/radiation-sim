@@ -9,7 +9,6 @@ export type CaseId = 'lung' | 'brain' | 'prostate' | 'breast' | 'cervix' | 'wate
 export interface TreatmentCase {
   id: CaseId;
   name: string;
-  /** What is being treated: whether it is a cancer, which kind, and a little about it. The dose fits that disease. */
   note: string;
   prescription: number;
   target: OrganId;

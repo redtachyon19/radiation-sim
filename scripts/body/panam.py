@@ -1,10 +1,3 @@
-"""The woman's skin: the "Panam Palmer" 1.3a model by Kenjjoo (@KenjjooNSFW), https://x.com/KenjjooNSFW, used with the artist's permission.
-
-The model keeps its shape. It is only scaled evenly, with its arms lowered and its legs brought in so that it fits the scanner, and everything inside is made to fit it:
-
-    python3 panam.py wrap    wraps the MakeHuman body around the model, so that solids.py, tissues.py and export.py fill it with anatomy
-    python3 panam.py save    writes the skin, eyes, hair and textures for the 3D view
-"""
 from pathlib import Path
 import os
 import sys
@@ -27,8 +20,6 @@ SKIN = ('BODY', 'FACE', 'EyeSocket', 'Fingernails', 'Toenails', 'GENS')
 
 def load():
     model = dict(np.load(FILES / 'panam.npz'))
-    # The preview base already includes pussyOpen 19% and anusOpen 8%.
-    # Copy affected vertices in mm so repeated loads never stack the weights.
     points = model['body_points']
     with Path(__file__).with_name('panam-preview.bin').open('rb') as stream:
         count, _ = np.fromfile(stream, '<u4', 2)
@@ -73,7 +64,6 @@ def wrap():
     ball = parts['body'][np.unique(model['body_quads'][material(model, 'body', 'Sclera')])]
     wrapped, full, flat, used, quads_all = around('female', goal, facing, matches(bones), ball, HEIGHT)
 
-    # The chest wall behind the breasts: the same step back as in the MakeHuman body, scaled by how far the model's breasts stand out.
     def stands(p):
         tip = p[used][np.argmin(np.where(np.abs(full[used][:, 0]) > 40, p[used][:, 1] + 1e3 * (sampled < 0.6), 1e9))]
         middle = p[used][(np.abs(p[used][:, 0]) < 12) & (np.abs(p[used][:, 2] - tip[2]) < 12)][:, 1].min()
@@ -91,7 +81,6 @@ def picture(name, size, mode='RGB'):
 
 
 def textures(out):
-    """Color, relief and roughness for each part of the skin, and see-through strands for the hair, brows and lashes."""
     from PIL import Image
     out.mkdir(parents=True, exist_ok=True)
     for old in out.glob('*.webp'):
@@ -101,7 +90,6 @@ def textures(out):
         picture(color, 4096 if part in ('head', 'torso') else 3072).save(out / f'{part}-color.webp', quality=95)
         picture(relief, 4096).save(out / f'{part}-relief.webp', quality=92)
         if shine:
-            # These parts come with a map of how strongly they shine. Stronger shine is read as smoother skin.
             shiny = np.asarray(picture(shine, 2048, 'L')).astype(float)
             rough = 0.58 - 0.9 * (shiny - np.median(shiny)) / 255
         else:
@@ -110,7 +98,6 @@ def textures(out):
         rough = np.clip(rough, 0.32, 0.85)
         Image.fromarray(np.repeat((rough * 255).astype(np.uint8)[..., None], 3, 2)).save(out / f'{part}-rough.webp', quality=80)
     for part, name in (('head', 'head'), ('torso', 'torso'), ('legs', 'legs'), ('arms', 'arm')):
-        # Red is where the skin is wet, green is how high the drops stand on it.
         wet, drops = (picture(f'BODY---{name}__sweat.{k}.jpg', 3072, 'L') for k in 'RB')
         Image.merge('RGB', (wet, drops, wet)).save(out / f'{part}-sweat.webp', quality=82)
     picture('Panam_Eyes_Dtest.png', 1024).save(out / 'eyes-color.webp', quality=90)
@@ -153,7 +140,6 @@ def save():
         round_ = points - middle
         round_ /= np.linalg.norm(round_, axis=1)[:, None]
         flat *= np.where((flat * round_).sum(1) < 0, -1, 1)[:, None]
-        # Flat cards lit by their own direction look like paper, so they borrow most of it from the shape of the head.
         soft = 0.65 * round_ + 0.35 * flat
         soft /= np.linalg.norm(soft, axis=1)[:, None]
         for texture in dict.fromkeys(t for t in looks_like if t):

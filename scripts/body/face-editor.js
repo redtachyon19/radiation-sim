@@ -58,7 +58,6 @@ async function start() {
     geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     geo.setIndex(i);
     const material=texturedMaterial('female',tex,renderer,environment,render);
-    // The hero omits corneal geometry. Show it only when its separate morph is active.
     if(tex==='cornea'){
       material.color.set(0xffffff);
       material.transparent=true;
@@ -176,7 +175,6 @@ async function start() {
 }
 start().catch(error=>$('#list').textContent=error.message);
 
-// The data contains a topologically sorted arithmetic graph, never executable Blender scripts.
 function facialRig({ops,rig,weights,morphs,count}) {
   const values=new Float64Array(ops.length);
   const delta=new Float32Array(count*3);

@@ -62,10 +62,8 @@ export const ORGANS = {
 
 export type OrganId = keyof typeof ORGANS;
 const MALE: readonly OrganId[] = ['prostate', 'testes', 'reproductive'];
-/** What is left of the man, who is cut down to his pelvis. */
 const PELVIS: ReadonlySet<OrganId> = new Set([...MALE, 'skin', 'hair', 'muscle', 'fat', 'spine', 'pelvis', 'femurs', 'csf', 'kidneys', 'bowel', 'bladder', 'rectum', 'arteries', 'veins', 'tumor', 'tank']);
 export const belongsTo = (id: OrganId, sex: Sex) => (sex === 'male' ? PELVIS.has(id) : !MALE.includes(id));
-/** The body systems that the list of parts is sorted by. */
 export const SYSTEMS: readonly (readonly [string, readonly OrganId[]])[] = [
   ['Integumentary system', ['skin', 'hair', 'fat']],
   ['Muscular system', ['muscle']],

@@ -74,7 +74,6 @@ def old_skin(body):
 
 
 def cling(points, faces, goal, normals, free):
-    """Wraps a mesh around another surface, stiffly at first and then ever more closely."""
     n = len(points)
     a = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 3]], faces[:, [3, 0]]])
     a = a[a[:, 0] != a[:, 1]]
@@ -140,9 +139,6 @@ def on_arm():
 
 class Warp:
     def __init__(self, sex, region=None):
-        """A region is 'trunk', 'L' or 'R'. Arms and trunk touch in the armpits but do not move together there, so each can have a change of its own.
-
-        In the man's trunk, the bones of girdle.py hold what is around them. 'skin' is the same without them."""
         saved = np.load(FILE)
         source, new = saved['points'], person(sex, True)
         _, _, quads, _, groups = base()
@@ -165,7 +161,6 @@ class Warp:
         if region == 'trunk':
             import girdle
             before, after = girdle.held()
-            # The model's joints are a guess, and the bones are not.
             loose = np.array([not n.startswith(('upperleg', 'pelvis', 'spine05', 'spine04')) for n in names])
             a = np.concatenate([a[:-len(names)], anchors[loose], before])
             b = np.concatenate([b[:-len(names)], moved[loose], after])

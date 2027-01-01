@@ -1,10 +1,6 @@
 import { MeshPhysicalMaterial, Vector2, Vector4 } from 'three';
 import type { OrganId } from '../model/organs.ts';
 
-/**
- * How the surface of a tissue looks. Sizes are per cm. `cells` is how much it is divided into small lobules,
- * `threads` how clearly fine blood vessels show on it, and `coat` how wet it is.
- */
 interface Look { size: number; bump: number; mottle: number; cells?: number; threads?: number; coat: number; rough: number }
 
 const BONE: Look = { size: 5, bump: 0.012, mottle: 0.16, coat: 0.08, rough: 0.62 };
@@ -55,7 +51,6 @@ float spotNoise(vec3 p) {
   return mix(mix(mix(spotHash(i), spotHash(i + vec3(1, 0, 0)), f.x), mix(spotHash(i + vec3(0, 1, 0)), spotHash(i + vec3(1, 1, 0)), f.x), f.y),
              mix(mix(spotHash(i + vec3(0, 0, 1)), spotHash(i + vec3(1, 0, 1)), f.x), mix(spotHash(i + vec3(0, 1, 1)), spotHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
-// How far a spot is from the edge of its lobule.
 float spotCell(vec3 p) {
   vec3 cell = floor(p), f = fract(p);
   float first = 9.0, second = 9.0;
@@ -67,7 +62,6 @@ float spotCell(vec3 p) {
   return second - first;
 }`;
 
-/** Draws a living, moist surface: small bumps, uneven color, lobules or fine vessels, and a wet film on top. */
 export function surfaceMaterial(organ: OrganId): MeshPhysicalMaterial | null {
   const look = LOOKS[organ];
   if (!look) return null;
@@ -85,7 +79,6 @@ export function surfaceMaterial(organ: OrganId): MeshPhysicalMaterial | null {
       .replace('#include <common>', `#include <common>${tissueNoise}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 vec3 spotPlace = vSpot * tissue.x;
-// Fades each pattern out before it gets finer than the pixels.
 float spotWide = length(fwidth(spotPlace));
 float spotClear = 1.0 - smoothstep(0.3, 1.0, spotWide), spotFine = 1.0 - smoothstep(0.12, 0.4, spotWide);
 float broad = spotNoise(vSpot * 0.9 + 7.0), medium = spotNoise(spotPlace), fine = spotNoise(spotPlace * 2.7 + 3.0);
@@ -98,7 +91,6 @@ if (tissue.w > 0.0) {
 }
 diffuseColor.rgb *= 0.88 + spotTone * tissue.z * 1.6;
 if (tissueMore.x > 0.0) {
-  // Thin branching lines where a slowly varying field crosses its middle.
   vec3 bent = vSpot * 0.85 + 0.35 * vec3(spotNoise(vSpot * 2.3), spotNoise(vSpot * 2.3 + 11.0), spotNoise(vSpot * 2.3 + 23.0));
   float large = abs(spotNoise(bent) - 0.5), small = abs(spotNoise(bent * 2.6 + 5.0) - 0.5);
   float edge = length(fwidth(vSpot));

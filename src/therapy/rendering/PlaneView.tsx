@@ -11,7 +11,6 @@ import type { Patient } from '../model/cases.ts';
 import { contourPath, differenceWash, doseWash, sampleDose } from './overlay.ts';
 
 const TITLES: Record<PlaneName, string> = { axial: 'From the feet', coronal: 'From the front', sagittal: 'From the side' };
-/** Half the size of a beam's handle, which sticks out of the ring. */
 const HANDLE = 14;
 
 export function PlaneView({ name, patient, source, position, onMove, dose, difference, colors, beams, active, onActive, onTurn, margin }: {
@@ -46,7 +45,6 @@ export function PlaneView({ name, patient, source, position, onMove, dose, diffe
     const s = round(w, h).scale;
     return { s, X: (x: number) => w / 2 + x * s, Y: (y: number) => h / 2 + y * s };
   };
-  /** Where a beam from the target's middle crosses the ring. */
   const handle = (angle: number, w: number, h: number) => {
     const t = (angle * Math.PI) / 180;
     const { ring } = round(w, h);

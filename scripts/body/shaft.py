@@ -1,9 +1,3 @@
-"""Places the inside of the man's penis: the erectile tissue, the glans and the urethra.
-
-The source's parts lie along a smooth arch. Each cut across that arch moves as a whole to the same place along the middle of the model's own shape,
-so parts that touch each other still do. The roots stay on the pubic bones.
-
-The line below was drawn in one resting shape, DRAWN. For any other, the parts then follow the bones of the model from there."""
 from functools import lru_cache
 
 import numpy as np
@@ -13,18 +7,15 @@ from scipy.spatial import cKDTree
 from brawn import smooth
 
 PARTS = ('corpus cavernosum of penis', 'corpus spongiosum of penis', 'glans penis')
-# Depth and height along the border between the two kinds of erectile tissue in the source, from the root to the tip.
 SOURCE = np.array([[-85, 765], [-100, 769.5], [-120, 773], [-135, 777.8], [-148, 780.5], [-160, 778], [-170, 770.5], [-180, 755], [-185, 740], [-187, 726.7], [-186, 714], [-184, 707]], float)
-# How far along the source that is, in mm, where it goes, and the size of the cut there. The root lies in front of the bowel, and the rest in the middle of the skin.
 GOAL = np.array([[0, -127, 810.5, 0.95], [16, -140, 814, 0.95], [36, -157, 819, 1], [52, -170, 822.5, 1], [66, -183, 824, 1], [79, -196, 822.5, 1], [98, -215, 818, 0.98],
                  [108, -224.5, 813, 0.96], [118, -232.5, 805.5, 0.94], [128, -239, 796.5, 0.92], [138, -243.5, 787, 0.9], [150, -246.5, 774.5, 0.9], [157, -247.5, 767.5, 0.88]])
 
 DRAWN = dict(length=6.1, girth=8.7, base=0.77, tip=1.07, angles=[14, 29, 43, 57, 71, 86, 90], foreskin=[0, 0, 0, 0, 0], hood=0.79, scale=1.29)
-LOWER = 8.0  # how far the root goes down under the prostate, in mm
+LOWER = 8.0
 
 
 def fine(points, along):
-    """A smooth line through these points: its places and directions every 0.25 mm."""
     s = np.arange(along[0], along[-1], 0.25)
     from scipy.interpolate import make_smoothing_spline
     places = np.stack([make_smoothing_spline(along, points[:, k], lam=20)(s) for k in range(points.shape[1])], 1)
@@ -39,12 +30,10 @@ def lines():
 
 
 def flat(points):
-    """Where points of the source lie: how far along the line, and how far above it."""
     s, places, way = lines()[0]
     near = cKDTree(places).query(points[:, 1:])[1]
     off = points[:, 1:] - places[near]
     past = (off * way[near]).sum(1)
-    # Beyond either end the line goes straight on.
     return s[near] + np.where((near == 0) | (near == len(s) - 1), past, 0), off[:, 0] * way[near, 1] - off[:, 1] * way[near, 0]
 
 
@@ -60,7 +49,6 @@ def swept(x, along, above):
 
 @lru_cache
 def urethra():
-    """The middle of the source's urethra and of the tissue around it, above the line, for each place along it."""
     from parts import named, raw
     out = []
     marks = np.arange(24.0, 156, 6)
@@ -74,12 +62,11 @@ def urethra():
 
 
 TURNS = np.radians(np.arange(0, 360, 15))
-THICK = 0.6  # the share of the length of the glans that lies in front of the tissue of the shaft
-COVER = 1.8  # how thick the skin and the tissue under it are along the shaft, in mm of the model. At rest that is about 1.5 mm.
-# The slit at the tip of the model leads inward along this line: to the side, depth and height, in mm of the model.
+THICK = 0.6
+COVER = 1.8
 MEATUS = np.array([[0, -287, 952.1], [0, -285.5, 951.7], [0, -279, 950.5], [0, -273, 948.7]])
-SLIT = np.array([0.8, 2.6])  # half the width and half the height of that slit
-WALL = 1.3  # how far the glans lies under its skin, in mm of the model
+SLIT = np.array([0.8, 2.6])
+WALL = 1.3
 
 
 def polar(points):
@@ -89,7 +76,6 @@ def polar(points):
 
 
 def at(table, angle, column=None):
-    """Reads a table with a row for each direction, between its rows and columns."""
     from scipy.ndimage import map_coordinates
     row = angle % (2 * np.pi) / TURNS[1]
     table = np.concatenate([table, table[:1]])
@@ -103,7 +89,6 @@ def even(table):
 
 
 def outline(points, place, places, wide):
-    """How far from the middle these points reach, for each direction and place."""
     angle, radius = polar(points)
     table = np.full((len(TURNS), len(places)), np.nan)
     for i, t in enumerate(TURNS):
@@ -112,7 +97,6 @@ def outline(points, place, places, wide):
             some = near & (np.abs(place - p) < wide)
             if some.any():
                 table[i, k] = radius[some].max()
-    # Gaps take the value of the closest spot that has one.
     from scipy.ndimage import distance_transform_edt
     return even(table[tuple(distance_transform_edt(np.isnan(np.tile(table, (3, 1))), return_distances=False, return_indices=True)[:, len(TURNS):2 * len(TURNS)] % np.array([len(TURNS), 10 ** 6])[:, None, None])])
 
@@ -124,7 +108,6 @@ def edge(points):
 
 @lru_cache
 def caps():
-    """The glans of the model and that of the source, both with the shaft straight."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
     from parts import named, raw
@@ -132,7 +115,6 @@ def caps():
     data = np.load(resting.ROOT / '.cache/Jason/jason.npz')
     rows = data['body_material'] == data['body_materials'].tolist().index('Jason Penis')
     quads, uv = data['body_quads'][rows], data['body_uv Dicktator UVs v2'][data['body_maps'][rows]]
-    # The glans has a patch of its own in the picture of the skin. It is the one that holds the point furthest forward.
     _, spot = np.unique(np.round(uv.reshape(-1, 2) * 20000).astype(int), axis=0, return_inverse=True)
     spot = spot.reshape(-1, 4)
     sides = np.concatenate([spot[:, [0, 1]], spot[:, [1, 2]], spot[:, [2, 3]]])
@@ -140,7 +122,6 @@ def caps():
     front = data['body_points'][quads].mean(1)[:, 1].argmin()
     skin = data['body_points'][np.unique(quads[patch == patch[front]])].astype(float)
     tip = skin[:, 1].min() + WALL
-    # Its rim is a little in front of the groove. Underneath, the skin of the glans is too short to hold the organ, so there it goes on behind it.
     back = np.maximum(edge(skin) - 3.5, tip + 18)
     depth = np.arange(tip - 4, back.max() + 6, 2.0)
     own = straight(drawn('glans penis', np.concatenate([raw(f).reshape(-1, 3) for f in named('glans penis')]).astype(float)))
@@ -156,7 +137,6 @@ def straight(points):
 
 
 def hollow(points):
-    """Which corners of the glans, with the shaft straight, face its hollow: 1 there, and 0 on its outside. It is a thin shell in the source."""
     from follow import model
     from mesh import normals_of
     _, first, index = np.unique(np.round(points, 4), axis=0, return_index=True, return_inverse=True)
@@ -170,9 +150,6 @@ def hollow(points):
 
 
 def capped(points, inner):
-    """Fits the glans to the skin of the model's own, with the shaft straight. What lies in it and behind it goes along, less and less toward the root.
-
-    `inner` is 1 for the tissue of the shaft and the hollow of the glans around it. Those end further back, so the glans stays thick."""
     tip, back, depth, reach, own_tip, own_back, own_reach = caps()
     angle, radius = polar(points)
     out = np.clip(radius / 14, 0, 1)
@@ -190,7 +167,6 @@ def capped(points, inner):
 
 @lru_cache
 def room():
-    """How far the skin of the shaft and the tissue in it reach from the middle, with the shaft straight, and the middle of the urethra."""
     from parts import named, raw
     import follow
     import resting
@@ -201,7 +177,6 @@ def room():
     depth = np.arange(-284.0, -108, 4)
     source = lambda n: np.concatenate([raw(f).reshape(-1, 3) for f in named(n)]).astype(float)
     line_up = lambda n, inner: (lambda p: capped(p, np.full(len(p), inner)))(straight(drawn(n, source(n))))
-    # Long triangles leave gaps between their corners, so points along their sides count as well.
     core = np.concatenate([line_up(n, 1.0) for n in PARTS[:2]]).reshape(-1, 3, 3)
     core = np.concatenate([core * (1 - t) + np.roll(core, 1, 1) * t for t in (0, 0.25, 0.5, 0.75)]).reshape(-1, 3)
     tube = line_up('urethra', 0.0)
@@ -213,7 +188,6 @@ def room():
 
 
 def widened(points):
-    """Lets the tissue of the shaft fill its skin. Under the rim of the glans it stays narrow."""
     from follow import model
     depth, skin, core, _ = room()
     angle, _ = polar(points)
@@ -226,23 +200,19 @@ def widened(points):
 
 
 def finished(name, points, inner):
-    """All the steps with the shaft straight."""
     points = capped(points, inner)
     depth, _, _, middle = room()
     y = points[:, 1]
     tube = np.stack([np.interp(y, depth, middle[:, k]) for k in (0, 1)], 1)
-    # The channel through the glans moves over to the slit in the skin, and what lies further to the side stays.
     slit = np.stack([np.interp(y, MEATUS[:, 1], MEATUS[:, k]) for k in (0, 2)], 1)
     share = np.ones(len(y)) if name == 'urethra' else smooth(12, 3, np.linalg.norm(points[:, [0, 2]] - tube, axis=1))
     points[:, [0, 2]] += (slit - tube) * (share * smooth(-246, -270, y))[:, None]
     if name == 'glans penis':
-        return points  # it has been fitted to its own skin already
+        return points
     if name != 'urethra':
         return widened(points)
-    # The urethra keeps its width, so only its middle goes along.
     heart = np.stack([tube[:, 0], y, tube[:, 1]], 1)
     points = points + (widened(heart) - heart) * smooth(-270, -246, y)[:, None]
-    # In the glans it turns into the slit: narrow and upright. It ends a little inside the lips.
     share = smooth(-268, -278, y)[:, None]
     round_ = np.quantile(np.linalg.norm(points[(y < -262)][:, [0, 2]] - slit[y < -262], axis=1), 0.9)
     points[:, [0, 2]] = slit * share + points[:, [0, 2]] * (1 - share) + (points[:, [0, 2]] - slit) * share * (0.8 * SLIT / round_)
@@ -261,14 +231,11 @@ def place(name, points):
     goal = now
     bent = lambda p: follow.in_source(first + (p - start) * (1656 / 1864.743), None, goal, first)
     if name in PARTS:
-        # These are built anew, so the triangles of the source do not count.
         spots, index = np.unique(np.round(erectile.solids()[name].reshape(-1, 3), 4), axis=0, return_inverse=True)
-        # The foreskin presses on the glans at rest, so the same step as in presets.py eases it back under its skin.
         settled = follow.seated(follow.follow(spots, None, goal), erectile.rested())
         return tuck(first + (settled - start) * (1656 / 1864.743), 0.9, 1.3)[index.ravel()]
     out = drawn(name, points)
     fitted = bent(finished(name, straight(out), np.zeros(len(out))))
-    # The root stays as it is.
     share = smooth(-190, -205, out[:, 1])[:, None]
     rest = out if goal == DRAWN else follow.in_source(out, DRAWN, goal, first)
     return tuck(share * fitted + (1 - share) * rest, 0.4, 1.5)
@@ -276,7 +243,6 @@ def place(name, points):
 
 @lru_cache
 def reference_depth():
-    """The source curve is defined in DRAWN coordinates, before the pelvis changes shape."""
     from parts import CACHE
     if not (CACHE / 'reference.npy').exists():
         return None
@@ -284,26 +250,22 @@ def reference_depth():
 
 
 def drawn(name, points):
-    """Where a part goes in the shape that the line was drawn in."""
     import outlet
     from place import tuck, warp
     along, above = flat(points)
     if name == 'urethra':
-        # In the source it hangs out of the tissue around it halfway, and it goes on past the tip.
         marks, own, around = urethra()
         inner = smooth(8, 30, along) * (above < 6)
         above = above + inner * (np.interp(along, marks, around) - np.interp(along, marks, own))
         end = along.max()
         along = np.where(along > 130, 130 + (along - 130) * (158 - 130) / (end - 130), along)
         body = outlet.around(outlet.forward(warp('trunk')(points)))
-        # From the prostate down to the root it moves with the prostate.
         share = np.where(along > 30, 1, smooth(8, -4, above) * smooth(-2, 14, along))
     elif 'cavernosum' in name:
         body, share = warp('trunk')(points), smooth(2, 42, along)
     else:
         body, share = points, np.ones(len(points))
     out = share[:, None] * swept(points[:, 0], along, above) + (1 - share[:, None]) * body
-    # The prostate has moved forward to make room for the bowel, so the root goes down to lie under it. Its sides stay on the pubic bones.
     down = smooth(28, 17, np.abs(out[:, 0])) * smooth(-172, -148, out[:, 1])
     if name == 'urethra':
         down = down * smooth(822, 810, out[:, 2])

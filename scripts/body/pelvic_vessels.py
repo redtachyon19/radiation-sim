@@ -1,8 +1,3 @@
-"""Distal branches for the cropped male 3D model. Work in fitted millimetres.
-
-Use separate grids for the pelvic walls and the moving erectile tissues.
-The existing pudendal and dorsal trunks keep their indices and CT registration.
-"""
 import os
 os.environ.setdefault("SEX", "male")
 
@@ -72,8 +67,6 @@ def jobs():
             yield sign, MOVING+side.lower()+' '+label, target, side+' '+supply+' artery of penis', 'Deep dorsal vein of penis', count
 
 
-    # The male crop ends below the origins of the superior mesenteric
-    # vessels and the portal confluence. Follow those trunks to the cut.
     for sign, label, target, count in [
         (0,'jejunum','Jejunum',45), (0,'ileum','Ileum',45),
         (-1,'right colon','Colon',27), (1,'left colon','Colon',27),
@@ -88,7 +81,6 @@ BOWEL = {'Jejunum','Ileum','Colon','Appendix'}
 
 def mesenteric_trunks():
     from scipy.interpolate import CubicSpline
-    # Millimetres in the male fit, in the space anterior to the iliacs.
     for kind,name,radius,knots in [
         ('arteries','superior mesenteric artery',2.6,
          [[0,-69,1090],[-1,-66,1060],[-7,-63,1032],[-22,-61,1007],[-40,-59,990]]),
@@ -115,8 +107,6 @@ class Grid:
         self.penalty = np.zeros(self.shape, np.float32)
 
     def mask(self, tri):
-        # Open ends at a cut or at a tissue boundary must not turn into
-        # occupied rays extending to the edge of the grid.
         votes = np.zeros(self.shape, np.uint8)
         for axes in [(0,1,2),(2,0,1),(1,2,0)]:
             order = list(axes)
@@ -137,8 +127,6 @@ class Grid:
     def route(self, target, roots, count, wall=None):
         cells = np.argwhere(target)
         positions = self.world(cells)
-        # Seed from actual triangle centres on the named vessel. Prefer
-        # entry sites facing the organ and spread them along long trunks.
         idx = self.at(roots)
         good = ((idx>=0)&(idx<self.shape)).all(1)
         roots = roots[good]
@@ -159,8 +147,6 @@ class Grid:
         inside = ndi.distance_transform_edt(target[box])
         cost = np.where(inside>0, 1+2/(inside+1), 6.) + self.penalty[box]
         if wall is not None:
-            # Approach through mesentery and follow the outer bowel wall.
-            # A filled organ mask alone would favour crossing the lumen.
             cost = np.where(target[box],1.,4.) + self.penalty[box]
         cost += 2*np.maximum(0, 3-self.clearance[box]/self.step)
         cost[self.clearance[box] < self.step*.45] = -1
@@ -196,7 +182,6 @@ class Grid:
             if wall is not None:
                 p[-1] = world[k]
             p[0] = anchors[tuple(trace[0])]
-            # Share neighbouring runs even when the voxel paths are offset.
             if lines:
                 previous = np.vstack([line[1:-1] for line in lines])
                 dist,near = cKDTree(previous).query(p)
@@ -207,8 +192,6 @@ class Grid:
                     p[0] = previous[near[i]]
             if np.linalg.norm(p[-1]-p[0])<self.step*3:
                 continue
-            # Odd extension at the junction avoids a kink where a
-            # filtered voxel trace meets the exact parent triangle.
             raw = resample(p,self.step)
             pad = min(12,len(raw)-1)
             padded = np.vstack([2*raw[0]-raw[1:pad+1][::-1], raw,
@@ -224,7 +207,6 @@ class Grid:
             edge /= np.maximum(1.e-8,np.linalg.norm(edge,axis=1)[:,None])
             if (edge[1:]*edge[:-1]).sum(1).min()<.82:
                 continue
-            # Junctions use the final tube ring centres.
             line = resample(curve, self.step*.85)
             lines.append(line)
             for c,j in zip(trace[1:], cKDTree(line).query(p[1:])[1]):
@@ -244,8 +226,6 @@ def additions(base):
     forbidden = np.isin(grid,[None,'skin','spine','pelvis','femurs','csf'])
     fixed.clearance = ndi.distance_transform_edt(~forbidden)*fixed.step
     fixed.penalty[np.isin(grid,['bowel','rectum','bladder','prostate','testes'])] = 6
-    # The visible glans is an open surface. Close it only for routing,
-    # then trim to the fitted skin and exclude the urethra.
     points = np.unique(meshes['Glans penis'].reshape(-1,3), axis=0)
     meshes['Glans penis'] = points[ConvexHull(points).simplices]
     tissue_union = np.zeros(moving.shape,bool)
@@ -266,7 +246,6 @@ def additions(base):
     bowel.penalty[np.isin(grid,['bowel','rectum','bladder','prostate','arteries','veins'])] = 10
     walls = {}
     for name in sorted(BOWEL):
-        # Sample triangles including their edges even at open crop boundaries.
         tri = meshes[name]
         mask = np.zeros(bowel.shape,bool)
         for i in range(7):
@@ -300,12 +279,6 @@ def additions(base):
 
 
 def anchor_motion(points, faces, changes, parent, parent_faces, parent_changes):
-    """Follow the exact deformed parent face at each distal branch origin.
-
-    Skin seating is nonlinear, so applying it independently to two meshes
-    can pull their shared junction apart. Fade corrections along the stem.
-    Arrays here are in app centimetres, including the packed base pose.
-    """
     tree = cKDTree(parent[parent_faces].mean(1))
     groups = faces.reshape(-1,6,3)
     start = 0
@@ -317,8 +290,6 @@ def anchor_motion(points, faces, changes, parent, parent_faces, parent_changes):
             corners = parent_faces[index]
             goal = (parent[corners]+parent_changes[:,corners]).mean(1)
         else:
-            # The generator builds parents first. A daughter inherits the
-            # corrected motion of the segment on which it was placed.
             segments = np.concatenate(stems, axis=1)
             a,b = segments[0].transpose(1,0,2)
             edge = b-a

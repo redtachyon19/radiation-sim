@@ -239,7 +239,6 @@ def wrapped_file(sex):
 
 @lru_cache
 def person(sex, flat=False):
-    """The body that everything else is fitted to. It takes the shape of the visible skin once panam.py or jason.py has wrapped it around that."""
     if wrapped_file(sex).exists():
         return np.load(wrapped_file(sex))['flat' if flat else 'points']
     return designed(sex, flat)

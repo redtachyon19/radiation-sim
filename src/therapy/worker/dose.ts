@@ -1,7 +1,7 @@
 import { AIR } from '../../body/model/materials.ts';
 import type { Modality } from '../model/beam.ts';
 import type { Patient } from '../model/cases.ts';
-import { beamFactors, bodyDose, combine, compareDoses, fastDose, meanOver, prepareBeam, summarize } from '../model/plan.ts';
+import { beamFactors, bodyDose, combine, compareDoses, fastDose, graphDose, meanOver, prepareBeam, summarize } from '../model/plan.ts';
 import { loadPatient } from './patient.ts';
 import type { AssessReply, AssessRequest, PatientChoice, PlanReply, PlanRequest, PlanSide } from './protocol.ts';
 
@@ -44,10 +44,10 @@ function solve(p: Patient, r: PlanRequest, modality: Modality): PlanSide & { dos
     }
     return dose;
   });
-  const factors = beamFactors(p, doses, beams, p.case.prescription);
+  const factors = beamFactors(p, doses, beams, r.total);
   const dose = combine(doses, factors, p.volume.material.length);
   return {
-    dose, factors, structures: summarize(p, dose, p.case.prescription), bodyDose: bodyDose(p, dose),
+    dose, factors, structures: summarize(p, dose, graphDose(r.total, p.case.prescription)), bodyDose: bodyDose(p, dose),
     along: beams.length ? alongBeam(p, doses[0], modality, beams[0].angle, margin) : new Float32Array(distance.length),
   };
 }
@@ -71,7 +71,7 @@ self.onmessage = async (e: MessageEvent<PlanRequest | AssessRequest>) => {
   if ('kind' in m) {
     const p = await load(m);
     const reply: AssessReply = {
-      kind: 'assess', id: m.id, agreement: compareDoses(p.volume, m.monteCarlo, m.fast, p.case.prescription), structures: summarize(p, m.monteCarlo, p.case.prescription),
+      kind: 'assess', id: m.id, agreement: compareDoses(p.volume, m.monteCarlo, m.fast, m.total), structures: summarize(p, m.monteCarlo, graphDose(m.total, p.case.prescription)),
     };
     postMessage(reply);
     return;

@@ -1,4 +1,3 @@
-"""Builds the parts that no source has, after everything else is in place: extra.py [throat net joints lymph inner]"""
 import os
 import sys
 from functools import lru_cache
@@ -31,7 +30,6 @@ def listed():
 
 @lru_cache
 def renal_fields():
-    """Female segmented kidneys in the same millimetre frame as the extra paths."""
     import pickle
     from scipy import ndimage as ndi
     from solids import LOW, STEP
@@ -50,8 +48,6 @@ def renal_fields():
 
 
 def clear_kidneys(corners):
-    # Extra branches are fitted after the main anatomy. The renal artery,
-    # vein, pelvis and ureter are primary parts and keep their attachments.
     from scipy import ndimage as ndi
     if corners[:,:,2].max() < 970 or corners[:,:,2].min() > 1120:
         return corners
@@ -67,11 +63,7 @@ def clear_kidneys(corners):
             direction = np.stack([ndi.map_coordinates(d,xyz[:,near],order=1) for d in normal],1)
             direction /= np.maximum(.1,np.linalg.norm(direction,axis=1,keepdims=True))
             amount = np.minimum(2.5, (4-gap[near])*.6)
-            # Carry the opposite tube wall along with the near one. The
-            # displacement fades along the path over several vessel diameters.
             at_risk = points[near]
-            # Sample the deepest contacts first so an entire cross section
-            # receives one translation instead of flattening against the wall.
             anchors = []
             for index in gap[near].argsort():
                 if not anchors or np.linalg.norm(at_risk[anchors]-at_risk[index],axis=1).min() > 4:
@@ -100,7 +92,6 @@ def make(job):
 
 
 def build(groups=GROUPS):
-    # These go beside the vessels, so those have to be there first.
     for stage in ([g for g in groups if g not in LATE], [g for g in groups if g in LATE]):
         if stage:
             build_stage(stage)

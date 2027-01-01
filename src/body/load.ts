@@ -30,7 +30,6 @@ const FILES: Record<Sex, Record<LayerName | 'tissues', string>> = {
   female: { skin: femaleSkin, fat: femaleFat, muscles: femaleMuscles, skeleton: femaleSkeleton, organs: femaleOrgans, vessels: femaleVessels, tissues: femaleTissues },
 };
 
-/** The same layers with fewer triangles, made by light.py. The man's are small enough as they are. */
 const LIGHT: Record<Sex, Record<LayerName, string>> = {
   male: FILES.male,
   female: { skin: lightSkin, fat: lightFat, muscles: lightMuscles, skeleton: lightSkeleton, organs: lightOrgans, vessels: lightVessels },
@@ -61,5 +60,4 @@ export const loadAnatomy = (sex: Sex, pelvis: PelvisState = 'flaccid') => {
 export const loadLayer = (sex: Sex, name: LayerName, light = false) => remember(layers, (light ? LIGHT : FILES)[sex][name], readLayer);
 
 const presets = new Map<string, Promise<Presets>>();
-/** The change between the Flaccid and Erect presets of the man. */
 export const loadPresets = () => remember(presets, malePresets, readPresets);

@@ -1,10 +1,8 @@
-"""The packed cells of the tissue grid. Each layer is a row of runs: a label, then a length with 7 bits in each byte."""
 import numba
 import numpy as np
 
 
 def pack(layers):
-    """Gives the bytes of each layer, and where each one starts."""
     runs, offsets = [], [0]
     for cells in layers:
         row = cells.ravel()
@@ -39,7 +37,6 @@ def spread(data, offsets, out):
 
 
 def unpack(data, meta):
-    """Gives the labels by layer, row and column. The data starts at the first layer."""
     nx, ny, nz = meta['size']
     out = np.zeros((nz, ny * nx), np.uint8)
     spread(np.frombuffer(data, np.uint8), np.array(meta['offsets']), out)

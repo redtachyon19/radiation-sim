@@ -8,14 +8,11 @@ import { usePreset } from '../body/usePreset.ts';
 const Scanner = lazy(() => import('../ct/views/Scanner.tsx').then((m) => ({ default: m.Scanner })));
 const Planner = lazy(() => import('../therapy/views/Planner.tsx').then((m) => ({ default: m.Planner })));
 
-/** Both simulators, with one body beside them. It stays as it is when the simulator changes. */
 export default function Lab({ tab, sex, onSex, pelvis, onPelvis, z, onZ, look, onLook }: {
   tab: 'ct' | 'therapy'; sex: Sex; onSex: (sex: Sex) => void; z: number; onZ: (z: number) => void; look: CardLook; onLook: (look: CardLook) => void;
 } & PelvisSelection) {
   const { anatomy, failed } = useAnatomy(sex, pelvis);
-  // Shared, so that he moves in every 3D view at once.
   const preset = usePreset(pelvis, onPelvis);
-  // What the planner says about the body it treats: the part in reach, or null for the water tank.
   const [zone, setZone] = useState<Zone | null>(null);
   const [tank, setTank] = useState(false);
   const treating = tab === 'therapy';

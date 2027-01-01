@@ -1,5 +1,3 @@
-"""Closes the front of her groin. The lower edge of the belly wall ends on the ligament between the hip bone and the pubic bone, and the
-muscles that bend the hip fill the space right behind it. All of this follows her skin there."""
 import re
 from functools import lru_cache
 
@@ -15,7 +13,7 @@ DEEP = r'iliacus|psoas|pectineus'
 COVER = r'sartorius|tensor fasciae|rectus femoris'
 LOW, HIGH, CELL = np.array([0.0, 740.0]), np.array([140.0, 990.0]), 2.0
 SHAPE = tuple(((HIGH - LOW) / CELL).astype(int))
-OVER = 8.0  # mm from the skin to the ligament
+OVER = 8.0
 THICK = 35.0
 
 
@@ -28,7 +26,6 @@ def read(grid, points):
 
 
 def near(grid):
-    """Fills the empty cells from the nearest full one."""
     return grid[tuple(ndi.distance_transform_edt(~np.isfinite(grid), return_distances=False, return_indices=True))]
 
 
@@ -41,7 +38,6 @@ def skin(side):
 
 
 def sampled(name):
-    """Many points all over one muscle, as it lies before this step."""
     import flesh
     import hips
     from parts import named, raw
@@ -68,7 +64,6 @@ def sampled(name):
 
 
 def height(points, sign=1):
-    """The front of some muscles seen from the front (or the back, with -1). Empty cells are infinite."""
     grid = np.full(SHAPE, np.inf)
     np.minimum.at(grid, tuple(cell(points).T), sign * points[:, 1])
     return sign * grid
@@ -82,7 +77,6 @@ def pushed(points, deep, move):
 
 @lru_cache
 def low_belly():
-    """How far the wall just above the pubic bone has to come forward, the same for all of its layers. It ends on the bone, so there it stays deeper."""
     front = np.full(SHAPE, np.inf)
     for name in ('left rectus abdominis', 'right rectus abdominis', 'left pyramidalis', 'right pyramidalis', 'linea alba'):
         front = np.minimum(front, height(sampled(name)))
@@ -110,21 +104,17 @@ def plan(side):
     goal = y + ends * (read(skin(side), on_line) + OVER - y)
     above = rows[None] - z[:, None]
 
-    # The sheets of the belly wall come down onto the ligament.
     middle = low_belly()[2]
     sheet = near(height(sampled(f'{word} external oblique')))
     wall = (goal[:, None] - 2.0 - ndi.gaussian_filter(sheet, 2)) * smooth(38, 2, above) * smooth(16, 30, out)[:, None] * smooth(124, 108, out)[:, None]
-    # Beside the lower abs the sheets lie level with them.
     level = np.clip(middle - ndi.gaussian_filter(sheet, 1.5), -24, 4) * smooth(818, 828, rows) * smooth(905, 888, rows)
     beside = smooth(56, 40, out)[:, None] * smooth(828, 838, rows) * smooth(900, 885, rows)
     wall = wall * (1 - beside) + level * beside
 
-    # The muscles behind it come forward, up to the ligament or to the back of the muscles that lie over them.
     inner = [sampled(f'{word} {n}') for n in ('iliacus', 'psoas major', 'pectineus')]
     deep = height(np.concatenate(inner))
     there = ndi.gaussian_filter(np.isfinite(deep).astype(float), 2)
     deep = ndi.gaussian_filter(near(deep), 2)
-    # The straps over the front of the hip rise up to her skin first, so that no notch is left below the hip bone.
     straps = [sampled(f'{word} {n}') for n in ('sartorius', 'tensor fasciae latae', 'rectus femoris')]
     strap = height(np.concatenate(straps))
     lies = ndi.gaussian_filter(np.isfinite(strap).astype(float), 2)
@@ -137,7 +127,6 @@ def plan(side):
     want = np.maximum(want, np.where(above > -10, (goal + 4.0)[:, None] + 0.25 * np.maximum(0, above), -np.inf))
     move = np.clip(ndi.gaussian_filter(want, 1.5) - deep, -32, 0) * smooth(0.2, 0.6, there)
     move = ndi.gaussian_filter(move, 1.5) * smooth(765, 800, rows) * smooth(45, 15, above) * smooth(14, 26, out)[:, None]
-    # Evening it out leaves some of them short, so what is missing is added once more.
     moved = [m + np.stack([0 * m[:, 0], pushed(m, deep, move), 0 * m[:, 0]], 1) for m in inner]
     after = ndi.gaussian_filter(near(height(np.concatenate(moved))), 1.5)
     rest = np.clip(ndi.gaussian_filter(want, 1.0) - after, -16, 0) * smooth(0.2, 0.6, there)
@@ -159,9 +148,7 @@ def close(points, name=''):
         elif name.endswith(SHEETS):
             out[ids, 1] += read(made['wall'], p)
             x, z = np.abs(p[:, 0]), p[:, 2]
-            # Just above the pubic bone they reach in to the edge of the abs, and at the hip bone the inner sheets stay behind the outer one.
             out[ids, 0] -= side * 13 * smooth(54, 36, x) * smooth(16, 26, x) * smooth(826, 836, z) * smooth(888, 866, z)
-            # Their lower corner runs down to the ligament and the bone, along her skin.
             q = out[ids]
             x = np.abs(q[:, 0])
             short = np.clip(850 - np.interp(x, np.arange(LOW[0] + 1, HIGH[0], CELL), made['line']), 0, 24) * smooth(50, 40, x) * smooth(884, 850, z) * smooth(822, 834, z)
@@ -174,7 +161,6 @@ def close(points, name=''):
             out[ids, 1] += inner * smooth(88, 100, x) * smooth(870, 890, z) * smooth(955, 930, z)
         elif name.endswith(CORE):
             if name != 'linea alba':
-                # Their inner edges meet the band in the middle.
                 x, z = np.abs(p[:, 0]), p[:, 2]
                 out[ids, 0] -= side * np.minimum(3.6, 0.8 * x) * smooth(26, 7, x) * smooth(985, 945, z)
             out[ids, 1] += read(low_belly()[0], p) + (name == 'linea alba') * 2.5 * smooth(896, 878, p[:, 2])
@@ -183,13 +169,11 @@ def close(points, name=''):
         else:
             y = p[:, 1] + pushed(p, made['deep'], made['move'])
             if not name:
-                # Vessels run behind the belly wall.
                 move, front, _ = low_belly()
                 wall = np.maximum(read(made['front'], p), np.where(np.abs(p[:, 0]) < 62, read(front + move, p), -np.inf))
                 y = np.where(read(made['above'], p) > -4, np.maximum(y, np.minimum(wall + 9.0, p[:, 1] + 25)), y)
             out[ids, 1] = y
             if 'pectineus' in name:
-                # Its upper edge reaches up behind the ligament.
                 out[ids, 2] += 11 * smooth(818, 842, p[:, 2])
     much = smooth(LOW[1], LOW[1] + 40, points[:, 2]) * smooth(HIGH[1], HIGH[1] - 40, points[:, 2]) * (np.abs(points[:, 0]) < 135) * (points[:, 1] < -60)
     return truth.ease(out, hips.skin(), 2.0, 5.0, much)

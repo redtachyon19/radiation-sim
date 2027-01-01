@@ -1,4 +1,3 @@
-"""The soft parts of her neck and mouth that the source lacks. Each starts from a simple shape and is pressed into the room between the bones and muscles around it."""
 import re
 
 import numpy as np
@@ -17,7 +16,6 @@ def flesh(name, kind):
 
 
 def lumps(points, size, seed):
-    """An uneven surface, as glands made of small lobules have."""
     q = points / size
     turn = np.random.default_rng(seed).normal(size=(5, 3))
     turn /= np.linalg.norm(turn, axis=1)[:, None]
@@ -29,7 +27,6 @@ def thyroid():
     p = room.points
     x = np.abs(p[..., 0])
     q = np.stack([x, p[..., 1], p[..., 2]], -1)
-    # Each lobe leans outward toward its lower end, and a bridge joins them in front of the windpipe.
     lobe = q - np.stack([13.5 - 0.12 * (q[..., 2] - 1367), -103 + 0.25 * (q[..., 2] - 1367), np.full(x.shape, 1367.0)], -1)
     shape = ball(lobe, 0, [8.0, 9.5, 21.0])
     shape = join(shape, ball(q, [0, -108.5, 1357], [16, 4.5, 6.5]), 3)
@@ -52,7 +49,6 @@ def salivary():
     out = []
     for side, word in ((1, 'left'), (-1, 'right')):
         flip = lambda low, high: (np.minimum(np.array(low) * [side, 1, 1], np.array(high) * [side, 1, 1]), np.maximum(np.array(low) * [side, 1, 1], np.array(high) * [side, 1, 1]))
-        # In front of the ear, over the back edge of the jaw.
         room = Room(*flip([20, -150, 1398], [66, -82, 1486]))
         q = room.points * [side, 1, 1]
         shape = join(ball(q, [49, -112, 1449], [9, 15, 22]), ball(q, [43, -102, 1428], [9, 9, 17]), 5)
@@ -61,7 +57,6 @@ def salivary():
         soft = room.away(flesh)
         field = np.maximum(shape + 1.1 * lumps(q, 7, 2), np.maximum(1.0 - hard, np.maximum(-0.6 - soft, 3.2 - room.under())))
         out.append(('salivary', f'{word} parotid gland', room.mesh(field)))
-        # Under the back half of the jaw.
         room = Room(*flip([4, -165, 1384], [52, -104, 1434]))
         q = room.points * [side, 1, 1]
         shape = ball(q, [30, -130, 1408], [10, 15, 11])
@@ -84,7 +79,6 @@ def tongue():
     shape = ball(p, [0, -146, 1427], [19, 24, 12.5])
     shape = join(shape, ball(p, [0, -128, 1420], [16.5, 14, 17]), 9)
     shape = join(shape, ball(p, [0, -163, 1427], [13, 9.5, 5.5]), 7)
-    # A shallow furrow runs along the middle of the top.
     shape = shape + 1.3 * np.exp(-(p[..., 0] / 1.8) ** 2) * (z > 1430)
     hard = room.away(bone)
     soft = room.away(flesh)
@@ -93,7 +87,6 @@ def tongue():
     return [('tongue', 'Tongue', room.mesh(field, 1.0))]
 
 
-# The back wall of the throat: height, how far back it lies, its half width and how far its sides come forward.
 WALL = np.array([[1381, -93, 9, 7], [1390, -97.5, 13, 10], [1402, -106, 15, 12], [1415, -110.5, 15.5, 13], [1430, -112.5, 15, 14], [1446, -112.5, 15, 16], [1460, -113, 14, 17], [1470, -115, 11, 14]])
 
 
@@ -102,7 +95,6 @@ def wall(z):
 
 
 def pharynx():
-    """A trough of muscle, open to the front, from the base of the skull down to the esophagus."""
     room = Room([-26, -140, 1376], [26, -84, 1476], 0.8)
     p = room.points
     back, wide, deep = wall(p[..., 2])
@@ -133,7 +125,6 @@ def palate():
 
 
 def larynx():
-    """The cartilages of a real woman's voice box, moved so that her thyroid cartilage lies where ours does."""
     ours = next(p for p in solids() if p[1] == 'thyroid cartilage')
     from solids import LOW, STEP
     low = LOW + np.array(ours[3]) * STEP
@@ -147,7 +138,6 @@ def larynx():
     for pattern, title in (('cricoid_cartilage', 'Cricoid cartilage'), ('epiglotic_cartilage', 'Epiglottis'), ('arytenoid_cartilage_L|corniculate_cartilage_L', 'left arytenoid cartilage'),
                            ('arytenoid_cartilage_R|corniculate_cartilage_R', 'right arytenoid cartilage')):
         out.append(('larynx', title, place(scene('VH_F_Lung', pattern))))
-    # The vocal folds run from the arytenoids forward to the inside of the thyroid cartilage.
     for side, word in ((1, 'left'), (-1, 'right')):
         back = out[2 if side == 1 else 3][2].reshape(-1, 3)
         foot = back[back[:, 2] < np.quantile(back[:, 2], 0.3)]
@@ -160,7 +150,6 @@ def larynx():
 
 
 def aortic_valve():
-    """Placed at the start of her aorta. The other three valves, which both hearts have, say how it is turned."""
     from bones import together, use
     from solids import LOW, STEP
     middle = lambda n: next(LOW + (np.array(p[3]) + np.array(p[4]) / 2) * STEP for p in solids() if p[1] == n)

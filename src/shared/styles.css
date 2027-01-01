@@ -1,8 +1,8 @@
 :root {
-  /* Everything lies straight on the page. Only the scan's ring and the body's card have an edge. */
   --page: #171717; --raise: #282827; --line: #2E2E2D; --line2: #4A4A48;
   --lift: #363634; --on: rgba(83, 221, 189, .17);
   --ink: #EDEDEB; --ink2: #A6A6A3; --accent: rgb(83, 221, 189); --second: rgb(242, 207, 75);
+  --danger: rgb(238, 155, 98);
   --top: 56px;
   color-scheme: dark;
   font: 14px/1.45 'Geist Variable', system-ui, sans-serif;
@@ -50,8 +50,6 @@ input[type=range]::-moz-range-thumb { width: 11px; height: 11px; border-radius: 
 .segmented input:checked + span { color: var(--ink); font-weight: 500; box-shadow: inset 0 -2px var(--accent); }
 .segmented input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* Outside the panel with the body, and for the views above it, a filled background means it can be pressed, and mint means it is on. Plain text is only there to read.
-   Choices between a few things have a mint line under the chosen one instead: the pages, what to treat, and those among the settings. */
 :is(button:not(.primary), select, .num):not(.body-side *, .toc *, .treat *) { background: var(--raise); border: 1px solid transparent; border-radius: 7px; }
 :is(button:not(.primary), select, .num):not(.body-side *, .toc *, .treat *):hover:not(:disabled) { background: var(--lift); }
 .num:not(.body-side *) { padding: 2px 8px; }
@@ -70,7 +68,6 @@ select:not(.body-side *) { padding: 5px 8px; }
 .hint { color: var(--ink2); font-size: 12px; line-height: 1.4; }
 .bad { color: var(--second); }
 
-/* The page scrolls as one under the header, and the footer comes after a full window of content. */
 html { scroll-padding-top: var(--top); }
 .app { min-height: 100vh; display: flex; flex-direction: column; }
 .top { display: flex; align-items: center; gap: 28px; height: var(--top); padding: 0 20px; flex: none; position: sticky; top: 0; z-index: 30; background: var(--page); }
@@ -108,7 +105,6 @@ section > .hint { margin-top: 6px; }
 .status.error { color: var(--second); min-width: 0; }
 
 .readouts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 8px; flex: none; }
-/* The line keeps a name and its number together. */
 .readouts div { padding-left: 9px; border-left: 2px solid var(--line2); }
 .readouts dt { color: var(--ink2); font-size: 12px; line-height: 1.3; white-space: nowrap; }
 .readouts dd { letter-spacing: -.02em; font-size: 18px; line-height: 1.2; white-space: nowrap; }
@@ -164,8 +160,6 @@ table.data small { display: block; color: var(--ink2); font-size: 12px; }
 .table-wrap { overflow-x: auto; }
 
 
-/* The body and the scan share their rows, so the card and the scanner ring always start and end at the same height. The two sides scroll as one.
-   The card grows with the height of the window, so the panel does too. That keeps the same room beside the body. */
 .lab.bench { --card: clamp(300px, min(56vh, 33vw), 620px); grid-template: auto var(--card) minmax(max-content, 1fr) / clamp(330px, 20vh + 165px, 400px) minmax(0, 1fr); row-gap: 12px; }
 .lab.bench > * { grid-row: 1 / -1; display: grid; grid-template-rows: subgrid; }
 .body-side { padding: 4px 12px 12px; overflow: visible; }
@@ -176,18 +170,14 @@ table.data small { display: block; color: var(--ink2); font-size: 12px; }
 .body-head, .body-rest { padding-inline: 28px; }
 .bench .stage { padding-top: 4px; grid-template-columns: var(--card) 140px minmax(0, 1fr); column-gap: 16px; padding-left: 20px; }
 .bench .toolbar { grid-column: 1 / -1; align-self: end; flex-wrap: wrap; justify-content: start; gap: 10px 22px; padding: 0; }
-/* The moving dot on the ring sticks out by 7 pixels. */
 .bench .stage > .canvas.main { margin: -7px; aspect-ratio: auto; }
-/* The planner has its ring in the same place, or the 3D view. */
 .views { position: relative; display: flex; flex-direction: column; min-height: 0; }
 .views .scene { flex: 1; margin: 0; aspect-ratio: auto; }
-/* The handles of the beams stick out of the ring by 14 pixels. */
 .views .canvas.main { flex: 1; margin: -14px; aspect-ratio: auto; }
 .views .probe { left: auto; right: 6px; }
 .zone { position: absolute; left: 0; right: 0; background: rgba(83, 221, 189, .1); border-block: 1px dashed rgba(83, 221, 189, .55); pointer-events: none; }
 .zone i { position: absolute; width: 14px; height: 14px; margin: -7px; border: 2px solid var(--second); border-radius: 50%; }
 .notice.away { z-index: 1; background: var(--page); border: 1px solid var(--line2); border-radius: 5px; padding: 8px; }
-/* What each shade of the picture beside it stands for. */
 .scale { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
 .scale .canvas { flex: 1; min-height: 0; }
 .results { display: flex; flex-direction: column; margin-right: 20px; }
@@ -210,7 +200,6 @@ table.data small { display: block; color: var(--ink2); font-size: 12px; }
 .controls h2 { margin-bottom: 8px; }
 .choices .presets { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
 .choices .presets button { display: block; width: auto; padding: 5px 13px; }
-/* What is treated matters most, so it is one large line. */
 .treat { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 24px; }
 .treat h2 { margin: 0; font-size: 20px; }
 .treat .presets { gap: 4px 22px; }
@@ -218,10 +207,19 @@ table.data small { display: block; color: var(--ink2); font-size: 12px; }
 .treat .presets button:hover { background: none; color: var(--ink); }
 .treat .presets button[aria-pressed=true] { color: var(--ink); font-weight: 500; box-shadow: inset 0 -2px var(--accent); }
 .treat .hint { flex-basis: 100%; max-width: 62ch; font-size: 14px; }
-/* The treatment planner has two more pictures, beside its choices. */
 .controls:has(> .planes) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 38%); align-content: start; }
-.controls > .planes { display: grid; grid-template-columns: 1fr 1fr; grid-area: 1 / 2 / span 2; min-height: 165px; gap: 12px; padding: 14px 20px 12px 0; }
-.controls > :is(.settings, .shortcuts) { grid-column: 1 / -1; }
+.controls > .planes { display: grid; grid-template-columns: 1fr 1fr; grid-area: 2 / 2 / span 2; min-height: 165px; gap: 12px; padding: 14px 20px 12px 0; }
+.safety h2 { font-size: 17px; }
+.safety b { font-weight: 500; }
+.safety .outcome { color: var(--ink2); }
+.safety ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 28px; margin-top: 12px; }
+.safety .hint { margin: 0; }
+.safe { color: var(--accent); }
+.close { color: var(--second); }
+.over { color: var(--danger); }
+.used { height: 4px; margin: 5px 0 6px; border-radius: 2px; background: var(--line2); }
+.used i { display: block; height: 100%; border-radius: 2px; background: currentColor; }
+.controls > :is(.settings, .shortcuts, .safety) { grid-column: 1 / -1; }
 .controls .shortcuts { margin: 0 20px 8px; padding: 14px 0 12px; border-top: 1px solid var(--line2); }
 .shortcuts h2 { display: inline-block; margin-right: 12px; }
 .shortcuts h2 + .hint { display: inline; }
@@ -238,7 +236,6 @@ table.data small { display: block; color: var(--ink2); font-size: 12px; }
 .info:not(.body-side *) { border-radius: 50%; }
 .info[aria-describedby] { color: var(--accent); }
 .popup { position: fixed; z-index: 40; padding: 10px 12px; border-radius: 8px; background: var(--raise); box-shadow: 0 2px 12px rgba(0, 0, 0, .25); color: var(--ink); font-size: 13px; font-weight: 400; line-height: 1.45; letter-spacing: 0; white-space: normal; }
-/* The arrow, and an unseen strip that lets the pointer cross from the button to the popup. */
 .popup::before { content: ''; position: absolute; left: calc(var(--arrow) - 5px); bottom: -4px; width: 10px; height: 10px; border-radius: 2px; background: var(--raise); rotate: 45deg; }
 .popup::after { content: ''; position: absolute; inset: 100% 0 auto; height: 12px; }
 .popup.under-it::before { bottom: auto; top: -4px; }
@@ -248,7 +245,6 @@ table.data small { display: block; color: var(--ink2); font-size: 12px; }
 .fields.beams { row-gap: 8px; }
 .fields.beams li, .fields.beams li + li { padding: 0; border: 0; }
 .settings .segmented { display: flex; margin: 2px 0; }
-/* The room beside the card is for the scan line, which reaches past both edges. */
 .body-card { position: relative; margin: 0 28px; background: var(--page); border: 1px solid var(--line2); border-radius: 8px; }
 .body-card > .canvas, .body-card > .scene { position: absolute; inset: 0; margin: 0; aspect-ratio: auto; border-radius: 7px; overflow: hidden; }
 .body-card > .segmented { justify-content: center; position: absolute; z-index: 1; left: 10px; right: 10px; bottom: 10px; }
@@ -330,7 +326,6 @@ progress::-moz-progress-bar { background: var(--accent); }
   .results .plot .segmented { gap: 0; }
   .results .plot .segmented span { font-size: 12px; padding-inline: 3px; }
 }
-/* Too narrow for the results beside the scan: they go under it. */
 @media (max-width: 1279px) {
   .lab.bench { grid-template-rows: auto var(--card) auto minmax(max-content, 1fr); }
   .bench .results { grid-area: 3 / 1 / auto / -1; min-height: 420px; }
@@ -366,6 +361,7 @@ progress::-moz-progress-bar { background: var(--accent); }
   .fields, .settings { grid-template-columns: minmax(0, 1fr); }
   .controls:has(> .planes) { display: block; }
   .controls > .planes { padding-left: 20px; }
+  .safety .outcome b { display: block; }
   .views { aspect-ratio: 1; margin: 0 14px; }
   .scale { height: 260px; margin: 0 12px; }
   .results .readouts dt { white-space: normal; }

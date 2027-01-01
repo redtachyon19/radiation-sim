@@ -1,24 +1,15 @@
 import { DoubleSide, MeshPhysicalMaterial, RepeatWrapping, SRGBColorSpace, ShaderChunk, TextureLoader, Vector2, type Texture, type WebGLRenderer } from 'three';
 import type { Sex } from '../model/anatomy.ts';
 
-/**
- * Materials for skin, eyes and hair. The woman's come from the Panam Palmer model by Kenjjoo (@KenjjooNSFW), used with permission.
- * The man's come from the Jason Duval model.
- */
 const FILES = import.meta.glob<string>('../data/*/textures/*.webp', { eager: true, query: '?url', import: 'default' });
 const urlOf = (sex: Sex, name: string) => FILES[`../data/${sex}/textures/${name}.webp`];
 
-/** Shares of red, green and blue light that the skin keeps. It deepens the models' own colors to a warm brown, the same for both bodies. */
 const TONE = [0.77, 0.76, 0.76] as const;
 
 const SKIN = new Set(['head', 'torso', 'legs', 'arms', 'groin']);
 const HAIR = new Set(['hair', 'strands', 'brows', 'lashes']);
 export const isStrands = (texture: string | null) => !!texture && HAIR.has(texture);
 
-/**
- * Light enters skin and leaves it a little further on, red light furthest. So the edge of a shadow on skin is soft and reddish,
- * and skin without this looks like plastic. Here the light wraps past the edge by a different amount for each color.
- */
 const SOFT_LIGHT = ShaderChunk.lights_physical_pars_fragment.replace(
   'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );',
   `vec3 wrap = vec3( 0.24, 0.16, 0.13 );
@@ -27,7 +18,6 @@ const SOFT_LIGHT = ShaderChunk.lights_physical_pars_fragment.replace(
 );
 if (SOFT_LIGHT === ShaderChunk.lights_physical_pars_fragment) throw new Error('three.js changed its lighting code, so the soft skin light no longer applies');
 
-/** Where a shadow falls on skin its edge glows red for the same reason. */
 const SOFT_SHADOW = ShaderChunk.lights_fragment_begin.replace(
   /directLight\.color \*= (\( directLight\.visible && receiveShadow \) \? getShadow\( directionalShadowMap.*: 1\.0);/,
   'directLight.color *= pow( vec3( $1 ), vec3( 0.94, 1.0, 1.02 ) );',
@@ -37,7 +27,6 @@ if (SOFT_SHADOW === ShaderChunk.lights_fragment_begin) throw new Error('three.js
 export type Sweat = 'dry' | 'light' | 'wet';
 const SWEAT: Record<Sweat, number> = { dry: 0, light: 0.45, wet: 1 };
 
-/** Drops tilt the surface, which is what makes each one catch the light. The tilt comes from how the height changes between pixels. */
 const DROPS = `
 uniform sampler2D sweatMap;
 uniform float sweat;
@@ -76,7 +65,6 @@ export function texturedMaterial(sex: Sex, texture: string, renderer: WebGLRende
     material.roughnessMap = load('rough');
     material.roughness = 1;
     material.specularIntensity = 0.85;
-    // Skin shines twice: broadly from its rough surface, and more sharply from the thin film of oil on it.
     material.clearcoat = 0.22;
     material.clearcoatRoughness = 0.36;
     material.clearcoatNormalMap = material.normalMap;
@@ -111,7 +99,6 @@ export function texturedMaterial(sex: Sex, texture: string, renderer: WebGLRende
     material.specularIntensity = long ? 0.4 : 0;
     material.specularColor.set('#c9a284');
     material.envMapIntensity = 0.25;
-    // Smooths the cut edge of each strand with the same samples that smooth the edges of the body.
     material.alphaToCoverage = true;
     material.userData.cut = long ? 0.3 : 0.8;
     material.alphaTest = material.userData.cut;
@@ -122,7 +109,6 @@ export function texturedMaterial(sex: Sex, texture: string, renderer: WebGLRende
     material.clearcoatRoughness = 0.05;
     material.envMapIntensity = 0.2;
   } else if (texture.startsWith('section')) {
-    // The cut ends of the man's pelvis.
     material.roughness = 0.55;
     material.envMapIntensity = 0.2;
   } else if (texture === 'curls') {
@@ -136,7 +122,6 @@ export function texturedMaterial(sex: Sex, texture: string, renderer: WebGLRende
   return material;
 }
 
-/** The thin, half see-through edges of the strands, blended over the solid part that the first pass draws. */
 export function wispyMaterial(solid: MeshPhysicalMaterial): MeshPhysicalMaterial {
   const wisps = solid.clone();
   wisps.alphaToCoverage = false;

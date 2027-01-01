@@ -16,7 +16,6 @@ const GRAPHS: Record<Graph, { tab: string; title: string }> = {
   energies: { tab: 'Energies', title: 'X-ray energies, before and after the body' },
   detector: { tab: 'Detector', title: 'X-rays counted at one angle' },
 };
-/** Air is left out, or it would dwarf everything else. */
 const BINS = { from: -950, to: 1600, width: 10 };
 const TISSUE_NAMES: Partial<Record<MaterialName, string>> = { soft: 'other soft tissue', spongiosa: 'spongy bone' };
 
@@ -84,7 +83,6 @@ export function Results({ scan, normal, settings, contrast, row }: { scan: ScanM
     energies: result ? `Weak X-rays are absorbed first, so the average rises from ${result.meanKev.toFixed(0)} to ${result.beam.meanAfter.toFixed(0)} keV.` : 'Appears when the scan is complete.',
     detector: 'The dip is the shadow of the body. Each number on the scale is ten times the one below.',
   };
-  /** A value of this scan, and the same value of a normal scan if that differs. */
   const versus = (unit: string, of: (r: Pick<NormalMessage['normal'], 'quality' | 'grain' | 'fewestPhotons' | 'meanKev'>) => string): [string, string, string?] => {
     const [here, there] = [result ? of(result) : '–', result && normal ? of(normal) : null];
     return [here, unit, there === null || there === here ? undefined : `normal ${there}`];

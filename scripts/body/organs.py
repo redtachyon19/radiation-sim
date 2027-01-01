@@ -1,4 +1,3 @@
-"""Puts the organs into her. They fitted the source's skeleton, so they move with the bones around them, by the same map as the muscles."""
 import re
 from functools import lru_cache
 
@@ -11,13 +10,11 @@ import flesh
 from female import smooth
 
 HEAD = r'pituitary|pineal|optic'
-# The middle of her brain. It is a little small for her, and this is as far as it can grow inside her skull.
 BRAIN = np.array([-0.5, -108.0, 1505.0])
 
 
 @lru_cache
 def nipple():
-    """The tip of her left nipple. The painted skin is darkest around it, and there it is the point furthest forward."""
     import panam
     from PIL import Image
     Image.MAX_IMAGE_PIXELS = None
@@ -37,7 +34,6 @@ def nipple():
 
 @lru_cache
 def field():
-    """The map of the muscles, evened out: an organ does not follow every single rib."""
     kept = np.load(flesh.SAVED)
     return flesh.soften(kept['field'], kept['inside'], 2.5).astype(np.float32)
 
@@ -48,7 +44,6 @@ def skull_base():
 
 
 def prepare():
-    """Everything that all parts share, worked out once before the work is divided."""
     import female
     import glands
     flesh.prepare()
@@ -64,7 +59,6 @@ def carried(points):
 
 
 def in_head(points):
-    """Inside the skull everything moves with the skull. Below it, this passes into the movement of the neck."""
     up = smooth(skull_base() - 18, skull_base() + 4, points[:, 2])[:, None]
     return up * bones.skull(points) + (1 - up) * carried(points)
 
@@ -80,7 +74,6 @@ def fit(name, kind, points):
     if kind in ('lungs', 'heart', 'liver', 'spleen', 'kidneys', 'stomach', 'trachea', 'esophagus', 'bowel', 'rectum', 'bladder', 'arteries', 'veins', 'muscle'):
         points = flesh.off_bone(points, own)
     if kind in ('arteries', 'veins'):
-        # The vessels of the thigh run between its muscles, so they move out with them.
         import groin
         import hips
         points = groin.close(hips.fill(points))
@@ -89,7 +82,6 @@ def fit(name, kind, points):
 
 @lru_cache
 def chest():
-    """How far forward her skin and the muscles of her chest reach, on a grid of 2 mm."""
     import truth
     from parts import raw, source_parts
     mask, low = truth.part([-200, -270, 1080], [200, -40, 1360])
@@ -103,24 +95,20 @@ def chest():
     np.minimum.at(wall, (i[good], k[good]), points[good, 1])
     fill = lambda v, bad: v[tuple(ndi.distance_transform_edt(bad, return_distances=False, return_indices=True))]
     wall = fill(wall, np.isinf(wall))
-    # Between the points that were sampled, the front of the muscle still counts.
     wall = ndi.gaussian_filter(ndi.minimum_filter(ndi.median_filter(wall, 5), (9, 5)), (2, 1))
     return ndi.gaussian_filter(fill(skin, np.isnan(skin)), (1, 0.5)), wall, low
 
 
 def around(values, angle):
-    """Reads values that are given for evenly spaced directions."""
     n = len(values)
     return np.interp((angle + np.pi) / (2 * np.pi) * n, np.arange(-1, n + 2), np.concatenate([values[-1:], values, values[:2]]))
 
 
 def base(z):
-    """How far back the breast goes at each height. At the side the ribs curve away behind it, so there it ends before the muscle: at the crease where it meets the flank."""
     return nipple()[1] + 46 + 0.35 * np.clip(np.asarray(z) - 1120, 0, 90)
 
 
 def spot(out, up):
-    """The skin and the chest muscle at a place given from the nipple. Both glands get the same shape, so the side with less room counts."""
     skin, wall, low = chest()
     row = (nipple()[2] + up - low[2]) / 2 - 0.5
     look = lambda v: [ndi.map_coordinates(v, [side * (nipple()[0] + out) - low[0] - 0.5, row], order=1, mode='nearest') for side in (1, -1)]
@@ -129,7 +117,6 @@ def spot(out, up):
 
 @lru_cache
 def reach():
-    """How far from the nipple the gland can extend in each direction: up to where the breast gets thin."""
     directions = np.linspace(-np.pi, np.pi, 72, endpoint=False)
     r = np.arange(8, 90.0)
     skin, wall = (v.reshape(72, -1) for v in spot(np.outer(np.cos(directions), r).ravel(), np.outer(np.sin(directions), r).ravel()))

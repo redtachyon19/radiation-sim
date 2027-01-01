@@ -5,7 +5,6 @@ export const TABS = [
 ] as const;
 export type TabId = (typeof TABS)[number]['id'];
 
-/** The CT scanner is the home screen, so every unknown address leads there. */
 export function parseRoute(hash: string): { tab: TabId; page: string } {
   const [id, page] = hash.replace(/^#\/?/, '').split('/');
   const tab = TABS.find((t) => t.id === id) ?? TABS[0];

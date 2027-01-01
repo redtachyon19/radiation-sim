@@ -3,7 +3,6 @@ import os
 import sys
 from multiprocessing import get_context
 
-# Apple's math library locks up in divided work when it uses several threads.
 os.environ.setdefault('VECLIB_MAXIMUM_THREADS', '1')
 
 import numba as nb
@@ -16,7 +15,6 @@ LOW = np.array([-340.0, -274.0, -18.0])
 STEP = np.array([1.0, 1.0, 2.0])
 SHAPE = (680, 328, 880)
 if SEX == 'male':
-    # Room in front of him for a long resting shape.
     LOW, SHAPE = LOW - [0, 130, 0], (680, 458, 880)
 
 
@@ -78,14 +76,12 @@ if __name__ == '__main__':
         place.depth(False, True)
     wanted = [p for p in load_parts() if p[2] not in ('hair', 'omit')]
     if '--extra' in sys.argv:
-        # Only the parts from extra.py are new.
         solids = [p for p in pickle.load(open(CACHE / 'solids.pkl', 'rb')) if not p[0].startswith('extra')]
     else:
         with Pool(5) as pool:
             solids = pool.map(convert, [p for p in wanted if not str(p[0]).startswith('extra')], chunksize=8)
         pickle.dump(solids, open(CACHE / 'solids.pkl', 'wb'))
         if SEX == 'female':
-            # These find their way between everything else, so they come last.
             import extra
             extra.build()
             wanted = load_parts()

@@ -18,7 +18,7 @@
 | **keV, MeV** | Units of energy for one particle. 1 MeV is 1000 keV |
 | **kV, MV** | The voltage that makes an X-ray beam. Imaging uses kV, treatment uses MV |
 | **Kernel** | A rule for how energy spreads out from the point where it was released |
-| **mAs** | Tube current times time, which sets how many X-rays are used |
+| **mAs** | Tube current times time, also called exposure. It sets how many X-rays are used, so the patient's dose rises and falls with it |
 | **Monte Carlo** | Finding an answer by simulating many random events |
 | **Phantom** | A stand-in for a patient. Here, the digital body |
 | **Photon** | A particle of light. X-rays are high-energy photons |

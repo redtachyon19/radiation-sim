@@ -1,6 +1,5 @@
 import type { MeshStandardMaterial } from 'three';
 
-/** Draws fat as small soft lobules with thin paler tissue between them. */
 export function drawLobules(m: MeshStandardMaterial): void {
   m.customProgramCacheKey = () => 'lobules';
   m.onBeforeCompile = (shader) => {
@@ -11,7 +10,6 @@ export function drawLobules(m: MeshStandardMaterial): void {
       .replace('#include <common>', `#include <common>
 varying vec3 vSpot;
 vec3 lobuleHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
-// How far a spot is from the edge of its lobule, and a random shade for that lobule.
 vec2 lobule(vec3 p) {
   vec3 cell = floor(p), f = fract(p);
   float first = 9.0, second = 9.0, shade = 0.0;
@@ -26,7 +24,6 @@ vec2 lobule(vec3 p) {
       .replace('#include <color_fragment>', `#include <color_fragment>
 vec3 lobulePlace = vSpot * 1.5;
 vec2 lump = lobule(lobulePlace);
-// Fades the pattern out before it gets finer than the pixels.
 float lumpClear = 1.0 - smoothstep(0.25, 0.8, length(fwidth(lobulePlace)));
 float lumpBody = smoothstep(0.0, 0.32, lump.x);
 diffuseColor.rgb *= 1.0 + (lump.y - 0.5) * 0.16 * lumpClear;

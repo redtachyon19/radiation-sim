@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { caseById } from '../model/cases.ts';
 import type { AssessReply, AssessRequest, BatchReply, BatchRequest, PlanReply, PlanRequest } from './protocol.ts';
 
 export const TARGET_NOISE = 3;
@@ -53,7 +52,7 @@ export function useTreatment(request: Omit<PlanRequest, 'id'>) {
     if (!plan) return;
     stop();
     const mine = ++run.current;
-    const { modality, beams, margins, sex, case: id, pelvis, titanium } = plan.request;
+    const { modality, beams, margins, total, sex, case: id, pelvis, titanium } = plan.request;
     const choice = { sex, case: id, pelvis, titanium };
     const length = plan.dose.length;
     const sum = new Float64Array(length);
@@ -61,7 +60,7 @@ export function useTreatment(request: Omit<PlanRequest, 'id'>) {
     let batches = 0;
     let seed = 0;
     const lit = plan.factors.filter((f) => f > 0).length;
-    const high = Uint32Array.from([...plan.dose.keys()].filter((v) => plan.dose[v] > 0.5 * caseById(sex, id).prescription));
+    const high = Uint32Array.from([...plan.dose.keys()].filter((v) => plan.dose[v] > 0.5 * total));
     setMonteCarlo({ ...IDLE, running: true });
     const next = (w: Worker) => w.postMessage({
       run: mine, ...choice, modality, beams: beams[modality], margin: margins[modality], factors: plan.factors, histories: HISTORIES[modality], seed: ++seed,
@@ -88,7 +87,7 @@ export function useTreatment(request: Omit<PlanRequest, 'id'>) {
         if (finished) {
           pool.current.forEach((p) => p.terminate());
           pool.current = [];
-          worker.current?.postMessage({ kind: 'assess', id: mine, monteCarlo: mean, fast: plan.dose, ...choice } satisfies AssessRequest);
+          worker.current?.postMessage({ kind: 'assess', id: mine, total, monteCarlo: mean, fast: plan.dose, ...choice } satisfies AssessRequest);
         } else next(w);
       };
       next(w);

@@ -1,4 +1,3 @@
-"""Reads the Panam Palmer model by Kenjjoo (@KenjjooNSFW), used with permission. Run inside Blender: see docs/body.md."""
 import sys
 
 import bpy

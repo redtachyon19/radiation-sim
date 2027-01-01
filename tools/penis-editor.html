@@ -71,12 +71,10 @@ const [skin, saved] = await Promise.all([get('/.cache/editor/resting-skin.json')
 });
 const NAMES = { small: 'Small', normal: 'Normal', large: 'Large' };
 saved.look = { ...skin.look, ...saved.look };
-// Lowest, highest and step of each slider. Length, girth and hair are in cm, scale is in percent. Angles are degrees below level: 0 is level, 90 is straight down.
 const RANGE = {
   length: [2, 30, 0.1], girth: [2, 30, 0.1], scale: [10, 200, 1], base: [0.2, 3, 0.01], tip: [0.3, 2, 0.01],
   curveDown: [-100, 100, 1], curveLength: [1, 7, 0.1], partAngle: [-100, 110, 1], hairHighest: [0, 20, 0.5], hairWidth: [0, 20, 0.5],
 };
-// The bend grows evenly over the first `length` parts and then stays the same to the tip. The buttons set the angles of the seven parts, from base to tip.
 const CURVE = {
   length: 4,
   curvedButton: { small: [20, 40, 60, 80, 80, 80, 80], normal: [20, 40, 60, 80, 80, 80, 80], large: [10, 25, 45, 65, 75, 75, 75] },
@@ -90,7 +88,6 @@ let size = state.use;
 const count = skin.points.length / 3;
 const shaft = Array.from({ length: count }, (_, i) => skin.share.slice(i * 7, i * 7 + 7).reduce((a, b) => a + b, 0));
 
-/** The same sums as `rest` in scripts/body/resting.py. Works in mm of the model. */
 function rest(s) {
   const { line, cm } = skin;
   const p = Float64Array.from(skin.points);
@@ -140,7 +137,6 @@ const geometry = new THREE.BufferGeometry();
 const place = new Float32Array(count * 3);
 geometry.setAttribute('position', new THREE.BufferAttribute(place, 3));
 geometry.setIndex(skin.triangles);
-// Plain clay, so that only the shape is judged.
 const clay = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: '#b9a99c', roughness: 0.8, side: THREE.DoubleSide }));
 scene.add(clay);
 
@@ -161,7 +157,6 @@ const dressed = Object.entries(skin.parts).map(([part, { source, uv, triangles }
   const groin = part === 'groin';
   const material = new THREE.MeshStandardMaterial({ map: picture(groin ? 'groin-light' : `${part}-color`), normalMap: picture(`${part}-relief`), roughness: 0.6, side: THREE.DoubleSide });
   const own = { ...tint, hairMap: { value: picture(`${part}-hair`) }, darkMap: { value: groin ? picture('groin-dark') : null } };
-  // The same mixing as `textures` in scripts/body/jason.py, which works on the stored colors.
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, own);
     shader.fragmentShader = `uniform float tone, painted;\nuniform vec3 hairColor;\nuniform sampler2D hairMap, darkMap;\n${shader.fragmentShader}`.replace('#include <map_fragment>', `
@@ -176,7 +171,6 @@ const dressed = Object.entries(skin.parts).map(([part, { source, uv, triangles }
   return { mesh, source };
 });
 
-// Every strand has 8 points: four pairs from the root to the end.
 const strands = skin.roots.length;
 const hairPlace = new Float32Array(strands * 24);
 const hairShape = new THREE.BufferGeometry();
@@ -185,7 +179,6 @@ const hair = new THREE.Mesh(hairShape, new THREE.MeshStandardMaterial({ roughnes
 hair.frustumCulled = false;
 scene.add(hair);
 
-/** The same sums as `curls` in scripts/body/resting.py. `moved` is the skin from `rest`. Gives the strands that stay. */
 function curls(moved, l) {
   const { cm, curls: p, roots, line } = skin;
   const stay = [];
@@ -224,7 +217,6 @@ new ResizeObserver(([{ contentRect: r }]) => {
   draw();
 }).observe(document.querySelector('main'));
 
-/** How far the hanging part sinks into the scrotum, in mm. Below 0 is a gap. */
 const still = [...Array(count).keys()].filter((i) => shaft[i] < 0.01 && Math.abs(skin.points[i * 3]) < 25 && skin.points[i * 3 + 2] < skin.line[0][2] + 4 && skin.points[i * 3 + 2] > skin.line[0][2] - 100);
 function sunk() {
   let worst = -Infinity;
@@ -290,7 +282,6 @@ const press = (box, items, chosen, pick) => box.replaceChildren(...items.map(([i
   return b;
 }));
 
-// The hair as the model has it, and four ways to trim it.
 const STYLES = {
   'As in the model': skin.look,
   None: { painted: 0, amount: 0, long: 1, high: 20, wide: 20 },
@@ -320,14 +311,12 @@ function looks() {
   el('color').oninput = (e) => { l.color = e.target.value; el('status').textContent = 'Not saved yet'; shape(); };
 }
 
-/** The bend grows evenly along the curve and then stays the same to the tip. `own` is what each part was set apart from that, and it stays when the whole curve moves. */
 const even = (c, k) => Math.round(c.down * Math.min(1, (k + 1) / c.reach));
 const bent = (c) => c.own.map((d, k) => Math.min(RANGE.partAngle[1], Math.max(RANGE.partAngle[0], even(c, k) + d)));
 const curves = {};
 function curveOf(s) {
   const known = curves[size];
   if (known && bent(known).every((a, k) => a === s.angles[k])) return known;
-  // The angles came from somewhere else, such as a button or the saved file.
   const down = s.angles[6];
   const c = { down, reach: down ? Math.max(1, s.angles.findIndex((a) => a >= down) + 1) : CURVE.length };
   c.own = s.angles.map((a, k) => a - even(c, k));

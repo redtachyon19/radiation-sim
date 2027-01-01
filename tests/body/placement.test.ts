@@ -48,7 +48,6 @@ it.each([0, 1])('aligns the five distal vessels with the male CT grid at pose %i
       const l = cuts.get(k)!;
       const v = Math.floor((y-l.y0)/l.d)*l.nx + Math.floor((x-l.x0)/l.d);
       if (l.organ[v] !== OUTSIDE && l.organ[v] !== undefined) inside++;
-      // The radius is comparable to one voxel. Check adjacent cells too.
       if ([0,1,-1,l.nx,-l.nx].some(d => l.organ[v+d] === organIndex(piece.organ))) matched++;
     }
     expect(inside * 3 / points.length, piece.title).toBeGreaterThan(.99);

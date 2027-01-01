@@ -1,9 +1,3 @@
-"""The last step for the 3D view: nothing that lies under the skin may show through it.
-
-Earlier steps fit each part under the skin, but afterward it is smoothed and made of fewer triangles, which can put a corner or the middle of a triangle outside.
-This checks the finished files against the skin that the app draws, and moves what is too close. It only moves points, so it can run again at any time.
-
-    SEX=female python3 under.py    or SEX=male"""
 import gzip
 import json
 import os
@@ -19,16 +13,13 @@ from scipy import ndimage as ndi
 from parts import SEX
 
 OUT = Path(__file__).resolve().parents[2] / 'src/body/data' / SEX
-# How deep each kind of part lies at least, in cm. Bones and most organs keep their shape, so they are not moved. The rectum ends right at the skin.
 DEEP = {'muscles': {'muscle': 0.18}, 'fat': {'fat': 0.15}, 'vessels': {'arteries': 0.12, 'veins': 0.12, 'nerves': 0.12, 'lymph': 0.12}, 'skeleton': {'ligaments': 0.15}, 'organs': {'rectum': 0.03}}
-PAD = 1.2  # how far around a box the skin still counts, in cm
-# Spots on a triangle that are checked, as shares of its three corners.
+PAD = 1.2
 SPOTS = np.array([(a, b, 6 - a - b) for a in range(7) for b in range(7 - a)]) / 6
 
 
 @numba.njit(cache=True)
 def winding(corners, low, step, shape):
-    """How many times the skin goes around each cell, counted along the second axis. Skin that overlaps itself, as in the armpits, counts twice and stays inside."""
     turns = np.zeros(shape, np.int8)
     for t in range(len(corners)):
         a, b, c = corners[t, 0], corners[t, 1], corners[t, 2]
@@ -55,7 +46,6 @@ def winding(corners, low, step, shape):
 
 
 def inside(skin, low, high, step):
-    """Which cells of a box a surface goes around. The surface can have holes, such as the skin at the eyes and the mouth, so it is asked along all three axes, and two of them decide."""
     shape = np.ceil((high - low) / step).astype(int)
     votes = np.zeros(shape, np.int8)
     for axis in range(3):
@@ -68,7 +58,6 @@ def inside(skin, low, high, step):
 
 
 def depth(skin, low, high, step):
-    """How deep each cell of a box lies under the skin."""
     under = inside(skin, low, high, step)
     away = ndi.distance_transform_edt(under, sampling=step) - ndi.distance_transform_edt(~under, sampling=step)
     return ndi.gaussian_filter(away.astype(np.float32), 0.6)
@@ -90,19 +79,16 @@ def skin():
 
 
 def settle(job):
-    """The new places of the parts' points in one box."""
     low, high, step, parts = job
     field = depth(SURFACE, low - PAD, high + PAD, step)
     slope = np.gradient(field, step)
     look = lambda f, p: ndi.map_coordinates(f, ((p - low + PAD) / step - 0.5).T, order=1, mode='nearest')
     out = []
     for points, faces, least in parts:
-        # Points in the same place stay together.
         places, index = np.unique(np.round(points, 4), axis=0, return_inverse=True)
         index = index.ravel()
         faces = index[faces]
         mine = ((places >= low) & (places < high)).all(1)
-        # Triangles with a corner in this box. Their other corners may lie outside, where the next box moves them.
         faces = faces[mine[faces].any(1) & ((places[faces] > low - PAD + 2 * step) & (places[faces] < high + PAD - 2 * step)).all((1, 2))]
         middle = np.abs(places[:, 0]) < 0.004
         now = places.copy()
@@ -111,10 +97,8 @@ def settle(job):
         used |= mine
         at = np.flatnonzero(used & ((places > low - PAD) & (places < high + PAD)).all(1))
         first = look(field, places[at])
-        # Those that lay furthest out stay closest to the skin, so layers keep their order.
         goal = np.where(first < least, least * (0.6 + 0.4 * np.exp(np.minimum(0, first - least) / least)), -9)
 
-        # Where the skin has thin folds there may be no room at all, so no point goes much farther than it lay outside.
         most = np.full(len(places), 0.2)
         most[at] += 1.4 * np.maximum(0, goal - first)
 
@@ -152,7 +136,6 @@ def settle(job):
 
 
 def boxes(low, high):
-    """The groin has thin folds, so it gets small cells. The rest is cut into slabs."""
     groin = np.array([-10, -8, 84.0]), np.array([10, 11, 99.0])
     edges = np.linspace(low[2] - 0.5, high[2] + 0.5, max(3, int((high[2] - low[2]) / 16) + 1))
     return [(np.array([low[0] - 0.5, low[1] - 0.5, a]), np.array([high[0] + 0.5, high[1] + 0.5, b]), 0.1) for a, b in zip(edges[:-1], edges[1:])], (*groin, 0.05)
@@ -170,7 +153,6 @@ def main():
     slabs, groin = boxes(SURFACE.min((0, 1)), SURFACE.max((0, 1)))
     given = [p[3].copy() for p in parts]
     places = [p[3].copy() for p in parts]
-    # The groin comes last, so that its fine cells have the final say. In its folds a second round takes what the first one leaves.
     for stage in (slabs, [groin], [groin]):
         jobs, owners = [], []
         for low, high, step in stage:

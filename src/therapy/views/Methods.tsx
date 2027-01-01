@@ -5,7 +5,7 @@ import { caseById, type CaseId } from '../model/cases.ts';
 
 export function Methods() {
   return (
-    <MethodsPage title="How the treatment simulator works" sections={[['idea', 'The idea'], ['photons', 'Photons, fast'], ['protons', 'Protons, fast'], ['montecarlo', 'Monte Carlo'], ['reading', 'Reading a plan'], ['check', 'Accuracy'], ['limits', 'Limits']]}>
+    <MethodsPage title="How the treatment simulator works" sections={[['idea', 'The idea'], ['photons', 'Photons, fast'], ['protons', 'Protons, fast'], ['montecarlo', 'Monte Carlo'], ['reading', 'Reading a plan'], ['harm', 'Harm'], ['check', 'Accuracy'], ['limits', 'Limits']]}>
       <h2 id="idea">The idea</h2>
       <p>Radiation damages cells. One beam strong enough to kill a tumor would also harm everything in its path, so treatments cross several beams at the tumor. Dose is measured in gray (Gy): one joule absorbed per kilogram.</p>
       <h2 id="photons">Photons, fast</h2>
@@ -22,11 +22,14 @@ export function Methods() {
       <p>This engine takes no shortcuts with geometry. It follows millions of particles one at a time and rolls dice for each event: how far a photon travels, whether it scatters, is absorbed or makes an electron pair, and which way everything flies off. The answer is noisy at first and settles as more particles are added. It runs on several processor cores until the noise is under 3%.</p>
       <h2 id="reading">Reading a plan</h2>
       <ul>
-        <li><b>Prescription:</b> the dose the target should get on average. Every plan is scaled to it.</li>
+        <li><b>Prescription:</b> the dose the target needs on average. <i>Total dose</i> starts there, and every plan is scaled to it.</li>
         <li><b>95% of target gets:</b> close to the prescription means no part of the tumor is missed.</li>
         <li><b>Outside target:</b> dose added up over all healthy tissue. Lower is better.</li>
         <li><b>Dose across each organ:</b> the target's line should stay high and then drop sharply. Every other line should fall early.</li>
       </ul>
+      <h2 id="harm">Harm</h2>
+      <p>Each organ is held against the limit hospitals plan with. Some limits are for the highest dose, because one damaged spot is enough, as in the spinal cord. Others are for the average or for how much of the organ gets a dose, because the rest can make up for the damage, as in the lungs.</p>
+      <p>The limits assume about 2 Gy a day. Over a limit, harm is more likely but not certain. Under it, some risk remains. The breast has no limit that is widely agreed on. All limits and their sources are in the <a href="https://github.com/redtachyon19/radiation-sim/blob/main/docs/therapy.md#what-this-does-to-the-patient">documentation</a>.</p>
       <h2 id="check">Accuracy</h2>
       <p>Points agree when the two engines are within 3% of the prescription or 3 mm. Noise is that of the Monte Carlo result.</p>
       <Table head={['Case', 'Points that agree', 'Engine difference', 'Noise']} rows={results.cases.map((c) => [
@@ -39,7 +42,7 @@ export function Methods() {
         <li>All beams lie in one plane and have one strength across their width.</li>
         <li>The photon beam is a typical 6 MV mix of energies, not a copy of one machine. Stray electrons from the machine are left out, so skin dose reads low.</li>
         <li>Protons that hit a nucleus are treated simply: 60% of their energy stays there and the rest leaves.</li>
-        <li>It shows dose only. It does not predict cure or side effects.</li>
+        <li>It holds doses against limits, which shows where harm becomes more likely. It cannot say whether one person is cured or harmed.</li>
       </ul>
     </MethodsPage>
   );

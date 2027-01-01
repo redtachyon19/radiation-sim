@@ -1,8 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
-const POPUP = { width: 260, /** Between the button and the popup. */ gap: 10, /** Kept free at the edge of the window. */ edge: 10, /** Room it needs above the button. */ room: 170 };
+const POPUP = { width: 260, gap: 10, edge: 10, room: 170 };
 
-/** A small button that explains the control beside it in a popup, while the pointer or the keyboard is on it. A tap opens it too. */
 export function Info({ about, children }: { about: string; children: ReactNode }) {
   const id = useId();
   const host = useRef<HTMLSpanElement>(null);
@@ -13,7 +12,6 @@ export function Info({ about, children }: { about: string; children: ReactNode }
     const middle = b.left + b.width / 2;
     const width = Math.min(POPUP.width, innerWidth - 2 * POPUP.edge);
     const left = Math.max(POPUP.edge, Math.min(innerWidth - POPUP.edge - width, middle - width / 2));
-    // Fixed to the window, so that no scrolling panel cuts it off.
     setPlace({ width, left, '--arrow': `${middle - left}px`, ...(b.top > POPUP.room ? { bottom: innerHeight - b.top + POPUP.gap } : { top: b.bottom + POPUP.gap }) });
   };
   const shown = place !== null;
@@ -35,7 +33,7 @@ export function Info({ about, children }: { about: string; children: ReactNode }
 }
 
 export function NumberField(p: {
-  label: string; hint?: ReactNode; /** Like a hint, but in a popup. */ info?: ReactNode; /** The usual value, shown when this one differs. */ usual?: number; value: number; min: number; max: number; step: number; onChange: (x: number) => void; disabled?: boolean;
+  label: string; hint?: ReactNode; info?: ReactNode; usual?: number; value: number; min: number; max: number; step: number; onChange: (x: number) => void; disabled?: boolean;
 }) {
   const id = useId();
   const digits = Math.max(0, -Math.floor(Math.log10(p.step) + 1e-9));
@@ -68,7 +66,7 @@ export function NumberField(p: {
 }
 
 export function Segmented<T extends string>(p: {
-  label: string; /** Writes the label in front, for a choice that is not clear without it. */ named?: boolean; value: T; /** Each is a value, its name and, if it has one, a symbol. */ options: readonly (readonly [T, string, string?])[]; onChange: (v: T) => void;
+  label: string; named?: boolean; value: T; options: readonly (readonly [T, string, string?])[]; onChange: (v: T) => void;
 }) {
   const name = useId();
   const choice = (
@@ -116,7 +114,6 @@ export function PresetList<T extends string>({ items, value, onPick }: {
   );
 }
 
-/** Goes under the settings: a preset is nothing new, it only fills them in. */
 export function Presets<T extends string>(p: Parameters<typeof PresetList<T>>[0]) {
   return (
     <section className="choices shortcuts">
@@ -127,7 +124,6 @@ export function Presets<T extends string>(p: Parameters<typeof PresetList<T>>[0]
   );
 }
 
-/** Each item is a name, a value, its unit, and a value to compare it with. */
 export function Readouts({ items }: { items: readonly (readonly [string, string, string?, string?])[] }) {
   return <dl className="readouts">{items.map(([k, v, unit, other]) => <div key={k}><dt>{k}</dt><dd>{v}{unit && <small> {unit}</small>}{other && <small className="other"> {other}</small>}</dd></div>)}</dl>;
 }

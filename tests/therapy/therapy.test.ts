@@ -5,6 +5,9 @@ import { WATER, materialIndex } from '../../src/body/model/materials.ts';
 import { mulberry32 } from '../../src/shared/random.ts';
 import { SPECTRUM_6MV, beamFrame, squareAperture, waterAttenuation } from '../../src/therapy/model/beam.ts';
 import { CASES, buildPatient } from '../../src/therapy/model/cases.ts';
+import { LIMITS, checkLimit, coverage } from '../../src/therapy/model/limits.ts';
+import { ORGAN_IDS, organIndex } from '../../src/body/model/organs.ts';
+import { voxelize } from '../../src/body/model/voxels.ts';
 import { planFor } from '../../src/therapy/model/presets.ts';
 import { createTransport, scatteredPhoton } from '../../src/therapy/model/montecarlo.ts';
 import { DEFAULT_MARGIN, beamFactors, combine, compareDoses, fastDose, meanOver, monteCarloDose, prepareBeam, summarize } from '../../src/therapy/model/plan.ts';
@@ -139,5 +142,49 @@ describe('presets', () => {
   it('metal hips shade the target, for photons and protons', () => {
     const metal = lows(titaniumSkeleton(pelvis), 'standard');
     for (const m of ['photon', 'proton'] as const) expect(metal[m].low).toBeLessThan(standard[m].low - 3);
+  });
+});
+
+describe('harm to organs', () => {
+  const even = (gray: number, n = 1000) => new Float32Array(n).fill(gray);
+  it('compares the highest dose, the average or the share, whichever the limit is for', () => {
+    expect(checkLimit('cord', even(49), 49, 1)!.verdict).toBe('close');
+    expect(checkLimit('cord', even(20), 51, 1)!.verdict).toBe('over');
+    expect(checkLimit('testes', even(1), 9, 1)).toMatchObject({ verdict: 'safe', used: 0.5 });
+    const rectum = Float32Array.from({ length: 1000 }, (_, i) => (i < 550 ? 0 : 51));
+    expect(checkLimit('rectum', rectum, 51, 1)!.used).toBeCloseTo(0.9, 5);
+    expect(checkLimit('bowel', even(46, 200), 46, 1)!.verdict).toBe('over');
+    expect(checkLimit('bowel', even(46, 200), 46, 0.5)!.verdict).toBe('safe');
+    expect(checkLimit('breasts', even(99), 99, 1)).toBeNull();
+  });
+  it('counts the part of an organ that the plan leaves out', () => {
+    expect(checkLimit('lungs', even(30, 1000), 30, 1)!.used).toBeCloseTo(Math.max(30 * 1000 / 2551 / 20, 100 * 1000 / 2551 / 30), 5);
+  });
+  it('knows the size of the whole organs in the body', () => {
+    const { organ } = voxelize({ anatomy: woman }, { nx: 60, ny: 40, nz: 225, d: 0.8, x0: -24, y0: -16, z0: 0 });
+    for (const id of ORGAN_IDS) {
+      const whole = LIMITS[id]?.whole;
+      if (whole) expect(organ.reduce((n, o) => n + Number(o === organIndex(id)), 0) * 0.8 ** 3 / whole, id).toBeCloseTo(1, 1);
+    }
+  });
+  it.each([[woman, 'lung'], [woman, 'brain'], [woman, 'breast'], [woman, 'cervix'], [pelvis, 'prostate']] as const)('case %#: the standard plan treats the target within every limit, and too little or too much dose does not', (body, id) => {
+    const p = buildPatient(body, id);
+    const { prescription } = p.case;
+    for (const m of ['photon', 'proton'] as const) {
+      const doses = p.case.beams[m].map((b) => fastDose(p.volume, prepareBeam(p, m, b.angle, DEFAULT_MARGIN[m])));
+      const at = (total: number) => summarize(p, combine(doses, beamFactors(p, doses, p.case.beams[m], total), p.volume.material.length), total);
+      const [target, ...others] = at(prescription);
+      expect(['full', 'edge'], m).toContain(coverage(target, prescription));
+      for (const o of others) expect(o.check?.verdict, `${m} ${o.id}`).not.toBe('over');
+      expect(coverage(at(0.6 * prescription)[0], prescription)).toBe('low');
+      expect(coverage(at(1.2 * prescription)[0], prescription)).toBe('high');
+    }
+  });
+  it('one photon beam to the prostate takes the hip over its limit', () => {
+    const p = buildPatient(pelvis, 'prostate');
+    const { beams, margins, total } = planFor(p.case, 'one-beam');
+    const doses = beams.photon.map((b) => fastDose(p.volume, prepareBeam(p, 'photon', b.angle, margins.photon)));
+    const all = summarize(p, combine(doses, beamFactors(p, doses, beams.photon, total), p.volume.material.length), total);
+    expect(all.find((s) => s.id === 'femurs')!.check!.verdict).toBe('over');
   });
 });

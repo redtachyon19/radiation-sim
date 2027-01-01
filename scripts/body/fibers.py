@@ -1,5 +1,3 @@
-"""Which way the fibers of each muscle run, and where it turns into tendon. Every point gets a position that stays the same along its fiber
-and changes from one fiber to the next, so that a pattern drawn from it comes out as fibers."""
 import re
 from functools import lru_cache
 
@@ -13,16 +11,13 @@ import bones
 from parts import SEX
 from place import man
 
-# How far out along the body a bone lies. Fibers run from the lowest of these that a muscle touches to the highest.
 CHAIN = ((r'vertebra|atlas|axis|sacrum|coccyx', 0), (r'\brib$|sternum|manubrium|xiphoid|costal|occipital|parietal', 1), (r'hip bone', 2), (r'clavicle|scapula', 3),
          (r'humerus|femur', 4), (r'radius$|ulna$|tibia|fibula|patella|mandible', 5), (r'.', 6))
-# Wide muscles start along a whole line of bone. The others run from one end to the other.
 BROAD = r'trapezius|latissimus|pectoralis|deltoid|serratus|rhomboid|gluteus|temporalis|subscapularis|infraspinatus|supraspinatus|iliacus|adductor magnus|adductor minimus|obturator|pronator quadratus|levator scapulae|popliteus|quadratus'
 RINGS = r'orbicularis|anal sphincter|puborectalis'
 FACE = r'frontalis|occipitalis|temporoparietalis|zygomaticus|levator (anguli|labii)|depressor|risorius|nasalis|procerus|corrugator|mentalis|buccinator|platysma'
 LONG = r'extensor|flexor|abductor pollicis longus|palmaris longus|fibularis|tibialis|soleus|gastrocnemius|plantaris|brachioradialis'
 SHORT = r'(digitorum|hallucis) brevis|flexor pollicis brevis|accessorius|digiti minimi brevis'
-# How much a fiber of the trunk wall runs forward and how much it runs up.
 SLANTS = ((r'external oblique', 0.6, -0.8), (r'internal oblique', 0.75, 0.6), (r'transversus abdominis', 1.0, 0.0), (r'external intercostal', 0.7, -0.7),
           (r'(internal|innermost) intercostal|transversus thoracis', -0.7, -0.7))
 
@@ -49,7 +44,6 @@ def step(a, b, x):
 
 @lru_cache
 def cuffs():
-    """The wrists and ankles, and the way on from each into the hand or down to the foot."""
     from human import joint, person
     find = lambda n: joint(person(SEX), n)
     out = []
@@ -61,7 +55,6 @@ def cuffs():
 
 
 def past_cuff(points, title):
-    """The long muscles of the forearm and the lower leg reach the fingers and toes as tendons."""
     leg = re.search(r'foot|hallucis|digitorum longus|fibularis|tibialis|soleus|gastrocnemius|plantaris', title)
     side = 'R' if points[:, 0].mean() < 0 else 'L'
     _, start, way = cuffs()[('LR'.index(side)) * 2 + bool(leg)]
@@ -85,7 +78,6 @@ class Surface:
         return (self.slope @ u).reshape(-1, 3, *u.shape[1:])
 
     def solve(self, spread, right, fixed=None, values=None):
-        """Finds the smoothest values for the given stiffness of each face."""
         blocks = sparse.bsr_matrix((spread * self.area[:, None, None], np.arange(len(spread)), np.arange(len(spread) + 1)))
         matrix = self.slope.T @ blocks @ self.slope + 1e-7 * sparse.identity(self.count)
         if fixed is not None:
@@ -95,7 +87,6 @@ class Surface:
 
 
 def cut(points, faces, keep):
-    """Cuts a surface along the line where the given value passes zero, and keeps the side above it."""
     points, extra, made, out = points.copy(), [], {}, []
     count = len(points)
     for face in faces:
@@ -120,7 +111,6 @@ def cut(points, faces, keep):
 
 
 def beside(points, belly):
-    """How far each point lies outside the edge of the belly muscles, and how far in front of their middle."""
     x, y, z = points.T
     mine = belly[belly[:, 0] * np.sign(x.mean()) > 0]
     rows = np.arange(mine[:, 2].min() + 6, mine[:, 2].max(), 12)
@@ -130,7 +120,6 @@ def beside(points, belly):
 
 
 def open_sheath(points, faces, belly):
-    """In front of the belly muscles the wall is only a thin white sheet. It is cut away here, as in an atlas, so that they can be seen."""
     out, back, rows = beside(points, belly)
     return cut(points, faces, np.max([out + 1, back - 4, rows[0] - points[:, 2], points[:, 2] - rows[-1] + 6], 0))
 
@@ -143,7 +132,6 @@ def heights():
 
 
 def white(points, title, belly):
-    """The white sheets that join muscles to each other: down the spine, the diamond over the small of the back, and around the abs."""
     x, y, z = np.abs(points[:, 0]), points[:, 1], points[:, 2]
     sacrum, hips, waist, rib, shoulders, nape, neck = heights()
     if re.search('trapezius', title):
@@ -157,7 +145,6 @@ def white(points, title, belly):
 
 
 def piece(points, faces, title):
-    """One connected piece of a muscle."""
     surface = Surface(points, faces)
     edges = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
     length = np.maximum(1e-3, np.linalg.norm(points[edges[:, 0]] - points[edges[:, 1]], axis=1))
@@ -199,7 +186,6 @@ def piece(points, faces, title):
         else:
             bins = np.clip(((along + 1) * 12).astype(int), 0, 23)
             wide = np.zeros(24)
-            # Past the wrist and ankle several tendons run side by side, which says nothing about how thick the muscle is.
             free = past_cuff(points, title) < 0.5 if re.search(LONG, title) and not re.search(SHORT, title) else np.ones(len(points), bool)
             for k in range(24):
                 mine = points[(bins == k) & free]
@@ -214,11 +200,9 @@ def piece(points, faces, title):
     if re.search(LONG, title) and not re.search(SHORT, title):
         tendon = np.maximum(tendon, past_cuff(points, title))
     if re.search(r'vastus|rectus femoris', title):
-        # The four heads of the thigh share one tendon, which holds the kneecap.
         tendon = np.maximum(tendon, step(150, 112, points[:, 2] - points[:, 2].min()))
     if 'rectus abdominis' in title:
         height = (points[:, 2] - points[:, 2].min()) / np.ptp(points[:, 2])
-        # The bands that divide it into the squares of a six-pack. Hers are where the model has them.
         if SEX == 'female':
             from flesh import groove
             away = groove(points)

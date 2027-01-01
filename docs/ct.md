@@ -27,21 +27,14 @@ The code for each step is in `src/ct/model/`: `trace.ts`, `spectrum.ts`, `scanne
 | Speed | Fast, and builds up as the scanner turns | Several rounds over all the data |
 | Best when | There are plenty of angles | There are few angles |
 
-## Presets
+## Things to try
 
-The presets are under the settings. Each one only sets those sliders and switches, so you can do the same by hand.
+Each setting explains itself when you point at the *i* beside it, and says what is normal once you change it.
 
-| Preset | What to notice |
-|---|---|
-| Normal scan | A clean picture. In the woman's chest, the round spot in the right lung is a tumor |
-| Too few angles | Streaks spread from every sharp edge |
-| Few angles, iterative | The same data with most streaks gone, and some fine detail too |
-| Low dose | At the shoulders, streaks run side to side, where rays cross both of them |
-| No filter | The image turns into a blur, which shows what the filter does |
-| No hardening correction | In the head, the middle of the brain looks darker than it is |
-
-Then try your own:
-
+- Lower *Radiation dose* to 10 mAs. Grain appears, and at the shoulders streaks run side to side, where rays cross both of them. This is the trade every scan makes: a clearer picture costs the patient more radiation.
+- Set *Angles* to 60. Streaks spread from every sharp edge. Then choose *Iterative*: the same data with most streaks gone, and some fine detail too.
+- Set *Filter* to *None*. The image turns into a blur, which shows what the filter does.
+- Move the line to the head and turn off *Beam hardening correction*. The middle of the brain looks darker than it is.
 - Turn on *Titanium skeleton*, under *Patient*. Far fewer X-rays get through metal than bone, so dark bands and streaks spread from it.
 - Move the line to the head and choose the *Brain* contrast. Fluid and brain differ by so little that it has to be stretched.
 - Choose *Error* to see where a scan is wrong, not just that it is.
@@ -67,6 +60,6 @@ The scale beside the image shows what each gray means. The names are the tissues
 - The arms are raised out of the way unless *Arms in the scan* is on. The scan is then 70 cm wide instead of 50, with the same number of pixels.
 - It scans one flat slice at a time, not a spiral through the body.
 - X-rays that scatter in the body and still reach the detector are ignored.
-- The number of photons per mAs is a realistic choice, not a measurement of one scanner. It is the same at every voltage, while a real tube gives fewer at low voltage. So *Dose* is right for exposure, but too high for low voltage.
+- The number of photons per mAs is a realistic choice, not a measurement of one scanner. It is the same at every voltage, while a real tube gives fewer at low voltage. So *Dose to this slice* is right when you change the radiation dose, but too high for low voltage.
 
 How well it works: [Accuracy](accuracy.md#ct-scanner)

@@ -1,4 +1,3 @@
-"""The milk glands. Rounded lobes lie around the nipple like petals, in two layers between the skin and the chest muscles, and a duct runs from each to the nipple."""
 from functools import lru_cache
 
 import numpy as np
@@ -8,12 +7,10 @@ from skimage import measure
 from female import smooth
 
 STEP = 0.7
-# For each layer: how many lobes, where they start and end between the nipple and the edge of the breast, how deep they lie, how thick they are.
 LAYERS = ((10, 0.42, 0.97, 0.42, 6.6), (6, 0.30, 0.80, 0.85, 6.6))
 
 
 def place(angle, out, deep):
-    """A spot in the breast: the direction from the nipple, how far toward the edge (0 to 1), how far from the skin to the muscle (0 to 1)."""
     from organs import around, nipple, reach, spot
     angle, out, deep = np.broadcast_arrays(np.asarray(angle, float), out, deep)
     r = out * np.minimum(around(reach(), (angle + np.pi) % (2 * np.pi) - np.pi), 50)
@@ -24,7 +21,6 @@ def place(angle, out, deep):
 
 
 def path(points, count=60):
-    """A smooth line through a few points."""
     from scipy.interpolate import PchipInterpolator
     points = np.asarray(points)
     along = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(points, axis=0), axis=1))])
@@ -34,13 +30,11 @@ def path(points, count=60):
 
 @lru_cache
 def layout():
-    """The middle and size of every small round lobule, and every duct as a row of balls."""
     import truth
     from organs import base, chest, nipple
     mask, low = truth.part([10, -270, 1090], [190, -100, 1290])
     under = truth.Field(mask, low, truth.solids.STEP)
     _, wall, corner = chest()
-    # The muscle slopes, so a round lobule has to clear the nearest part of it and not only the part straight behind.
     wall = ndi.minimum_filter(wall, (13, 7))
     behind = lambda p: np.minimum(base(p[:, 2]) + 3, np.min([ndi.map_coordinates(wall, [s * p[:, 0] - corner[0] - 0.5, (p[:, 2] - corner[2]) / 2 - 0.5], order=1) for s in (1, -1)], 0)) - p[:, 1]
     chance = np.random.default_rng(7)
@@ -65,11 +59,9 @@ def layout():
                 continue
             spots, sizes = spots[chosen], sizes[chosen]
             balls.append(np.column_stack([spots, sizes]))
-            # The duct leaves the lobe, widens just behind the nipple and ends in its tip.
             turn = np.array([np.cos(angle), 0, np.sin(angle)])
             tip = nipple() + turn * (1.0 + 1.2 * layer) + [0, 2.6, 0]
             line = path([tip, tip + turn * 0.8 + [0, 6, 0], tip + turn * (7.5 - 2.5 * layer) + [0, 13 + 4 * layer, 0], place(angle, start * 0.75, (deep + 0.3) / 2 + 0.05), middle[4], middle[22], middle[38]], 160)
-            # It ends inside the last lobule on its way.
             inside = (np.linalg.norm(line[:, None] - spots[None], axis=2) < sizes - 1).any(1)
             if inside.any():
                 line = line[:np.flatnonzero(inside)[-1] + 1]
@@ -83,7 +75,6 @@ def layout():
 
 
 def surface(balls, blend):
-    """One closed skin around many balls that melt into each other a little."""
     low = balls[:, :3].min(0) - 8
     shape = np.ceil((balls[:, :3].max(0) + 8 - low) / STEP).astype(int)
     total = np.zeros(shape, np.float32)

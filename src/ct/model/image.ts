@@ -54,7 +54,6 @@ export function measureQuality(measured: Float32Array, truth: Truth, size: numbe
 
 export interface TissueMean { name: MaterialName; pixels: number; truth: number; measured: number }
 
-/** The average CT number of every tissue in the slice, largest first. Edges are left out, because a pixel there mixes two tissues. */
 export function tissueMeans(measured: Float32Array, { material, hounsfield }: Truth, size: number): TissueMean[] {
   const means = MATERIAL_NAMES.map((name) => ({ name, pixels: 0, truth: 0, measured: 0 }));
   for (let j = 1; j < size - 1; j++) {

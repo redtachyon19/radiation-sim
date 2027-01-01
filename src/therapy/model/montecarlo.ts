@@ -173,8 +173,6 @@ export function createTransport(world: World, seed: number): Transport {
   return { photon, proton, random, normal };
 }
 
-
-
 function voxelWorld(volume: Volume, tally: Float64Array): World {
   const { grid: { nx, ny, nz, d, x0, y0, z0 }, material } = volume;
   const find = (x: number, y: number, z: number): number => {

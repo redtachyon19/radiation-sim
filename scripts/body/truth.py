@@ -1,4 +1,3 @@
-"""Her visible skin itself, for the places that the wrapped body bridges: the armpits and the mouth."""
 from functools import lru_cache
 
 import numpy as np
@@ -16,8 +15,6 @@ CROSSING = r'latissimus|teres major|(abdominal|sternocostal) part of (left|right
 
 
 class Field:
-    """How deep points lie under a surface, from a grid of what is inside."""
-
     def __init__(self, mask, low, step):
         self.low, self.step = low, step
         away = ndi.distance_transform_edt(mask, sampling=step) - ndi.distance_transform_edt(~mask, sampling=step)
@@ -31,7 +28,6 @@ class Field:
 
 
 def ease(points, field, margin, soft, much):
-    """Moves points under the surface. Those that lay furthest out stay closest to it, so that layers keep their order."""
     goal = None
     for _ in range(10):
         d, inward = field(points)
@@ -60,7 +56,6 @@ def part(low, high):
 
 
 def loops(points, faces, height):
-    """The closed outlines of the skin at one height, each as the pairs of points it is made of."""
     d = points[:, 2] - height
     cut = faces[(d[faces].min(1) < 0) & (d[faces].max(1) >= 0)]
     pairs = np.sort(cut[:, [[0, 1], [1, 2], [2, 0]]], axis=2)
@@ -75,7 +70,6 @@ def loops(points, faces, height):
 
 
 def fill(outline, low, shape):
-    """The cells inside one closed outline."""
     a, b = outline[:, 0, :2] - low[:2], outline[:, 1, :2] - low[:2]
     turns = np.zeros((shape[0], shape[1] + 1), int)
     for (x0, y0), (x1, y1) in zip(a, b):
@@ -90,8 +84,6 @@ def fill(outline, low, shape):
 
 @lru_cache
 def armpits():
-    """Her trunk and her arms, each on its own. The skin of the arm and of the trunk overlap where they touch, so the overlap is shared out
-    between them. The third value is the height at which they join."""
     model = panam.load()
     points, faces = panam.placed(model)[0]['body'], split(model['body_quads'][keep(model)])
     low, shape = np.array([-240.0, -190.0, 1080.0]), (480, 210, 115)
@@ -112,7 +104,6 @@ def armpits():
 
 @lru_cache
 def crease():
-    """How far back the fold in front of the armpit reaches. Around it, the deepest spot counts, so that a muscle passes behind the whole fold."""
     trunk, arms, _ = armpits()
     mask = (trunk.depth > 0) | (arms.depth > 0)
     front = np.where(mask.any(1), mask.argmax(1), 0) + trunk.low[1] + 1.0
@@ -129,14 +120,12 @@ def behind_crease(points):
 
 @lru_cache
 def roof():
-    """How high the gap between the arm and the trunk reaches, seen from above."""
     trunk, arms, top = armpits()
     air = np.maximum(trunk.depth, arms.depth) < 0.6
     height = trunk.low[2] + 2 * np.arange(air.shape[2]) + 1
     air &= height < 1275
     x, y = (trunk.low[k] + 0.5 + np.arange(air.shape[k]) for k in (0, 1))
     high = np.where(air.any(2), height[air.shape[2] - 1 - air[:, :, ::-1].argmax(2)], 1200.0)
-    # In front of and behind the armpit the air goes all the way up. There, muscles pass behind the fold instead.
     high[:, (y < -90) | (y > -30)] = 1200.0
     high[(np.abs(x) < 115) | (np.abs(x) > 142)] = 1200.0
     return ndi.gaussian_filter(np.maximum(ndi.maximum_filter(high, 9), 1200.0), 2), trunk.low
@@ -145,7 +134,6 @@ def roof():
 def above_roof(points):
     high, low = roof()
     goal = ndi.map_coordinates(high, [points[:, 0] - low[0] - 0.5, points[:, 1] - low[1] - 0.5], order=1, mode='nearest') + 4.0
-    # Points above are squeezed together a little, so that the muscle does not fold.
     z = points[:, 2]
     squeezed = goal + 0.5 * np.maximum(0, z - goal + 14)
     return np.stack([points[:, 0], points[:, 1], np.where((z > 1222) & (z < goal + 14), np.maximum(z, np.minimum(squeezed, goal + 14)), z)], 1)
@@ -165,7 +153,6 @@ def mouth():
 
 @lru_cache
 def profile():
-    """How far forward her face reaches at each spot, seen from the front."""
     mask, low = part([-60, -215, 1380], [60, -110, 1480])
     front = np.where(mask.any(1), mask.argmax(1), mask.shape[1] - 1) + low[1]
     return ndi.gaussian_filter(ndi.median_filter(front.astype(float), 3), (1.5, 0.8)), low
@@ -178,8 +165,6 @@ def lip_front(points):
 
 @lru_cache
 def belly():
-    """The front of her belly on a grid of half millimeters: how far forward it reaches, and its bumps and grooves alone (bumps are positive).
-    The fine part comes from the relief that the artist painted into the skin texture."""
     from PIL import Image
     from scipy.interpolate import CloughTocher2DInterpolator, LinearNDInterpolator
     Image.MAX_IMAGE_PIXELS = None
@@ -197,7 +182,6 @@ def belly():
     u = np.nan_to_num(LinearNDInterpolator(spots, uv)(grid)) % 1
     at = [(1 - u[..., 1]) * (len(image) - 1), u[..., 0] * (len(image) - 1)]
     slope = [ndi.map_coordinates(ndi.gaussian_filter(image[..., k], 1.5), at, order=1) for k in (0, 1)]
-    # The texture stores slopes. This finds the heights that have them.
     a, b = (s.mean() - s for s in slope)
     a, b = (np.block([[v, q * v[:, ::-1]], [p * v[::-1], p * q * v[::-1, ::-1]]]) for v, p, q in ((a, -1, 1), (b, 1, -1)))
     fx, fz = np.meshgrid(*(np.fft.fftfreq(n, 0.5) * 2 * np.pi for n in a.shape), indexing='ij')

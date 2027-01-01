@@ -1,4 +1,3 @@
-"""Build the second CT grid without replacing the base body's fitted mesh or cache."""
 import os
 from pathlib import Path
 import shutil
@@ -10,8 +9,6 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def reference_depth(folder):
-    # The unfitted internal paths were drawn against the baseline skin. Fit them
-    # in that coordinate system before the second build applies its own pose.
     import numpy as np
     import place
     field, slope = place.depth(False, False)
@@ -20,8 +17,6 @@ def reference_depth(folder):
 
 
 def build(target):
-    # Geometry modules resolve their data and intermediate files relative to
-    # __file__. Share input libraries but give each build its own output paths.
     cache = target / '.cache'
     male = cache / 'body/male'
     male.mkdir(parents=True)

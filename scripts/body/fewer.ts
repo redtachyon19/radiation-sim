@@ -1,5 +1,3 @@
-// Makes a surface lighter without moving its edges, so pieces that meet still meet. Called by light.py.
-// In: the number of points, corners and corners to aim for, then the points and corners. Out: the corners that stay.
 import { readFileSync, writeSync } from 'node:fs';
 import { MeshoptSimplifier } from 'meshoptimizer';
 

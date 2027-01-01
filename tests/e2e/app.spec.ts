@@ -16,7 +16,6 @@ test('the scanner is home, and every part can be reached from it', async ({ page
   await page.getByRole('link', { name: 'Explore anatomy' }).click();
   await expect(page).toHaveURL(/#\/body/);
   await expect(page.getByRole('checkbox', { name: 'Show Skin' })).toBeVisible();
-  // Without a graphics card, as here, drawing the full body holds the page for many seconds. With one it is under half a second.
   const patient = { timeout: 45_000 };
   await page.getByRole('link', { name: 'Radiation therapy' }).click(patient);
   await expect(page).toHaveURL(/#\/therapy/);
@@ -78,11 +77,11 @@ test('body shows its parts and switches views', async ({ page }) => {
 
 test('scanner finishes a scan and compares it with the true body', async ({ page }) => {
   await page.goto('/#/ct');
-  await page.getByRole('button', { name: 'Too few angles' }).click();
+  await page.getByLabel('Angles, exact value').fill('60');
   await expect(page.getByText('Scan complete')).toBeVisible({ timeout: 40_000 });
   await page.getByRole('radio', { name: 'Error' }).check();
   await expect(page.getByText('full color at 200 HU')).toBeVisible();
-  await page.getByRole('button', { name: 'Few angles, iterative' }).click();
+  await page.getByRole('radio', { name: 'Iterative' }).check();
   await expect(page.getByText(/Solving: round/)).toBeVisible({ timeout: 20_000 });
 });
 
@@ -234,7 +233,6 @@ test('the man moves between his two states step by step, on the card and in the 
       look();
     });
     await page.getByRole('radio', { name: 'Erect' }).check();
-    // A jump would show only two pictures.
     await expect.poll(async () => Number(await page.locator('body').getAttribute('data-pictures')), { message: path, timeout: 20_000 }).toBeGreaterThan(3);
   }
 });
@@ -269,7 +267,6 @@ test('the titanium skeleton changes the scan itself, and there is no separate me
   await expect(page.getByText('Scan complete')).toBeHidden();
   await expect(page.getByText('Scan complete')).toBeVisible({ timeout: 40_000 });
   expect(await picture()).not.toBe(bone);
-  await expect(page.getByText('Too few angles')).toBeVisible();
   await expect(page.getByText('Metal hip')).toHaveCount(0);
 });
 
@@ -282,14 +279,12 @@ test('the scan lines up with the body card, with the results beside it and every
       const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
       const [card, scan, results, controls] = [await box('.body-card'), await box('.stage .canvas.main'), await box('.results'), await box('.controls')];
       const size = `${body} at ${width}`;
-      // The ring lies 7 pixels inside its canvas.
       expect(Math.abs(scan.y + 7 - card.y), size).toBeLessThan(1.5);
       expect(Math.abs(scan.height - 14 - card.height), size).toBeLessThan(1.5);
       expect(Math.abs(results.height - card.height), size).toBeLessThan(1.5);
       expect(results.x, size).toBeGreaterThan(scan.x + scan.width);
       expect(controls.y, size).toBeGreaterThan(card.y + card.height);
       if (body === 'Female') continue;
-      // His buttons are inside the card, clear of the scan line even at its lowest.
       const buttons = await box('.body-card .segmented');
       await page.getByRole('slider', { name: 'Scan height' }).press('Home');
       const line = await box('.scan-line');
@@ -297,7 +292,7 @@ test('the scan lines up with the body card, with the results beside it and every
       expect(buttons.y + buttons.height, size).toBeLessThan(card.y + card.height);
     }
   }
-  for (const name of ['Tube voltage, kV', 'Exposure, mAs', 'Angles', 'Random photon noise']) await expect(page.getByLabel(name, { exact: true })).toBeVisible();
+  for (const name of ['Tube voltage, kV', 'Radiation dose, mAs', 'Angles', 'Random photon noise']) await expect(page.getByLabel(name, { exact: true })).toBeVisible();
 });
 
 test('the arms can be put into the scan, the scout and the coronal picture', async ({ page }) => {
@@ -319,19 +314,15 @@ test('the arms can be put into the scan, the scout and the coronal picture', asy
   await expect(arms).toHaveCount(0);
 });
 
-test('a preset changes how the scan is made, not where', async ({ page }) => {
+test('changing the dose changes how the scan is made, not where', async ({ page }) => {
   await page.goto('/');
   const line = page.getByRole('slider', { name: 'Scan height' });
   await line.press('PageDown');
   const height = await line.getAttribute('aria-valuenow');
-  await expect(page.getByRole('button', { name: /^Normal scan/ })).toHaveAttribute('aria-pressed', 'true');
-  for (const name of ['Chest', 'Pelvis', 'Head']) await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: /^Low dose/ }).click();
-  await expect(page.getByLabel('Exposure, mAs, exact value')).toHaveValue('10');
+  await page.getByLabel('Radiation dose, mAs, exact value').fill('10');
+  await expect(page.getByText('Normally 200')).toBeVisible();
   await expect(line).toHaveAttribute('aria-valuenow', height!);
-  await page.getByRole('button', { name: /^Normal scan/ }).click();
-  await expect(page.getByLabel('Exposure, mAs, exact value')).toHaveValue('200');
-  await expect(line).toHaveAttribute('aria-valuenow', height!);
+  await expect(page.getByRole('heading', { name: 'Presets' })).toHaveCount(0);
 });
 
 test('every graph has something to show, next to the raw measurements', async ({ page }) => {
@@ -348,22 +339,21 @@ test('every graph has something to show, next to the raw measurements', async ({
   await expect(results.getByRole('row', { name: /^Lung/i })).toBeVisible();
 });
 
-test('a preset is compared with a normal scan, and marks what it changed', async ({ page }) => {
+test('a scan is compared with a normal one, and says what was changed', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /^Low dose/ }).click();
+  const dose = page.getByLabel('Radiation dose, mAs, exact value');
+  await dose.fill('10');
   const results = page.getByRole('complementary', { name: 'Results' });
   await expect(results.getByText('5%')).toBeVisible({ timeout: 60_000 });
   await expect(results.getByText(/^\s*normal \d/).first()).toBeVisible();
   await expect(page.getByText('Normally 200')).toBeVisible();
-  await page.getByRole('button', { name: /^Normal scan/ }).click();
+  await dose.fill('200');
   await expect(page.getByText(/^Normally/)).toHaveCount(0);
   await expect(results.getByText('100%')).toBeVisible({ timeout: 60_000 });
-  await page.getByRole('button', { name: 'No filter' }).click();
-  await expect(page.getByLabel('Filter', { exact: true })).toHaveValue('none');
+  const filter = page.getByLabel('Filter', { exact: true });
+  await filter.selectOption('none');
   await expect(page.getByText('Normally Hann')).toHaveCount(0);
-  await expect(page.getByLabel('Filter', { exact: true }).locator('option').first()).toHaveText('Hann (smooth), default');
-  await page.getByRole('button', { name: 'No hardening correction' }).click();
-  await expect(page.getByRole('checkbox', { name: 'Beam hardening correction' })).not.toBeChecked();
+  await expect(filter.locator('option').first()).toHaveText('Hann (smooth), default');
 });
 
 test('contrasts are offered only where they are of use', async ({ page }) => {
@@ -382,16 +372,15 @@ test('contrasts are offered only where they are of use', async ({ page }) => {
 test('no setting is missing, and each explains itself when asked', async ({ page }) => {
   await page.goto('/');
   for (const name of ['Patient', 'X-ray beam', 'Physics', 'Reconstruction']) await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
-  for (const name of ['Titanium skeleton', 'Arms in the scan', 'Random photon noise', 'Beam hardening correction', 'Tube voltage, kV', 'Exposure, mAs', 'Angles', 'Filter']) {
+  for (const name of ['Titanium skeleton', 'Arms in the scan', 'Random photon noise', 'Beam hardening correction', 'Tube voltage, kV', 'Radiation dose, mAs', 'Angles', 'Filter']) {
     await expect(page.getByLabel(name, { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: `About ${name}`, exact: true })).toBeVisible();
   }
-  // Each explanation is a popup, there only while the pointer or the keyboard is on its button.
-  const about = page.getByRole('button', { name: 'About Exposure, mAs' });
+  const about = page.getByRole('button', { name: 'About Radiation dose, mAs' });
   const popup = page.getByRole('tooltip');
   await expect(popup).toHaveCount(0);
   await about.hover();
-  await expect(popup).toContainText('Four times as many halves the grain');
+  await expect(popup).toContainText('Twice as many give the patient twice the dose');
   const [b, box] = [(await about.boundingBox())!, (await popup.boundingBox())!];
   expect(box.y + box.height < b.y || box.y > b.y + b.height, 'it does not cover its button').toBe(true);
   expect(box.x >= 0 && box.x + box.width <= page.viewportSize()!.width && box.y >= 0).toBe(true);
@@ -441,7 +430,6 @@ test('the planner lines up like the scanner, and has lost nothing', async ({ pag
     expect(Math.abs(part.height - card.height)).toBeLessThan(1.5);
   }
   expect(controls.y).toBeGreaterThan(card.y + card.height);
-  // The organ table fits without scrolling.
   expect(await page.locator('.results').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
   for (const name of ['axial', 'coronal', 'sagittal']) await expect(page.getByRole('img', { name: `${name} slice with dose` }).or(page.getByLabel(`${name} slice with dose`)).first()).toBeVisible();
   for (const name of ['Lung', 'Brain', 'Breast', 'Cervix', 'Water tank', 'Standard plan', 'Add beam', 'Check with Monte Carlo']) await expect(page.getByRole('button', { name: new RegExp(`^${name}`) })).toBeVisible();
@@ -524,7 +512,6 @@ test('the man moves in the 3D view of the treatment too', async ({ page }) => {
     look();
   });
   await page.getByRole('radio', { name: 'Erect' }).check();
-  // The new dose alone would change the picture once or twice.
   await expect.poll(async () => Number(await page.locator('body').getAttribute('data-pictures')), { timeout: 20_000 }).toBeGreaterThan(5);
 });
 
@@ -571,7 +558,6 @@ test('the footer is one line with the repository, below everything else', async 
     await expect(footer, path).not.toBeInViewport();
     await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
     await expect(footer, path).toBeInViewport({ ratio: 0.95 });
-    // The header stays in reach.
     await expect(page.getByRole('link', { name: 'CT scanner' }), path).toBeInViewport();
   }
 });
@@ -587,7 +573,6 @@ test('the list on a methods page underlines the section being read', async ({ pa
       await buttons.nth(i).click();
       await expect(buttons.nth(i)).toHaveAttribute('aria-current', 'true');
       await expect(list.locator('[aria-current]')).toHaveCount(1);
-      // It stays below the header.
       expect((await list.boundingBox())!.y).toBeGreaterThanOrEqual((await page.getByRole('banner').boundingBox())!.height);
     }
     await page.mouse.move(700, 400);
@@ -598,21 +583,14 @@ test('the list on a methods page underlines the section being read', async ({ pa
 
 test('the presets come after the settings they fill in, and what to treat comes first', async ({ page }) => {
   const top = async (name: string) => (await page.getByRole('heading', { name: new RegExp(`^${name}`) }).boundingBox())!.y;
-  await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Presets' })).toBeVisible({ timeout: 40_000 });
-  expect(await top('Presets')).toBeGreaterThan(await top('Reconstruction'));
-  const angles = page.getByLabel('Angles, exact value');
-  await page.getByRole('button', { name: 'Too few angles' }).click();
-  await expect(angles).toHaveValue('60');
-  // Changing a setting by hand leaves the preset.
-  await angles.fill('90');
-  await expect(page.locator('.shortcuts [aria-pressed=true]')).toHaveCount(0);
   await page.goto('/#/therapy');
   await expect(page.getByRole('heading', { name: 'What to treat' })).toBeVisible({ timeout: 40_000 });
   expect(await top('What to treat')).toBeLessThan(await top('Radiation'));
   expect(await top('Presets')).toBeGreaterThan(await top('Beams'));
   await page.getByRole('button', { name: 'Wide margin' }).click();
   await expect(page.getByLabel('Margin, cm, exact value')).toHaveValue('2');
+  await page.getByLabel('Margin, cm, exact value').fill('1');
+  await expect(page.locator('.shortcuts [aria-pressed=true]')).toHaveCount(0);
 });
 
 test('what to treat is one large line, and its choices are underlined like those among the settings', async ({ page }) => {
@@ -647,4 +625,26 @@ test('each case says which disease it is, and the standard plan needs no words',
   await expect(page.locator('.shortcuts > .hint')).toHaveCount(2);
   await page.getByRole('radio', { name: 'Male pelvis' }).check();
   await expect(about).toContainText('Cancer: prostate cancer', { timeout: 40_000 });
+});
+
+test('the total dose decides whether the tumor is treated and which organs are harmed', async ({ page }) => {
+  await page.goto('/#/therapy');
+  const safety = page.getByRole('region', { name: 'What this does to the patient' });
+  const total = page.getByLabel('Total dose, Gy, exact value');
+  await expect(safety.getByText('The tumor gets the dose it needs.')).toBeVisible({ timeout: 40_000 });
+  await expect(safety.getByText('No organ is over its limit.')).toBeVisible();
+  await expect(safety.getByRole('listitem')).toHaveCount(4);
+  await total.fill('30');
+  await expect(safety.getByText(/gets too little dose/)).toBeVisible();
+  await expect(page.getByText('Normally 60')).toBeVisible();
+  await total.fill('100');
+  await expect(safety.getByText(/gets more than it needs/)).toBeVisible();
+  await page.getByRole('radio', { name: 'Male pelvis' }).check();
+  await expect(safety.getByText('The prostate gets the dose it needs.')).toBeVisible({ timeout: 40_000 });
+  await page.getByRole('button', { name: 'One beam' }).click();
+  await expect(safety.getByText(/organs? (is|are) over the limit/)).toBeVisible({ timeout: 20_000 });
+  await expect(safety.getByText('More likely now: a dying or broken hip bone.')).toBeVisible();
+  await page.getByRole('button', { name: 'Water tank' }).click();
+  await expect(safety.getByText(/no one to harm/)).toBeVisible();
+  await expect(total).toHaveValue('2');
 });

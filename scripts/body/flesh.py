@@ -1,5 +1,3 @@
-"""Where the soft parts between the bones and the skin go. Each spot moves with the bone it lies nearest to, and what is left over is
-made up on the way out to the skin, so that muscles stay on their bones and still fill her shape."""
 import re
 from functools import lru_cache
 
@@ -35,7 +33,6 @@ def group(name):
 
 @lru_cache
 def forearm(word):
-    """The frames of slices through the forearm, from the elbow to the wrist, in the source and in her. The line from one bone to the other gives the turn."""
     pair = [bones.cloud(f'{word} {b}') for b in ('ulna', 'radius')]
     axis = np.linalg.svd(pair[1][::9] - pair[1][::9].mean(0), full_matrices=False)[2][0]
     axis *= -np.sign(axis[2])
@@ -102,13 +99,11 @@ def soften(field, mask, sigma):
 
 
 def breasts(points, normals):
-    """The front of the chest, where the skin lies on the breast and says nothing about the muscle below."""
     x, y, z = points.T
     return (np.abs(x) < 165) & (z > 1090) & (z < 1330) & (normals[:, 1] < -0.15)
 
 
 def interior(corners):
-    """The cells inside a closed surface."""
     first, mask = solids.solid(corners)
     whole = np.zeros(solids.SHAPE, bool)
     whole[tuple(slice(a, a + n) for a, n in zip(first, mask.shape))] = mask
@@ -162,7 +157,6 @@ def build():
     facing /= np.maximum(1e-9, np.linalg.norm(facing, axis=1))[:, None]
     free = breasts(skin, surface_normals(skin, faces))
     fitted = cling(start, faces, goal, facing, free)
-    # Both wraps share their points, so on the face the lips and eyelids can go exactly where hers are.
     from female import smooth
     front = smooth(-105, -135, skin[:, 1]) * smooth(1455, 1475, skin[:, 2])
     away = np.linalg.norm(body[used] - fitted, axis=1)
@@ -182,7 +176,6 @@ def build():
 
 
 def bone_field(place):
-    """How far each spot is from the bones, below zero inside them, on cells of 2 mm."""
     whole = np.zeros(tuple(n // k for n, k in zip(solids.SHAPE, (2, 2, 1))), bool)
     for name, file in bones.files().items():
         if name.endswith('tooth') or 'gingiva' in name or 'nasal cart' in name:
@@ -217,7 +210,6 @@ def clearance(field, points):
 
 
 def off_bone(points, own):
-    """Keeps every point as far off the bone as it is in the source, so that muscles neither sink into her bones nor come loose from them."""
     bone = saved()[1]
     goal = 0.8 * np.minimum(own, 6) + 0.8 * np.clip(own, 0, 1)
     for _ in range(5):
@@ -244,7 +236,6 @@ def volume(points, faces):
 
 @lru_cache
 def limb_end(part, side):
-    """The bones of a hand or a foot, each with a tree to find how far off it is. Bones that move together count as one."""
     word = 'left' if side == 'L' else 'right'
     if part == 'hand':
         mine = [n for n in bones.files() if word in n and any(w in n for w in ('finger', 'thumb', 'metacarpal', *bones.CARPALS))]
@@ -260,7 +251,6 @@ def limb_end(part, side):
 
 
 def fine(points):
-    """Hands and feet are too fine for the cells, so there each point goes straight with the bones around it. Gives where to, and how far that counts."""
     from female import smooth
     out, share = np.zeros_like(points), np.zeros(len(points))
     joints = bones.our_joints()
@@ -280,12 +270,10 @@ def fine(points):
     return out, share
 
 
-# Her mouth: half its width, the height of the line between the lips, and how far the ring muscle reaches to the side, up and down from there.
 MOUTH = dict(corner=20.0, line=1427.2, side=29.0, up=17.0, down=17.0)
 
 
 def onto_lips(source):
-    """The ring muscle of the mouth, laid into her lips. Every point keeps its place around the ring, across it and through its thickness."""
     import truth
     x, z = source[:, 0] + 0.65, source[:, 2] - 1468.5
     angle, away = np.arctan2(z, x), np.hypot(x, z)
@@ -312,7 +300,6 @@ def onto_lips(source):
 
 @lru_cache
 def lip_shift():
-    """How far the outer edge of that ring moved, and from where."""
     from parts import named, raw
     source = np.unique(raw(named('orbicularis oris')[0]).reshape(-1, 3).astype(float), axis=0)
     before, (after, across) = base_fit(source), onto_lips(source)
@@ -321,7 +308,6 @@ def lip_shift():
 
 
 def into_lips(points, name, source):
-    """Fits the muscles around the mouth to her lips. The others follow the edge of the ring, so that they stay joined to it."""
     import truth
     from female import smooth
     if name == 'orbicularis oris':
@@ -335,7 +321,6 @@ def into_lips(points, name, source):
 
 
 def spread(values, faces, rounds):
-    """Evens out values over a surface."""
     pairs = np.unique(np.sort(np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), 1), axis=0)
     a, b = np.concatenate([pairs, pairs[:, ::-1]]).T
     near = csr_matrix((np.ones(len(a)), (a, b)), shape=(len(values),) * 2)
@@ -346,7 +331,6 @@ def spread(values, faces, rounds):
 
 
 def out_of_armpit(points, name, faces):
-    """Below the armpit, muscles of the arm stay in the arm and muscles of the trunk in the trunk. Those that run from one to the other cross above it."""
     import truth
     from female import smooth
     x, z = np.abs(points[:, 0]), points[:, 2]
@@ -365,7 +349,6 @@ def out_of_armpit(points, name, faces):
         if not (much > 0).any():
             break
         points = points + spread(truth.ease(points, mine, 2.5, 7.0, much) - points, faces, 12)
-    # Evening the steps out can leave an edge just outside the skin, as in the fold in front of the armpit. This catches it.
     x, z = np.abs(points[:, 0]), points[:, 2]
     much = ((x > 90) & (x < 200) & (z > 1110) & (z < 1290)) * smooth(24, 8, -other(points)[0])
     points = truth.ease(points, mine, 2.2, 3.5, much)
@@ -376,28 +359,22 @@ def out_of_armpit(points, name, faces):
 
 
 WALL = ('external oblique', 'internal oblique', 'transversus abdominis', 'rectus abdominis', 'pyramidalis', 'linea alba')
-# The lines on her belly, read from the model: how far out and how high. The first follows the arch of her ribs down into the outer edge of
-# the abs, the others cross them above the navel and beside it.
 LINES = (np.array([[0, 1110], [10, 1105], [20, 1097], [35, 1083], [45, 1073], [51, 1060], [54, 1047]], float),
          np.array([[0, 1048], [25, 1047], [54, 1044]], float), np.array([[0, 997], [20, 994], [62, 992]], float))
-# The outer edge of her abs: how high and how far out.
 EDGE = np.array([[880, 52], [900, 56], [940, 58], [960, 60], [985, 62], [1015, 62], [1045, 55], [1065, 56], [1110, 62]], float)
 
 
 def groove(points):
-    """How far each point is from the nearest line across her abs."""
     dots = np.concatenate([np.stack([np.interp(np.linspace(0, 1, 200), np.linspace(0, 1, len(v)), v[:, k]) for k in (0, 1)], 1) for v in LINES])
     return cKDTree(dots).query(np.stack([np.abs(points[:, 0]), points[:, 2]], 1))[0]
 
 
 def around(points):
-    """Where a point of the belly wall lies on a grid around the waist."""
     return np.stack([np.degrees(np.arctan2(points[:, 0], -95 - points[:, 1])) / 4 + 30, (points[:, 2] - 800) / 8])
 
 
 @lru_cache
 def wall():
-    """How much too deep the belly wall lies. Her abs show, so there is little fat over them."""
     from parts import raw
     points = np.concatenate([base_fit(np.unique(raw(f).reshape(-1, 3).astype(float), axis=0)) for f, n, _ in source_parts() if n.endswith(('external oblique', 'rectus abdominis', 'linea alba'))])
     i, k = np.round(around(points)).astype(int)
@@ -424,7 +401,6 @@ def loose_ribs():
 
 
 def over_ribs(points):
-    """The free ends of the lowest ribs lie under the outer sheet of the wall."""
     tree, deep = loose_ribs()
     for _ in range(3):
         d, inward = bones.under(points)
@@ -435,7 +411,6 @@ def over_ribs(points):
 
 
 def outline(points, size=4.0, blur=1.5):
-    """The front and the back of a sheet seen from the front, evened out over its neighborhood. Gives both at each of its points."""
     cell = np.round((points[:, [0, 2]] - points[:, [0, 2]].min(0)) / size).astype(int)
     shape = tuple(cell.max(0) + 1)
     out = []
@@ -448,7 +423,6 @@ def outline(points, size=4.0, blur=1.5):
     return out
 
 
-# The white line down the middle: how high and half how wide. It opens around the navel and closes below it, like the groove on her belly.
 MIDDLE = np.array([[860, 2.0], [920, 2.2], [945, 3.5], [962, 6.5], [978, 8.5], [994, 7.0], [1015, 5.0], [1060, 4.5], [1110, 4.0], [1130, 5.0]], float)
 
 
@@ -461,13 +435,11 @@ def shape_middle(points):
     points = points * np.stack([np.interp(z, rows, np.interp(rows, *MIDDLE.T) / now), 0 * z + 1, 0 * z + 1], 1)
     front, back = outline(points)
     skin, relief = truth.on_belly(points)
-    # It lies just in front of the muscles on both sides, at the bottom of the groove.
     goal = skin + 3.8 - 0.6 * np.clip(relief, -4, 4)
     return points + np.stack([0 * z, np.clip(goal - front, -14, 14) * smooth(870, 900, z) * smooth(1118, 1088, z), 0 * z], 1)
 
 
 def shape_abs(points):
-    """The abs take the outline and the bumps and grooves of her own belly. Under the breasts the skin says nothing, so that part is left."""
     import truth
     from female import smooth
     x, z = np.abs(points[:, 0]), points[:, 2]
@@ -479,24 +451,20 @@ def shape_abs(points):
     x = np.abs(points[:, 0])
     front, back = outline(points)
     much = np.clip((back - points[:, 1]) / np.maximum(4, back - front), 0, 1) ** 1.5
-    # Above the arch the skin shows the ribs and the shadow of the breasts, not the abs. There the shift at the arch fades out.
     over = np.maximum(0, z - np.interp(x, *LINES[0].T) - 3)
     low = np.stack([points[:, 0], points[:, 1], z - over], 1)
     skin, relief = truth.on_belly(low)
     at = cKDTree(points[:, [0, 2]]).query(low[:, [0, 2]], k=12)[1]
-    # The only dents are the lines themselves, so that the white bands lie at the bottom of them. Between them the muscle bulges as her skin does.
     side = smooth(44, 56, x) + smooth(12, 4, x)
     bump = np.where(relief > 0, 1.6 * relief, 0.8 * relief * side)
     goal = skin + relief + 5.5 - np.clip(bump, -4, 5)
     follow = np.clip(goal - front[at].mean(1), -14, 14) * smooth(45, 0, over)
-    # The man whose muscle this was has creases of his own above the arch. She has none there, so only the broad curve of that part is kept.
     above = smooth(0, 8, over)
     plain = outline(points, blur=6.0)[0] + follow
     arch = np.abs(z - np.interp(x, *LINES[0].T)) < 12
     line = np.where(arch, 5.0, 3.5) * np.exp(-(groove(points) / 4.5) ** 2) * smooth(4, 10, x)
     wanted = (1 - above) * goal + above * plain + line
     share = much * smooth(880, 920, z) * smooth(1190, 1176, z)
-    # A sheet of points has no exact front, so it is drawn onto the wanted surface in a few steps.
     for _ in range(5):
         now = outline(points, size=2.5, blur=0.6)[0]
         points = points + np.stack([0 * x, share * np.clip(wanted - now, -14, 14), 0 * x], 1)
@@ -504,7 +472,6 @@ def shape_abs(points):
 
 
 def around_canal(points, name, faces):
-    """The model has the canals of the bowel and of the vagina. The ring muscle lies around the first, and the muscles of the pelvic floor go around both."""
     import outlet
     from place import tuck
     if name == 'external anal sphincter':
@@ -546,7 +513,6 @@ def fit(corners, name=''):
     straight, share = fine(points)
     share = share[:, None]
     points = tuck((1 - share) * (points + look(field(), points)) + share * straight, 2.5, 8.0)
-    # The cells of the bone field are as coarse as a finger, so points that went with their bones are left as they are.
     points = points + (1 - share) * (off_bone(points, own) - points)
     points = tuck(points, 1.6, 3.0)
     faces = index.reshape(-1, 3)
@@ -558,7 +524,6 @@ def fit(corners, name=''):
             points = over_ribs(points)
     if name.endswith('rectus abdominis'):
         points = shape_abs(points)
-        # A few points at its outer edge can overshoot. None may come closer to her skin than this.
         points = truth.ease(points, truth.waist(), 2.0, 3.0, ((points[:, 2] > 860) & (points[:, 2] < 1180)).astype(float))
     if name == 'linea alba':
         points = shape_middle(points)
@@ -571,7 +536,6 @@ def fit(corners, name=''):
     if name:
         points = out_of_armpit(points, name, faces)
     before, after = volume(corners[:, None].reshape(-1, 3), np.arange(len(corners)).reshape(-1, 3)), volume(points, faces)
-    # A muscle that came out much thinner than the rest gets its thickness back.
     for _ in range(4):
         short = 0.5 * before - volume(points, faces)
         if after > 0.42 * before or short <= 0 or name.endswith((*WALL, 'sphincter')) or not name or re.search(truth.FACE, name):

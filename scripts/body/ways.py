@@ -1,6 +1,3 @@
-"""Finds the way for vessels and nerves through her, and shapes what the source body does not have: tubes, bands and soft lumps.
-
-Vessels and nerves run in the gaps between muscles. So each cell of 2 mm gets a price: low in a gap, higher deep inside a muscle, very high in bone. The cheapest way between two landmarks is then close to the real one."""
 import pickle
 from functools import lru_cache
 
@@ -19,7 +16,6 @@ SOFT = {'lungs': 25, 'heart': 40, 'trachea': 40, 'bronchi': 15, 'esophagus': 25,
 
 @lru_cache
 def solids():
-    """Every part that does not come from here."""
     return [p for p in pickle.load(open(CACHE / 'solids.pkl', 'rb')) if not str(p[0]).startswith('extra')]
 
 
@@ -45,7 +41,6 @@ def look(field, points):
 
 @lru_cache
 def ground():
-    """The price of each cell for something deep and for something just under the skin, and how far each cell is from bone."""
     saved = CACHE / 'ways.npz'
     if saved.exists() and saved.stat().st_mtime > (CACHE / 'solids.pkl').stat().st_mtime:
         kept = np.load(saved)
@@ -72,7 +67,6 @@ def ground():
         at = [((part[i] + 0.5) * CELL + LOW[i] - CORNER[i]) / WIDE - 0.5 for i in range(3)]
         under[:, :, k:k + 80] = ndi.map_coordinates(depth(False)[0], at, order=1, mode='nearest')
     full = (flesh > 0) | bone | (price > 1)
-    # Fat between the muscles counts as a gap. Fat under the skin does not, unless something is meant to run there.
     outer = (ndi.distance_transform_edt(~full) * CELL > 4) & (under < 30)
     edge = np.where(under < 2.5, 150.0, 0) + np.clip(6 - under, 0, 6) * 2
     hard = np.where(bone, 70.0, 0) + np.clip(5 - away, 0, 5) * 1.2
@@ -83,8 +77,6 @@ def ground():
 
 
 class Net:
-    """Lays one side of the body. Everything is described as on her left and mirrored for the right."""
-
     def __init__(self, side):
         self.side, self.taken, self.made = side, np.zeros(SIZE, np.float32), {}
 
@@ -101,7 +93,6 @@ class Net:
         return LOW + (np.array(best) + a + 0.5) * CELL
 
     def way(self, stops, skin=False, loose=7.0, hold=(True, True)):
-        """The cheapest way past all stops. A stop may move a little, so that it does not end up inside a muscle."""
         from skimage.graph import route_through_array
         price = ground()[int(skin)] + self.taken
         stops = self.true(stops)
@@ -117,7 +108,6 @@ class Net:
         return settle(np.array(out))
 
     def lay(self, title, points, r0, r1=None, kind=None, take=True):
-        """Keeps a line and marks its place as taken, so that the next one runs beside it. The points are in her own frame."""
         from place import tuck
         r1 = r0 if r1 is None else r1
         points = tuck(np.asarray(points, float), 2.2 + r0, 6.0 + r0)
@@ -135,13 +125,11 @@ class Net:
         return points * [self.side, 1, 1]
 
     def run(self, title, stops, r0, r1=None, kind=None, skin=False, straight=False, hold=(True, True), loose=7.0, keep=True):
-        """Finds a way and lays it. Gives back the line as on her left, so that branches can start from it."""
         points = curve(self.true(stops)) if straight else self.way(stops, skin, loose, hold)
         return self.lay(title, points, r0, r1, kind) if keep else points * [self.side, 1, 1]
 
 
 def settle(line):
-    """Evens out the small zigzags of a way through cells, and keeps it clear of bone while it does so."""
     away = ground()[2]
     long = np.linalg.norm(np.diff(line, axis=0), axis=1).sum()
     amount = np.clip(long / 22, 3.0, 9.0)
@@ -164,7 +152,6 @@ def resample(points, step):
 
 
 def ease(points, amount):
-    """Rounds off a line but keeps its ends."""
     line = resample(points, 1.5)
     s = min(amount / 1.5, len(line) / 6)
     start, end = line[0], line[-1]
@@ -184,13 +171,11 @@ def curve(stops):
 
 
 def nearest(line, z=None, point=None):
-    """The place on a line at a height, or closest to a point."""
     line = np.asarray(line)
     return line[np.abs(line[:, 2] - z).argmin() if point is None else np.linalg.norm(line - point, axis=1).argmin()]
 
 
 def sweep(points, wide, thick=None, up=None, around=None, step=None):
-    """A closed tube along a line. With a second size and a direction it is a flat band."""
     wide = np.asarray(wide, float)
     size = float(np.max(wide))
     line = resample(points, step or np.clip(2.6 * size, 2.0, 5.0))
@@ -228,8 +213,6 @@ def sweep(points, wide, thick=None, up=None, around=None, step=None):
 
 
 class Room:
-    """A box of 1 mm cells (or finer) in which soft parts are shaped around what is already there."""
-
     def __init__(self, low, high, step=1.0):
         self.low, self.step = np.array(low, float), step
         self.shape = tuple(np.ceil((np.array(high) - low) / step).astype(int))
@@ -253,7 +236,6 @@ class Room:
         return out
 
     def away(self, want):
-        """How far each cell lies outside the parts that are wanted. Negative inside them."""
         mask = want if isinstance(want, np.ndarray) else self.solid(want)
         if not mask.any():
             return np.full(self.shape, 99.0)
@@ -264,7 +246,6 @@ class Room:
         return ndi.map_coordinates(depth(False)[0], np.moveaxis((self.points - CORNER) / WIDE - 0.5, -1, 0), order=1, mode='nearest')
 
     def mesh(self, field, soft=0.8, whole=True):
-        """The surface around everything below zero."""
         from skimage import measure
         field = np.pad(np.clip(field, -6, 6), 2, constant_values=6.0)
         field = ndi.gaussian_filter(field, soft / self.step)
@@ -280,7 +261,6 @@ class Room:
 
 
 def ball(points, center, radii):
-    """Roughly how far points lie outside an ellipsoid."""
     radii = np.asarray(radii, float)
     q = (points - center) / radii
     r = np.linalg.norm(q, axis=-1)
@@ -288,6 +268,5 @@ def ball(points, center, radii):
 
 
 def join(a, b, k=3.0):
-    """Both shapes, with a soft seam."""
     h = np.clip(0.5 + 0.5 * (b - a) / k, 0, 1)
     return b + (a - b) * h - k * h * (1 - h)

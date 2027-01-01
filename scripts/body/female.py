@@ -7,7 +7,6 @@ from scipy import ndimage as ndi
 from human import person, sample, smooth_mesh
 
 HUBMAP = Path(__file__).resolve().parents[2] / '.cache/HuBMAP'
-# The source's prostate and the like are left out. Its kidneys and ureters give way to a woman's, which come with their insides and end at her bladder.
 KEEP_OUT = ('prostate', 'testes', 'reproductive', 'urethra', 'kidneys', 'ureters', 'bladder')
 REPLACED = ('left external iliac artery', 'right external iliac artery', 'left external iliac vein', 'right external iliac vein')
 
@@ -61,28 +60,24 @@ def scene(name, pattern):
 
 @lru_cache
 def pubis():
-    """The middle of the joint at the front of her pelvis."""
     import basin
     points = basin.hers()['left hip bone'][0]
     points = points[points[:, 0] < 10]
     return (points.min(0) + points.max(0)) / 2 * [0, 1, 1]
 
 
-# How much bigger the womb and the ovaries are than those of the HuBMAP body, which are those of an old woman, and how far each kidney is scaled.
 WOMB, OVARY, KIDNEY = 1.42, 1.8, {1: 0.74, -1: 0.80}
 LIFT = np.radians(16)
 
 
 @lru_cache
 def mouth():
-    """The lower end of the cervix. It keeps its place, and the womb grows away from it."""
     import basin
     neck = basin.home(scene('VH_F_Uterus', 'cervix').reshape(-1, 3))
     return neck[neck[:, 2].argsort()[:60]].mean(0)
 
 
 def as_womb(points):
-    # It is turned up a little, which leaves room for the bladder under it.
     c, k = np.cos(LIFT), np.sin(LIFT)
     x, y, z = ((points - mouth()) * WOMB).T
     return np.stack([x, c * y + k * z, -k * y + c * z], 1) + mouth() * [0, 1, 1]
@@ -92,7 +87,6 @@ def as_womb(points):
 def ovary(side):
     import basin
     a, b = (basin.home(scene(f'VH_F_Ovary_{s}', '.').reshape(-1, 3)).mean(0) for s in 'LR')
-    # A little further in than there, beside the vessels at the edge of the pelvis and not under them.
     return ((a + b * [-1, 1, 1]) / 2 - [8, 0, 0]) * [side, 1, 1], (a if side > 0 else b)
 
 
@@ -102,28 +96,22 @@ def as_ovary(points, side, size=OVARY):
 
 
 def as_tube(points, side):
-    """Starts at the corner of the womb and ends around the ovary."""
     x = np.abs(points[:, 0])
     out = smooth(x.min() + 2, x.min() + 20, x)[:, None]
     return (1 - out) * (as_womb(points) - [6 * side, 0, 0]) + out * as_ovary(points, side, 1.25)
 
 
-# Millimetres in the fitted female frame. The lower poles reach L3,
-# anterior to the transverse processes. Preserve the lower right hilum.
 RENAL_SHIFT = {1: np.array([2., -15., -23.]), -1: np.array([-2., -16., -25.])}
 
 
 @lru_cache
 def kidney(side):
-    """Where the source's kidney lies in her, and the middle of the one that takes its place."""
     from organs import fit
     from parts import named, raw
     word, letter = ('left', 'L') if side > 0 else ('right', 'R')
     his = fit(f'{word} kidney', 'kidneys', raw(named(f'{word} kidney')[0]).reshape(-1, 3).astype(float))
     new = scene(f'VH_F_Kidney_{letter}', 'kidney_capsule').reshape(-1, 3)
-    # Both reach equally high, so that the glands above them stay on top.
     middle = lambda p: np.array([(p[:, 0].min() + p[:, 0].max()) / 2, (p[:, 1].min() + p[:, 1].max()) / 2, p[:, 2].max()])
-    # The right one is pressed down by the liver. Both lie in front of the lowest ribs.
     return middle(his) + RENAL_SHIFT[side] + ([2, -2, -4] if side > 0 else [6, -4, -7]), middle(new)
 
 
@@ -133,17 +121,14 @@ def as_kidney(points, side):
 
 
 def as_ureter(points, side):
-    """Leaves the kidney at the top and follows the wall of the pelvis to her bladder below."""
     import basin
     low = basin.home(points)
     up = smooth(120, 225, points[:, 2])[:, None]
     out = up * as_kidney(points, side) + (1 - up) * low
-    # On the way it lies in front of the long muscle beside the spine, not in it.
     return out + (smooth(870, 925, out[:, 2]) * smooth(1050, 1010, out[:, 2]))[:, None] * [-5 * side, -6, 0]
 
 
 def thicker(corners, much):
-    """Moves a surface outward by a distance."""
     from parts import weld
     points, faces = weld(corners)
     a, b, c = (points[faces[:, k]] for k in range(3))
@@ -202,7 +187,6 @@ def make_room(points, strength=1.0):
 
 @lru_cache
 def outside():
-    """The skin of the model between her legs: its corners, and which of them line the canal that leads to the womb."""
     import panam
     from human import split
     model = panam.load()
@@ -210,16 +194,14 @@ def outside():
     corners = panam.placed(model)[0]['body'][split(model['body_quads'][mine])]
     middle = corners.mean(1)
     canal = (np.abs(middle[:, 0]) < 18) & (middle[:, 1] > -122) & (middle[:, 2] > 784)
-    # One loose fold of it sticks out to the front, near the upper end.
     canal &= (middle[:, 1] > -113.5) | (middle[:, 2] < 815)
     return corners, canal
 
 
-WALL = 2.8  # how thick the wall around that canal is
+WALL = 2.8
 
 
 def vagina():
-    """The wall around the canal that the model has, from its opening up to the cervix, which it takes in like a cup."""
     from scipy.spatial import cKDTree
     from skimage.measure import marching_cubes
     corners, canal = outside()
@@ -231,7 +213,6 @@ def vagina():
     shape = tuple(np.ceil((skin.max(0) + 6 - low) / step).astype(int))
     points = low + (np.stack(np.meshgrid(*[np.arange(n) for n in shape], indexing='ij'), -1) + 0.5) * step
     away = cKDTree(skin).query(points.reshape(-1, 3), workers=4)[0].reshape(shape)
-    # Its walls lie against each other nearly everywhere, so what little room is between them counts as part of it.
     solid = away < WALL
     for k in range(shape[2]):
         solid[:, :, k] = ndi.binary_fill_holes(solid[:, :, k])
@@ -244,7 +225,6 @@ def vagina():
 
 
 def symphysis():
-    """The cartilage that joins the two hip bones at the front. The source has none, so it is made to fit between them."""
     import basin
     points = np.concatenate([basin.hers()[n][0] for n in ('left hip bone', 'right hip bone')])
     points = points[(np.abs(points[:, 0]) < 10) & (points[:, 1] < -90)]
@@ -258,7 +238,6 @@ def symphysis():
 
 
 def bladder():
-    """Half full, behind the bone at the front and under the womb."""
     import basin
     from skimage.measure import marching_cubes
     from scipy.spatial import cKDTree
@@ -289,7 +268,6 @@ def in_cells(corners, low, shape, step=1.0):
 
 @lru_cache
 def roof():
-    """How high the womb, the tubes, the ovaries and the bladder reach, over a grid of 2 mm. The bowel lies on top of them."""
     low, shape = np.array([-80.0, -200, 780]), (80, 60)
     top = np.full(shape, np.nan)
     for key in ('uterus', 'cervix', 'tube-left', 'tube-right', 'ovary-left', 'ovary-right', 'bladder'):
@@ -302,7 +280,7 @@ def roof():
     return low, np.maximum(ndi.gaussian_filter(top, 2.0), np.where(top > LOWEST, top - 2, LOWEST))
 
 
-LOWEST, CALM = 850.0, 1010.0  # the bowel reaches down to here, and does not move above here
+LOWEST, CALM = 850.0, 1010.0
 
 
 def lifted(points):
@@ -314,7 +292,6 @@ def lifted(points):
 
 
 def off_bones(points, least):
-    """Moves what lies closer to a bone than this away from it."""
     import flesh
     bone = flesh.saved()[1]
     for _ in range(12):
@@ -332,7 +309,6 @@ def off_bones(points, least):
 
 @lru_cache
 def rim(name):
-    """The line of a large vessel along the edge of her pelvis, which is wider than the one it comes from."""
     import basin
     from scipy.spatial import cKDTree
     from organs import fit
@@ -344,7 +320,6 @@ def rim(name):
     tree = cKDTree(basin.hers()[f'{name.split()[0]} hip bone'][0])
     room = 17.0 if name.endswith('artery') else 10.0
     t = np.linspace(0, 1, len(line))
-    # Both ends stay, since other vessels go on from there.
     much = smooth(0, 0.25, t) * smooth(1, 0.75, t)
     for _ in range(30):
         far = tree.query(line)[0]
@@ -359,7 +334,6 @@ def added(key):
     if key == 'vagina':
         return vagina()
     if key == 'urethra':
-        # Down in front of the vagina, to just in front of its opening.
         return tube([[0, -115.5, 822], [0, -118, 802], [0, -121, 783]], [[3.0, 3.0]] * 3, 24)
     if key == 'symphysis':
         return symphysis()
@@ -393,17 +367,14 @@ def added(key):
     return as_kidney(flat, side).reshape(-1, 3, 3)
 
 
-# These come out too small or too large for a woman of her size. Each grows or shrinks around one point: a share of its box from the low corner.
 RESIZED = {'gallbladder': (r'gallbladder', 1.44, (0.5, 0.75, 0.85)), 'thymus': (r'thymus', 0.80, (0.5, 0.6, 0.65)),
            'left adrenal': (r'left adrenal', 0.90, (0.3, 0.5, 1.0)), 'right adrenal': (r'right adrenal', 1.10, (0.6, 0.5, 0.2))}
 
-# How far each of them then moves, in mm, to lie beside its neighbors and not in them.
 SHIFTED = {'gallbladder': (-1, -2, 6), 'thymus': (-4, 5, 0), 'left adrenal': (2, -12, 10), 'right adrenal': (6, -14, 2)}
 
 
 @lru_cache
 def pivot(key):
-    """The place in the source's organ that stays where it is when the organ gets its size."""
     import re
 
     from organs import fit
@@ -427,7 +398,6 @@ def arrange(kind, points, name='', source=None):
         return resized(name, points) + RENAL_SHIFT[1 if name.startswith('left') else -1]
     if name.endswith(('renal vein', 'renal artery')) and name.split()[0] in ('left', 'right'):
         side = 1 if name.startswith('left') else -1
-        # Keep the aortic/caval junction fixed, including the crossing left vein.
         x = points[:, 0] * side
         return points + smooth(17, 37, x)[:, None] * RENAL_SHIFT[side]
     if kind in ('pancreas', 'gallbladder', 'glands'):
@@ -435,8 +405,6 @@ def arrange(kind, points, name='', source=None):
     if kind == 'bowel':
         out = lifted(points)
         if name in ('colon', 'appendix') or name.endswith(' taenia'):
-            # Guide the descending colon in front of the lower left pole
-            # before resolving local contacts. Fade across the flexure.
             x, y, z = out.T
             near = smooth(10, 50, x) * smooth(925, 990, z) * smooth(1090, 1040, z)
             out[:, 1] -= 30 * near * smooth(-170, -116, y)

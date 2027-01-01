@@ -1,5 +1,3 @@
-"""Puts the source's skeleton into the woman. Bones do not bend, so each one is only turned, moved and sized between the joints it connects.
-The trunk follows one gentle change of proportions."""
 from functools import lru_cache
 
 import numpy as np
@@ -10,7 +8,6 @@ from female import smooth
 from parts import raw, source_parts
 
 KINDS = ('skull', 'teeth', 'gums', 'nose', 'larynx', 'cartilage', 'discs', 'spine', 'ribs', 'pelvis', 'femurs', 'legs', 'arms')
-# How wide her rib cage is next to his, from the waist up to the neck. Heights are in the source body.
 WIDTH = np.array([[1000, 0.74], [1040, 0.73], [1080, 0.74], [1120, 0.765], [1160, 0.805], [1200, 0.835], [1240, 0.85], [1330, 0.85], [1400, 0.82]])
 PELVIS, TILT = np.array([0.95, 0.93, 0.93]), 0.12
 ARM, LEG, SHIN = 0.76, 0.87, 0.8
@@ -30,7 +27,6 @@ def cloud(name):
 
 
 def ends(points, reference):
-    """The two ends of a long bone. The one closer to the reference comes first."""
     axis = np.linalg.svd(points[::3] - points[::3].mean(0), full_matrices=False)[2][0]
     t = points @ axis
     a, b = points[t < np.quantile(t, 0.06)].mean(0), points[t > np.quantile(t, 0.94)].mean(0)
@@ -38,7 +34,6 @@ def ends(points, reference):
 
 
 def between(a, b, to_a, to_b, thick, guide=np.eye(3)):
-    """Carries the line from a to b onto the line from to_a to to_b. The guide says which way the bone faces."""
     along, goal = b - a, to_b - to_a
     length = np.linalg.norm(along)
     u = along / length
@@ -48,7 +43,6 @@ def between(a, b, to_a, to_b, thick, guide=np.eye(3)):
 
 
 def together(a, b):
-    """The best turn, size and move that carries the points a onto b."""
     ca, cb = a.mean(0), b.mean(0)
     u, s, v = np.linalg.svd((b - cb).T @ (a - ca))
     flip = np.array([1, 1, np.sign(np.linalg.det(u @ v))])
@@ -63,7 +57,6 @@ def use(move, points):
 
 @lru_cache
 def outlines():
-    """The front and back of both bodies along the middle, where breasts do not matter, and the change of height between them."""
     from fit import FILE
     from mesh import normals_of
     before, after = np.load(FILE)['points'], person('female')
@@ -91,7 +84,6 @@ def outlines():
 
 
 def under(points):
-    """How deep points lie under her skin, and which way is inward."""
     from place import CELL, CORNER, depth
     field, slope = depth(False)
     at = ((points - CORNER) / CELL - 0.5).T
@@ -105,7 +97,6 @@ TEETH = ('central secondary incisor', 'lateral secondary incisor', 'secondary ca
 
 @lru_cache
 def face():
-    """Where the model has the tip of each tooth, front to back, and the joints of its neck."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
 
@@ -123,7 +114,6 @@ def face():
     out = {}
     for jaw, mine, sign in (('upper', above, 1), ('lower', ~above, -1)):
         ids = np.flatnonzero(mine)
-        # The model has wisdom teeth and the source does not.
         assert len(ids) == len(TEETH) + 1, (jaw, len(ids))
         ids = ids[np.arctan2(middle[ids, 0], -132 - middle[ids, 1]).argsort()][:len(TEETH)]
         out[jaw] = np.array([tip(teeth[i], sign) for i in ids])
@@ -136,7 +126,6 @@ def tip(tooth, sign):
 
 
 def bend(points, v, middle):
-    """Sizes and places the points, with a slight and even change of proportions from front to back and top to bottom."""
     x, y, z = ((points - middle) / 50).T
     terms = np.stack([np.ones_like(y), y, z, y * y, y * z, z * z], 1)
     return np.stack([50 * x * (v[0] + v[1] * y + v[2] * z + v[15] * x * x), terms @ v[3:9], terms @ v[9:15]], 1)
@@ -144,7 +133,6 @@ def bend(points, v, middle):
 
 @lru_cache
 def cheeks():
-    """How far out the skin of the face lies from the middle, over a grid of depths and heights. The ears are left out."""
     from place import skin
     points = skin()[0]
     y, z = np.arange(-180, -60, 5.0), np.arange(1395, 1530, 5.0)
@@ -158,14 +146,12 @@ def cheeks():
 
 
 def flesh(points):
-    """How much lies between each point and the skin straight out to the side."""
     y, z, wide = cheeks()
     at = [(points[:, 1] - y[0]) / 5, (points[:, 2] - z[0]) / 5]
     return ndi.map_coordinates(wide, at, order=1, mode='nearest') - np.abs(points[:, 0])
 
 
 def fit_bend(middle, start, marks, outer, goal, loose=0.8, firm=0.35, hold=1.0, sides=None, cheek=9.0):
-    """Finds the change that puts each mark on its goal while the outer points stay under the skin."""
     from scipy.optimize import least_squares
 
     def miss(v):
@@ -191,13 +177,11 @@ def tooth_marks(jaw, sign):
 
 @lru_cache
 def head():
-    """The skull is placed by the teeth, the eyes, the top of the neck and the scalp."""
     from scipy.spatial import ConvexHull
 
     from place import eyeball
     points = np.concatenate([cloud(n) for n in files() if n.endswith('bone') and any(w in n for w in ('frontal', 'parietal', 'occipital', 'temporal', 'zygomatic', 'nasal'))])
     outer = points[ConvexHull(points).vertices]
-    # One point for each 9 mm, so that no part of the skull counts for more than another.
     outer = outer[np.unique(np.floor(outer / 9), axis=0, return_index=True)[1]]
     goal = np.where(outer[:, 2] > 1530, 4.5, np.where(outer[:, 1] < -150, 7.0, 8.0))
     goal[(np.abs(outer[:, 0]) > 50) & (outer[:, 2] < 1530) & (outer[:, 1] < -110)] = 6.0
@@ -223,7 +207,6 @@ def skull(points):
 
 @lru_cache
 def jaw_fit():
-    """The jaw hangs from the skull at its hinge, and its teeth and chin meet the model's."""
     from scipy.spatial import ConvexHull
     points = cloud('mandible')
     middle = points.mean(0) * [0, 1, 1]
@@ -256,7 +239,6 @@ def hips():
 
 
 def trunk(points, bent=True, name=None):
-    """The change of proportions, with the pelvis of a woman."""
     import basin
     out = plain_trunk(points, bent)
     return out + basin.step(out, name)
@@ -278,7 +260,6 @@ def plain_trunk(points, bent=True):
 
 @lru_cache
 def neck():
-    """How far the spine has to move, at each height, to run through the joints of the model's neck."""
     from scipy.interpolate import PchipInterpolator
     z, y = spine()
     at = np.arange(1290, 1500, 10.0)
@@ -290,7 +271,6 @@ def neck():
 
 @lru_cache
 def spine():
-    """The middle of the spine in the source, from the top down."""
     names = [n for n in files() if n.endswith('vertebra') and 'disk' not in n] + ['axis']
     middle = np.array([(lambda p: p[np.abs(p[:, 0]) < 14])(cloud(n)).mean(0) for n in names])
     front = np.array([(lambda p: p[np.abs(p[:, 0]) < 14][:, 1].min())(cloud(n)) for n in names])
@@ -313,7 +293,6 @@ def vertebra(points):
 
 
 def toe_line(n, side, ankle, lengths):
-    """Where the joints of a toe go. The line runs from the tip through the middle of the toe and on into the ball of the foot, where the toe bones begin."""
     joints = face()[1]
     toe = 'big_toe' if n == 1 else f'small_toe_{n - 1}'
     tip, bend_, gap = (joints[f'{toe}.{k}.{side}'] for k in ('tip', '02', '01'))
@@ -330,7 +309,6 @@ SEATS = {}
 
 
 def seat(word, foot):
-    """Turns, slides and sizes a foot a little, all at once, so that every bone behind the toes lies inside it."""
     from scipy.optimize import least_squares
     from scipy.spatial.transform import Rotation
     if word not in SEATS:
@@ -354,7 +332,6 @@ def seat(word, foot):
 
 @lru_cache
 def ball(word):
-    """Where the top of the thigh bone goes, so that its ball lies in her socket."""
     import basin
     points = cloud(f'{word} femur')
     sign = 1 if word == 'left' else -1
@@ -364,13 +341,11 @@ def ball(word):
         near = points[(np.abs(np.linalg.norm(points - middle, axis=1) - size) < 2.5) & (points[:, 0] * sign < middle[0] * sign + 5)]
         found = np.linalg.lstsq(np.c_[2 * near, np.ones(len(near))], (near ** 2).sum(1), rcond=None)[0]
         middle, size = found[:3], np.sqrt(found[3] + found[:3] @ found[:3])
-    # The deepest part of the socket is a hollow that the ball does not touch, so it sits a little further out than the middle.
     return (basin.SEAT + [basin.GAP + 5.0, -4.0, -5.5]) * [sign, 1, 1] - LEG * (middle - his_joint)
 
 
 @lru_cache(None)
 def with_trunk(name):
-    """The turn, size and move that come closest to what the trunk does to a bone. They are the same for every nudge."""
     return together(cloud(name), trunk(cloud(name)))[2]
 
 
@@ -380,7 +355,6 @@ def placed_vertebra(name):
 
 
 def fitted(nudge):
-    """A turn, size and move for each bone that is not simply part of the trunk. The nudges slide her joints sideways inside the flesh."""
     ours, body = our_joints(), person('female')
     out = {}
     for name in files():
@@ -457,7 +431,6 @@ def fitted(nudge):
         closer = np.array([4.0 if side == 'L' else -4.0, 0, 0])
 
         def tucked(name, place, to):
-            # The ankle end moves in until it is covered.
             low = cloud(f'{word} {name}')
             low = low[low[:, 2] < low[:, 2].min() + 60][::8]
             for _ in range(8):
@@ -490,7 +463,6 @@ def fitted(nudge):
 
 @lru_cache
 def moves():
-    """Slides the joints until the bones around them lie under the skin on every side."""
     body, nudge = person('female'), {}
     names = [f'{n}.{s} {e}' for s in 'LR' for n, e in [('lowerarm01', 'head'), ('wrist', 'head'), ('lowerleg01', 'head'), ('foot', 'head')]
              + [(f'finger{n}-{k}', 'head') for n in range(1, 6) for k in (1, 2, 3) if (n, k) != (1, 1)] + [(f'finger{n}-3', 'tail') for n in range(1, 6)]]
@@ -521,6 +493,5 @@ def place_bone(name, points):
 
 
 def shape(name):
-    """The triangles of a placed bone. Those of the pelvis are the woman's own."""
     import basin
     return basin.bone(name) if name in basin.BONES else place_bone(name, cloud(name)).reshape(-1, 3, 3)

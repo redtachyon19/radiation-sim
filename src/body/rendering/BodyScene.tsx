@@ -21,15 +21,14 @@ import { drawFibers } from './fibers.ts';
 import { surfaceMaterial } from './surface.ts';
 import { disposeMaterial, isStrands, setSweat, texturedMaterial, wispyMaterial, type Sweat } from './skin.ts';
 
-export interface Extra { id: string; surface: Surface; color: string; opacity: number; /** Shown in exactly this color, whatever the light. */ plain?: boolean }
+export interface Extra { id: string; surface: Surface; color: string; opacity: number; plain?: boolean }
 export interface Picked { organ: OrganId; title: string }
 export type { Sweat };
 export type SkinStyle = 'solid' | 'half' | 'faint';
-/** What a small, flat view shows, in cm, and what a click in it does, at so many pixels from the top. */
 export interface Flat { width: number; low: number; high: number; onClick: (y: number) => void }
 
 interface Stage {
-  sex: Sex; light: boolean; maps: TissueMaps; body: Group; extras: Group; plane: Mesh; draw: () => void; /** Draws once the materials are ready, without stopping the page. */ prepare: () => void; renderer: WebGLRenderer; environment: () => Texture }
+  sex: Sex; light: boolean; maps: TissueMaps; body: Group; extras: Group; plane: Mesh; draw: () => void; prepare: () => void; renderer: WebGLRenderer; environment: () => Texture }
 
 const COVER: ReadonlySet<OrganId> = new Set(['skin', 'hair']);
 const GLOSS: Partial<Record<OrganId, number>> = { hair: 0.42, eyes: 0.2, skin: 0.62, muscle: 0.55, fat: 0.5 };
@@ -69,14 +68,12 @@ function pieceMesh(piece: Piece, s: Stage, natural: boolean): Mesh {
   }
   const g = geometry(piece.positions, piece.indices);
   if (piece.texture && piece.uv) {
-    // An organ that is seen from outside as well, so it looks like the skin there.
     g.setAttribute('uv', new BufferAttribute(piece.uv, 2));
     const mesh = new Mesh(g, texturedMaterial(s.sex, piece.texture, s.renderer, s.environment(), s.draw, s.light));
     mesh.name = piece.organ;
     mesh.userData = { title: piece.title, painted: true, texture: piece.texture };
     return mesh;
   }
-  // The light body leaves out the close-up detail of the tissues.
   const detailed = natural && !s.light && !piece.colors ? organSurface(piece, g) : null;
   const wet = piece.colors ? null : detailed ?? surfaceMaterial(piece.organ);
   const material: MeshStandardMaterial = wet ?? new MeshStandardMaterial({ roughness: GLOSS[piece.organ] ?? 0.6 });
@@ -106,9 +103,9 @@ function pieceMesh(piece: Piece, s: Stage, natural: boolean): Mesh {
 export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, selected = null, colors, extras = [], cut = null, focus, skin: look, sweat = 'dry', preset = null, onPick, flat }: {
   sex: Sex; boneFinish?: BoneFinish; tumor?: TumorSite | null; visible: ReadonlySet<OrganId>; selected?: Picked | null; colors?: Partial<Record<OrganId, string>>;
   extras?: Extra[]; cut?: number | null; focus: [number, number, number, number]; sweat?: Sweat;
-  /** Without a style the skin is faint and the light is plain. With one, the studio light is on, whatever is shown. */ skin?: SkinStyle;
-  /** Where he is between his Flaccid and Erect presets, from 0 to 1. */ preset?: number | null; onPick?: (p: Picked | null) => void;
-  /** Draws the light body without perspective, and it only turns left and right. So a height on the body is always at the same height on the screen. */ flat?: Flat;
+  skin?: SkinStyle;
+  preset?: number | null; onPick?: (p: Picked | null) => void;
+  flat?: Flat;
 }) {
   const skin = look ?? 'faint';
   const lit = look !== undefined;
@@ -166,7 +163,6 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
     back.position.set(-60, 120, -200);
     even.add(key, fill, back);
     const rig = studioLights(focus[2]);
-    // The light never depends on which parts are shown.
     even.visible = !lit;
     rig.visible = lit;
     renderer.toneMapping = lit ? ACESFilmicToneMapping : NoToneMapping;
@@ -176,9 +172,7 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
     let again = false;
     const paint = () => {
       id = 0;
-      // Drawing now would make the page wait for the graphics card.
       if (busy) return;
-      // The studio turns with the camera, so she is lit from the side whichever way she is seen.
       rig.rotation.y = controls.getAzimuthalAngle();
       renderer.render(scene, camera);
     };
@@ -262,7 +256,6 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
       loadLayer(sex, name, s.light).then((pieces) => {
         if (stage.current !== s) return;
         pieces.forEach((piece, part) => {
-          // The loaded points are shared between views, so a body that moves gets its own.
           const own = sex === 'male' ? { ...piece, positions: piece.positions.slice(), normals: piece.normals && piece.normals.slice() } : piece;
           const mesh = pieceMesh(own, s, lit);
           if (mesh.geometry.hasAttribute('gap')) {
@@ -270,7 +263,7 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
               if (stage.current !== s) return;
               mesh.geometry.setAttribute('gap', coronaryDistance(own.positions, vessels));
               s.draw();
-            }, () => { /* The myocardial material still works without the vessel layer. */ });
+            }, () => { });
           }
           Object.assign(mesh.userData, { layer: name, part, built: piece.positions });
           s.body.add(mesh);
@@ -292,7 +285,6 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
     if (!s || !presets || preset === null) return;
     for (const mesh of s.body.children as Mesh[]) {
       const { layer, part, built } = mesh.userData;
-      // Hidden parts wait until they are shown.
       if (!layer || !visible.has(mesh.name as OrganId)) continue;
       const { position, normal } = mesh.geometry.attributes;
       const turned = normal.array instanceof Int16Array ? normal.array : null;
@@ -337,7 +329,6 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
       const dim = !!selected && !cover && !COVER.has(selected.organ) && !chosen;
       const faint = cover && skin === 'faint';
       mesh.visible = visible.has(organ) || (eyeInSkin && visible.has('skin') && skin !== 'faint');
-      // The fat comes as two closed halves, so the half view leaves out one and shows how thick the other is.
       if (organ === 'fat' && skin === 'half') {
         if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
         mesh.visible &&= mesh.geometry.boundingSphere!.center.x > 0;
@@ -346,15 +337,12 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
       m.opacity = faint ? 0.14 : dim ? 0.22 : 1;
       m.transparent = m.opacity < 1;
       m.depthWrite = !m.transparent;
-      // In the half view the hidden half of the skin still casts its shadow, so the skin looks just as it does whole.
-      // Only exposed anatomy receives contact shadows. The intact half-skin would shadow the cutaway.
       const inside = lit && !cover && !painted;
       mesh.receiveShadow = !m.transparent && (!inside || (organ !== 'eyes' && (skin === 'faint' || !visible.has('skin'))));
       if (!cover && !painted) {
         m.envMap = inside || wet ? s.environment() : null;
         m.envMapIntensity = metal ? 1.05 : !wet ? 0.2 : (m as MeshPhysicalMaterial).clearcoat < 0.2 ? 0.08 : 0.3;
       }
-      // Single strands are thinner than the shadow map can draw, and would leave dots on her face.
       mesh.castShadow = !m.transparent && (!isStrands(texture) || texture === 'strands');
       if (isStrands(texture)) {
         m.alphaToCoverage = !m.transparent;
@@ -382,7 +370,6 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
       const mesh = new Mesh(geometry(x.surface.positions, x.surface.indices), x.plain
         ? new MeshBasicMaterial({ color: x.color, transparent: true, opacity: x.opacity, depthWrite: false, toneMapped: false })
         : new MeshStandardMaterial({ color: x.color, transparent: true, opacity: x.opacity, side: DoubleSide, depthWrite: false, roughness: 0.8 }));
-      // In the order given, so that what lies inside is drawn over what surrounds it.
       mesh.renderOrder = 4 + s.extras.children.length / 100;
       s.extras.add(mesh);
     }

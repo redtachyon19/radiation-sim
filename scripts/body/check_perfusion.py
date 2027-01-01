@@ -1,4 +1,3 @@
-"""Run SEX=female python check_perfusion.py [vessels.bin] after a full-body export."""
 import gzip
 import json
 import sys
@@ -13,10 +12,7 @@ from ways import CELL, LOW, coarse, ground, solids
 
 
 def tubes(tri):
-    """Recover the rings and centres of each six-sided sweep in face order."""
     start = 0
-    # Every tube ends in two fans. The first fan has one common first
-    # vertex, the second a common last vertex. No side face has this form.
     groups = tri.reshape(-1, 6, 3, 3)
     caps = np.where((groups[:, :, 0] == groups[:, :1, 0]).all(axis=(1, 2)))[0]
     for cap in caps:
@@ -60,14 +56,10 @@ def check(file):
             roots = cKDTree(np.vstack([meshes[kind, n].mean(axis=1) for n in parents.split('|')]))
             previous = []
             for line in tubes(tri):
-                # A child must land on a parent face or a previously checked
-                # centreline in the same tree. Test in the decoded millimetre frame.
                 if roots.query(line[0])[0] < .08:
                     direct += 1
                 else:
                     assert previous, title
-                    # The tube sweep may resample longitudinally. Measure
-                    # the distance to each segment, not just the ring centres.
                     a = np.vstack([prev[:-1] for prev in previous])
                     edge = np.vstack([np.diff(prev, axis=0) for prev in previous])
                     t = np.clip(((line[0]-a)*edge).sum(1)/(edge*edge).sum(1), 0, 1)

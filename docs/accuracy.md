@@ -33,9 +33,9 @@ The correction assumes everything is water, so bone still causes trouble. A ches
 
 ### Noise
 
-Four times the exposure should halve the noise.
+Four times the radiation dose should halve the noise.
 
-| Exposure, mAs | Noise, HU |
+| Radiation dose, mAs | Noise, HU |
 | --- | --- |
 | 50 | 7.95 |
 | 200 | 3.93 |

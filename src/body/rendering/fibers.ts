@@ -1,6 +1,5 @@
 import type { MeshStandardMaterial } from 'three';
 
-/** Draws muscle fibers and tendons. The fiber attribute holds a place that stays the same along each fiber, and how much of the spot is tendon. */
 export function drawFibers(m: MeshStandardMaterial): void {
   m.customProgramCacheKey = () => 'fibers';
   m.onBeforeCompile = (shader) => {
@@ -18,7 +17,6 @@ float fiberNoise(vec3 p) {
   return mix(mix(mix(fiberHash(i), fiberHash(i + vec3(1, 0, 0)), f.x), mix(fiberHash(i + vec3(0, 1, 0)), fiberHash(i + vec3(1, 1, 0)), f.x), f.y),
     mix(mix(fiberHash(i + vec3(0, 0, 1)), fiberHash(i + vec3(1, 0, 1)), f.x), mix(fiberHash(i + vec3(0, 1, 1)), fiberHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
-// Fades a pattern out before it gets finer than the pixels.
 float fiberLayer(float fine, float drift) {
   vec3 p = vFiber.xyz * fine + vSpot * drift;
   return (fiberNoise(p) - 0.5) * (1.0 - smoothstep(0.35, 1.0, length(fwidth(p))));

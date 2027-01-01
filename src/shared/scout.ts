@@ -6,7 +6,6 @@ const D = 0.4;
 const FINE = 4;
 const cache = new WeakMap<Anatomy, Map<boolean, OffscreenCanvas>>();
 
-/** The arms are always drawn, but faint when they are not part of the scan. */
 export function scoutImage(anatomy: Anatomy, arms: boolean): OffscreenCanvas {
   const made = cache.get(anatomy) ?? new Map<boolean, OffscreenCanvas>();
   cache.set(anatomy, made);

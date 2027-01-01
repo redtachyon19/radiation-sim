@@ -1,4 +1,3 @@
-"""Superficial vein paths traced on the male groin relief map."""
 import gzip
 import json
 import numpy as np
@@ -6,8 +5,6 @@ from scipy.interpolate import CubicSpline
 
 TITLE = 'Penile superficial dorsal veins'
 SOURCE = 'Deep dorsal vein of penis'
-# Coordinates on a 640 x 620 diagnostic ridge chart. The first knot
-# of each tributary is also a knot of its parent.
 PATHS = [
     (.70, [(244,562),(250,531),(243,488),(260,422),(249,401),(240,357),(246,330),(237,296)]),
     (.59, [(260,422),(287,424),(299,418),(288,401),(282,349),(292,294),(291,260),(301,218),(299,185)]),
@@ -58,10 +55,8 @@ def mesh(skin, faces, paths, root):
     vertices, triangles = [], []
     for index,(radius,ids,w) in enumerate(paths):
         normal = unit((normals[ids]*w[:,:,None]).sum(1))
-        # The narrowest measured skin-to-corpus gap is 0.86 mm.
         line = (skin[ids]*w[:,:,None]).sum(1)-0.61*normal
         if index == 0:
-            # Route around the corpus to the proximal dorsal junction.
             t = np.arange(18)[:,None]/18
             control = root+[4,-2,4]
             end = line[0]-unit(line[1]-line[0])*2.5
@@ -72,7 +67,6 @@ def mesh(skin, faces, paths, root):
         tangent = unit(np.gradient(line,axis=0))
         axis = unit(np.cross(normal,tangent))
         angle = np.arange(6)[:,None]*np.pi/3
-        # Flatten the cross section along the skin normal.
         radial = axis[:,None]*np.cos(angle)+np.cross(tangent,axis)[:,None]*np.sin(angle)*.40
         rings = line[:,None]+radial*np.linspace(radius,.15,len(line))[:,None,None]
         start = sum(map(len,vertices))
@@ -103,8 +97,6 @@ def append(out, skin, faces, uv, motion, trunk):
         _,_,v,_,i,_ = h['parts'].pop()
     number = len(h['parts'])
     q = np.rint((base-h['origin'])/h['scale'])
-    # Expand anterior coverage by whole quantization steps, keeping
-    # the decoded positions of all existing vessels unchanged.
     packed = np.frombuffer(raw,'<u2',3*v,offset).reshape(-1,3)
     shift = np.maximum(-q.min(0),0)
     assert (packed.max(0)+shift).max() <= 65535

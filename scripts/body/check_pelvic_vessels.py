@@ -1,4 +1,3 @@
-"""Check the actual packed male layer through all nine pose samples."""
 import gzip
 import json
 import numpy as np
@@ -37,7 +36,6 @@ def poses(wanted='vessels'):
 
 
 def clearance(points, triangles):
-    """Signed distance to nearby mesh faces, positive on the outward side."""
     from trimesh.triangles import closest_point
     count = 24
     tree = cKDTree(triangles.mean(1))
@@ -99,8 +97,6 @@ def check():
                 if step in (0,steps-1):
                     idx = np.floor((p-low)/spacing).astype(int)
                     assert ((idx>=0)&(idx<cells.shape)).all(),name
-                    # CT voxels are coarser than the superficial gap. Require
-                    # adjacent tissue as well as the direct skin test above.
                     empty = ~body[tuple(idx.T)]
                     if name == TITLE and empty.any():
                         near = idx[empty,None,:]+np.vstack([np.eye(3,dtype=int),-np.eye(3,dtype=int)])

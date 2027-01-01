@@ -6,7 +6,7 @@ import { LineChart } from '../../shared/LineChart.tsx';
 import { SERIES } from '../../shared/theme.ts';
 import type { Modality, Vec3 } from '../model/beam.ts';
 import type { Patient } from '../model/cases.ts';
-import { DVH_POINTS, DVH_SPAN, type StructureDose } from '../model/plan.ts';
+import { DVH_POINTS, DVH_SPAN, graphDose, type StructureDose } from '../model/plan.ts';
 import { structureName } from '../rendering/PlaneView.tsx';
 import type { MonteCarloState, Treatment } from '../worker/client.ts';
 import type { PlanSide } from '../worker/protocol.ts';
@@ -33,7 +33,7 @@ export function Results({ patient, plan, modality, structures, monteCarlo, stand
     if (!plan) return null;
     if (graph === 'organs') {
       return {
-        x: Float64Array.from({ length: DVH_POINTS }, (_, i) => (i / (DVH_POINTS - 1)) * DVH_SPAN * prescription), xLabel: 'Gy or more', yLabel: '% of organ', yRange: [0, 102] as [number, number], mark: prescription, unit: '%',
+        x: Float64Array.from({ length: DVH_POINTS }, (_, i) => (i / (DVH_POINTS - 1)) * DVH_SPAN * graphDose(plan.request.total, prescription)), xLabel: 'Gy or more', yLabel: '% of organ', yRange: [0, 102] as [number, number], mark: prescription, unit: '%',
         series: [
           ...(structures ?? []).map((s) => ({ label: structureName(s.id), color: colors[s.id], values: s.volumeAbove })),
           ...(compare && rival ? rival.map((s) => ({ label: `${structureName(s.id)}, ${other(modality)}s`, color: colors[s.id], values: s.volumeAbove, dash: [5, 4] })) : []),

@@ -1,10 +1,3 @@
-"""The Flaccid and Erect presets of the man, and the smooth change between them in the 3D view.
-
-    python3 presets.py          works out the change again
-    python3 presets.py save flaccid   reads new values for a preset, as the editor sends them, and does the same
-
-The body in the app was built with one shape. For nine steps from the Flaccid preset to the Erect preset, this works out how far each point of that body has to move.
-Each step bends the model anew, because points that move straight from one curve to another would make the shape thinner halfway."""
 import gzip
 import json
 import os
@@ -24,7 +17,6 @@ from resting import CM, PRESETS, ROOT
 
 OUT = ROOT / 'src/body/data/male'
 STEPS = 9
-# What lies inside and moves along: these parts of each layer.
 INSIDE = {'organs': ('penis', 'Urethra'), 'vessels': (), 'fat': ()}
 
 
@@ -66,7 +58,6 @@ def work_out():
     ways = [shaped(s)[:2] for s in steps]
     move, turn = np.stack([p - base for p, _ in ways]), np.stack([n - facing for _, n in ways])
     names = model['body_materials'].tolist()
-    # Near the body the skin also follows the legs, which are turned in later, so only the free part can be compared.
     free = finer(model, share, 'body', rows, 1)[0].sum(1) > 0.98
 
     parts, app, faces, uv, normals = layer('skin')
@@ -78,14 +69,12 @@ def work_out():
         starts = {'groin': 'Jason', 'torso': 'Torso'}.get(texture)
         if not starts:
             continue
-        # The app keeps the place of each point in its picture, which tells which point of the model it is.
         mine = np.isin(kind, [i for i, t in enumerate(names) if t.startswith(starts)])
         places = (own if texture == 'groin' else corners)[mine].reshape(-1, 2)
         far, at = cKDTree(places - np.floor(places.min(0) + 1e-6)).query(uv[a:a + n])
         ids = quads[mine].ravel()[at]
         change = np.where((far < 1e-4)[None, :, None], move[:, ids], 0)
         used = np.flatnonzero(np.linalg.norm(change, axis=2).max(0) > 0.005)
-        # Both bodies must have the same shape here, apart from where they stand.
         held = np.flatnonzero(free[ids] & (far < 1e-4))
         if len(held):
             gap = app[a:a + n][held] - base[ids[held]]
@@ -102,7 +91,6 @@ def work_out():
     skin = np.concatenate([np.arange(a, a + n) for _, _, a, n, _, _, t in parts if t in ('groin', 'torso')])
     tree = cKDTree(app[skin])
     for number, a, n, f in curls:
-        # Each strand goes along with the skin that it grows from.
         sides = np.concatenate([f[:, [0, 1]], f[:, [1, 2]]])
         _, strand = connected_components(coo_matrix((np.ones(len(sides)), sides.T), (n, n)), directed=False)
         far, near = tree.query(app[a:a + n])
@@ -111,7 +99,6 @@ def work_out():
         change = moved[:, skin[near[root]]][:, strand]
         used = np.flatnonzero(np.linalg.norm(change, axis=2).max(0) > 0.005)
         out.append(('skin', number, used, change[:, used], None))
-    # The inside of the penis follows its bones, in any shape.
     shift, own_skin = shifts[0], model['body_quads'][is_(model, 'Torso', 'Legs', 'Jason')]
     bare = [resting.rest(points, line, share, girth, shapes, hooded, s)[0][own_skin][:, [[0, 1, 2], [0, 2, 3]]].reshape(-1, 3, 3) for s in steps]
     feeders = {title+' '+kind: source for _,title,_,art,vein,_ in jobs()
@@ -122,7 +109,6 @@ def work_out():
         for number, (organ, title, a, n, b, m, *_) in enumerate(parts):
             if wanted and not any(w in title for w in wanted):
                 continue
-            # The pudendal trunks are anchored in the pelvis in both CT builds.
             if name == 'vessels' and ('internal pudendal' in title or title.startswith(STATIC) or title == shaft_veins.TITLE):
                 continue
             if name == 'organs' or (name == 'vessels' and ('of penis' in title or title.startswith(MOVING))):
@@ -130,8 +116,6 @@ def work_out():
                 goals = [follow.seated((follow.in_app(here, built, s, shift) - shift) / CM, skin_now) * CM + shift for s, skin_now in zip(steps, bare)]
                 change = np.stack(goals) - here
                 if name == 'vessels':
-                    # Ease the moving branches into the fixed pudendal junctions.
-                    # Depth in cm from the fitted pelvic origin, toward the front.
                     blend = np.clip((-here[:, 1] - 9.0) / 2.6, 0, 1)
                     change *= (blend**2 * (3 - 2 * blend))[:, None]
                     faces = triangles[b//3:(b+m)//3]
@@ -143,7 +127,6 @@ def work_out():
                 if len(used):
                     out.append((name, number, used, change[:, used], None))
                 continue
-            # What lies inside moves with the skin around it.
             far, near = tree.query(inner[a:a + n], k=16)
             weight = 1 / (far + 0.05) ** 2
             change = np.einsum('ij,sijk->sik', weight / weight.sum(1, keepdims=True), moved[:, skin[near]])

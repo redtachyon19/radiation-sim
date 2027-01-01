@@ -1,6 +1,7 @@
 import type { Volume } from '../../body/model/voxels.ts';
 import { SOURCE_DISTANCE, beamFrame, conformalAperture, type Aperture, type Beam, type BeamFrame, type Modality } from './beam.ts';
 import { isInside, type Patient } from './cases.ts';
+import { checkLimit, type LimitCheck } from './limits.ts';
 import { photonMonteCarlo, protonMonteCarlo } from './montecarlo.ts';
 import { photonDose } from './photon.ts';
 import { planSpots, protonDose, type SpotPlan } from './proton.ts';
@@ -44,24 +45,26 @@ export function combine(doses: Float32Array[], factors: number[], length: number
   return out;
 }
 
-export interface StructureDose { id: string; mean: number; high: number; low: number; volumeAbove: Float32Array }
+export interface StructureDose { id: string; mean: number; high: number; low: number; volumeAbove: Float32Array; check: LimitCheck | null }
 
 export const DVH_POINTS = 101;
 export const DVH_SPAN = 1.2;
+export const graphDose = (total: number, prescription: number) => Math.max(total, prescription);
 
-export function summarize(patient: Patient, dose: Float32Array, prescription: number): StructureDose[] {
+export function summarize(patient: Patient, dose: Float32Array, top: number): StructureDose[] {
   return patient.structures.map(({ id, voxels }) => {
     const values = Float32Array.from(voxels, (v) => dose[v]).sort();
     const n = values.length;
     const volumeAbove = new Float32Array(DVH_POINTS);
     let k = 0;
     for (let i = 0; i < DVH_POINTS; i++) {
-      const level = (i / (DVH_POINTS - 1)) * DVH_SPAN * prescription;
+      const level = (i / (DVH_POINTS - 1)) * DVH_SPAN * top;
       while (k < n && values[k] < level) k++;
       volumeAbove[i] = n ? (100 * (n - k)) / n : 0;
     }
     const at = (f: number) => (n ? values[Math.min(n - 1, Math.floor(f * n))] : 0);
-    return { id, mean: meanOver(dose, voxels), high: at(0.98), low: at(0.05), volumeAbove };
+    const high = at(0.98);
+    return { id, mean: meanOver(dose, voxels), high, low: at(0.05), volumeAbove, check: id === patient.case.target ? null : checkLimit(id, values, high, patient.volume.grid.d ** 3) };
   });
 }
 

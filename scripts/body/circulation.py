@@ -1,4 +1,3 @@
-"""Male pelvic branches. Source coordinates in mm, distal paths in Jason's straight frame."""
 from functools import lru_cache
 from pathlib import Path
 import numpy as np
@@ -49,8 +48,6 @@ def branch(key):
     side = SIDES.get(word, 0)
     if kind in ('artery', 'vein'):
         vein = kind == 'vein'
-        # End rings of the fitted internal iliacs. Pass medial to the ischium
-        # then under the pubic arch, keeping the paired vessels separate.
         start = {('left','artery'):[25,-59,897], ('right','artery'):[-22,-69,899],
                  ('left','vein'):[21,-74,901], ('right','vein'):[-26,-73,901]}[word,kind]
         route = [[34,-69,875],[38,-82,851],[30,-102,833],[16,-119,816],[9,-144,810],[9,-169,816]]
@@ -59,7 +56,6 @@ def branch(key):
             path.append([0,-181,825])
         return tube(path, (1.65,1.25) if vein else (1.35,1.0))
     deep = kind == 'deep'
-    # Bilateral intracavernosal paths and a dorsal bundle above the urethra.
     y = np.array([-96,-115,-140,-170,-200,-230,-250,-263])
     x = np.array([7,9,11,13,13,12,10,8]) if deep else np.full(len(y), 4.)
     z = np.array([944,946,948,949,949,949,948,947]) if deep else np.array([951,957,963,967,967,964,962,957])

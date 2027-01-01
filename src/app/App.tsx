@@ -20,7 +20,6 @@ export function App() {
   }, []);
   useEffect(() => { window.scrollTo(0, 0); }, [route.tab, route.page]);
   const [sex, setSex] = useState<Sex>('female');
-  // The line and the look of the body card are kept here, so they survive a visit to another page.
   const [z, setZ] = useState(START.female);
   const [look, setLook] = useState<CardLook>({ view: 'scout', titanium: false, arms: false });
   const chooseSex = (next: Sex) => { if (next !== sex) { setSex(next); setZ(START[next]); } };
@@ -39,10 +38,8 @@ export function App() {
           <span>Radiation Sim</span>
         </a>
         <nav className="sims" aria-label="Sections">
-          {/* The anatomy opens from the body card, so it is listed only while it is open. */}
           {TABS.filter((t) => t.id !== 'body' || route.tab === 'body').map((t) => <a key={t.id} href={`#/${t.id}`} aria-current={route.tab === t.id ? 'true' : undefined}>{t.name}</a>)}
         </nav>
-        {/* The simulators have this switch under the body card. */}
         {route.tab === 'body' && (
           <div className="who"><Segmented<Sex> label="Digital body" value={sex} options={SEXES} onChange={chooseSex} /></div>
         )}

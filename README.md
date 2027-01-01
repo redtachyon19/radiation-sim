@@ -42,7 +42,7 @@ Nothing on screen is a recording. Every image, curve and number is calculated in
 | A complete woman and a male pelvis: skin, fat, muscles, skeleton, organs, vessels | Real patient scans |
 | CT of any single slice, with two reconstruction methods | Scanning the whole body in one run |
 | Photon and proton treatment, up to six beams | Beams that change shape or strength as they turn |
-| A fast dose engine, and Monte Carlo to check it | Predicting cure or side effects |
+| A fast dose engine, and Monte Carlo to check it | Predicting whether one person is cured or harmed |
 | Lung, brain, breast and cervix cases for the woman, prostate for the male pelvis, and a water tank | Any clinical use |
 
 Use the **Female / Male pelvis** switch under the body to change patient.
@@ -106,7 +106,7 @@ X-rays pass through one slice of the body from hundreds of angles. The scanner o
 **What you can do**
 
 - Scan at any height from the feet to the top of the head.
-- Change the voltage, the exposure and the number of angles, and see what each costs in quality.
+- Change the voltage, the radiation dose and the number of angles, and see what each costs in quality.
 - Reconstruct with a direct formula or by repeated correction.
 - Compare the scan with the true body, point by point.
 
@@ -126,6 +126,7 @@ You aim beams at a tumor and see the dose everywhere else.
 **What you can do**
 
 - Drag beams around the patient and watch the dose update.
+- Raise or lower the total dose, and see when the tumor is missed or an organ goes over its safe limit.
 - Switch between photons and protons, and compare the dose to each organ.
 - Check the fast result with Monte Carlo, which follows millions of particles.
 

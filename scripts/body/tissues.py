@@ -37,11 +37,9 @@ PAINT = [
 LONG = ('femur', 'humerus', 'tibia', 'fibula', 'radius', 'ulna', 'metacarpal', 'metatarsal')
 BONES = {'skull': 2.0, 'ribs': 1.5, 'spine': 1.0, 'pelvis': 1.5, 'arms': 1.5, 'legs': 1.5, 'femurs': 1.5}
 UPPER_ARM = ('humerus', 'biceps brachii', 'triceps brachii', 'brachialis', 'coracobrachialis', 'deltoid')
-# The height at which her spinal cord ends, between the first and the second bone of the lower back. Below it only nerves hang in the canal.
 CORD_END = 1040.0
 SEALED = {'muscle': 'muscle', 'lungs': 'lung', 'liver': 'liver', 'heart': 'muscle', 'brain': 'brain', 'bowel': 'soft', 'stomach': 'soft'}
 
-# The workers read the arrays below from the parent, so they have to be forked.
 Pool = get_context('fork').Pool
 organ = None
 material = None
@@ -127,7 +125,6 @@ def canal_centers(spine, first=None, last=None):
 
 
 def carried_canal():
-    """The canal in her slimmer spine is hard to make out, so it is found in the source's spine and moved along with the bones."""
     from parts import raw, source_parts
     spine = np.zeros(SHAPE, bool)
     for file, _, kind in source_parts():
@@ -154,7 +151,6 @@ def arm_in(o, inside, z, k, box):
         if arm[:, :, k][box][marks == i].mean() > 0.7:
             a |= marks == i
     if SEX == 'male' and 1000 < z < 1335 and a.any():
-        # Crumbs that no longer touch the trunk go with the arm.
         marks, n = ndi.label(inside & ~a)
         if n > 1:
             a |= (marks > 0) & (marks != np.bincount(marks.ravel())[1:].argmax() + 1)
@@ -204,7 +200,6 @@ def paint_layer(k):
         put(free & ((at_x - cx) ** 2 + (at_y - cy) ** 2 < 81), 'csf', 'water')
         end = height(k) - CORD_END if SEX == 'female' else z - 1085
         if end > 0:
-            # It comes to a point over its last centimeters.
             wide = np.clip(0.35 + end / 40, 0, 1) if SEX == 'female' else 1.0
             put(is_('csf') & (((at_x - cx) / (6.5 * wide)) ** 2 + ((at_y - cy) / (5 * wide)) ** 2 < 1), 'cord', 'brain')
 
@@ -218,7 +213,6 @@ def paint_layer(k):
 
     if is_('breasts').any():
         put(closing(is_('breasts'), 13) & gap(), 'breasts', 'soft')
-    # Under the skin of the scrotum and the penis there is thin muscle and loose tissue, but no fat.
     put(gap() & pouch[:, :, k][box], 'skin', 'soft')
     put(closing(is_('muscle', 'ribs', 'cartilage', 'spine', 'pelvis', 'arms', 'legs', 'femurs'), 4) & gap(), 'muscle', 'muscle')
     if gap().any() and (o > 0).any():
@@ -273,24 +267,20 @@ if __name__ == '__main__':
     stamp(points[faces])
     stamp(eyeball())
     if SEX == 'male':
-        # The neutral body that is wrapped around him has no penis or scrotum, and closes the cleft between the buttocks. Above the neck only the neutral body counts, because his mouth is open.
         import jason
         neck = layer(1400)
         body[:, :, :neck] = False
         stamp(jason.outer_skin(), neck)
         known = body.copy()
     fill(body)
-    # Where the skin touches itself, a single slice can fail to close. Its neighbors know what is missing.
     body[:, :, 1:-1] |= body[:, :, :-2] & body[:, :, 2:]
     fill(body)
     if SEX == 'male':
-        # In some slices the scrotum and the thighs close a ring around the air behind it. That air is open below, so it is no part of the body.
         import scrotum
         box = tuple(slice(int((a - l) / s), int((b - l) / s)) for a, b, l, s in zip((-45, -235, 735), (45, -125, 835), LOW, STEP))
         air, _ = ndi.label(~known[box])
         body[box] &= air != np.bincount(air.ravel())[1:].argmax() + 1
         cells = np.argwhere(body[box]) + [s.start for s in box]
-        # The penis reaches further forward than that box.
         ahead = tuple(slice(int((a - l) / s), int((b - l) / s)) for a, b, l, s in zip((-45, -275, 735), (45, -235, 845), LOW, STEP))
         cells = np.concatenate([cells, np.argwhere(body[ahead]) + [s.start for s in ahead]])
         pouch[tuple(cells[scrotum.inside(LOW + (cells + 0.5) * STEP)].T)] = True

@@ -1,6 +1,3 @@
-"""The joints: ligaments, the two pads in each knee, and the smooth cartilage on the ends of the bones.
-
-A ligament is a band between two places on two bones. It lies on the bones in between. The cartilage is the thin layer of a bone's surface that faces another bone closely."""
 import numpy as np
 from scipy import ndimage as ndi
 
@@ -13,14 +10,11 @@ L, C = 'ligaments', 'cartilage'
 
 
 def on(name, side, guess):
-    """The place on a bone that is closest to a guess."""
     p = bone(name, side)
     return p[np.linalg.norm(p - guess, axis=1).argmin()]
 
 
 class Around:
-    """How far away bone is, near one joint, in 1 mm steps."""
-
     def __init__(self, low, high, side):
         flip = np.array([side, 1, 1])
         a, b = np.array(low) * flip, np.array(high) * flip
@@ -36,7 +30,6 @@ class Around:
         return n / np.maximum(1e-6, np.linalg.norm(n, axis=1))[:, None]
 
     def band(self, title, stops, wide, thick=1.2, twist=None):
-        """A band past the given stops. It keeps clear of the bones between its ends, and lies flat on them."""
         line = resample(np.array(stops, float), 1.5)
         for _ in range(40):
             d = self.look(self.away, line)
@@ -50,17 +43,14 @@ class Around:
         if twist is not None:
             n = np.tile(np.array(twist, float), (len(line), 1))
         flip = [self.side, 1, 1]
-        # The ends spread out a little where they grow into the bone.
         spread = np.asarray(wide, float) if np.ndim(wide) else wide * np.array([1.15, 1.0, 0.92, 1.0, 1.15])
         return (L, f'{WORD[self.side]} {title}', sweep(line * flip, spread / 2, thick * np.array([0.8, 1, 1, 1, 0.8]), up=n * flip, around=12, step=2.5))
 
 
 def cartilage(room, title, name, others, thick, reach, side):
-    """The surface of one bone where another one is near."""
     mine = room.away(lambda n, k: n == name)
     theirs = room.away(lambda n, k: n in others)
     near = ndi.gaussian_filter((theirs < reach).astype(float), 1.2)
-    # It ends in the middle of the gap, so that it never cuts into the cartilage on the other side.
     layer = np.maximum(mine - np.minimum(thick, np.maximum(0.4, 0.5 * (mine + theirs) - 0.1)), -(mine + 1.0))
     return C, title, room.mesh(np.maximum(layer, 3 * (0.5 - near)), 0.5, whole=False)
 
@@ -86,11 +76,9 @@ def knee(side):
     femur, tibia = f.replace('SIDE', w), t.replace('SIDE', w)
     df, dt = room.away(lambda n, k: n == femur), room.away(lambda n, k: n == tibia)
     q = room.points * [side, 1, 1]
-    # Each pad is a wedge that fills the rim of the joint, where the round bone rises away from the flat one.
     shinbone = shin[(shin[:, 2] > 418) & (shin[:, 2] < 440)]
     x0, x1 = shinbone[:, 0].min(), shinbone[:, 0].max()
     split = (x0 + x1) / 2
-    # The height of the flat top of the shin at each place, carried on past its rim.
     upright = np.where(dt < 0, q[..., 2], -np.inf).max(2)
     bare = ~(upright > 420)
     floor = upright[tuple(ndi.distance_transform_edt(bare, return_distances=False, return_indices=True))][..., None]
@@ -122,7 +110,6 @@ def hip(side):
     a = Around([0, -185, 780], [140, -30, 985], side)
     h, f, s = 'SIDE hip bone', 'SIDE femur', 'sacrum'
     ball = bone(f, side)
-    # The ball is round, so its innermost points say how high and how far back its middle is.
     ball = ball[(ball[:, 2] > 800) & (ball[:, 0] < ball[ball[:, 2] > 800][:, 0].min() + 5)]
     c = ball.mean(0) * [0, 1, 1] + [ball[:, 0].min() + 22, 0, 0]
     spine = on(h, side, [100, -150, 905])
@@ -133,7 +120,6 @@ def hip(side):
            a.band('ischiofemoral ligament', [on(h, side, c + [-2, 28, -8]), c + [18, 24, 2], line([108, -92, 832])], [16, 18, 14], 2.0)]
     hipbone = bone(h, side)
     tuber = hipbone[hipbone[:, 2].argmin()] + [0, 0, 6]
-    # The spine of the seat bone is the innermost point of the back edge.
     back = hipbone[(hipbone[:, 1] > -92) & (hipbone[:, 2] > 832) & (hipbone[:, 2] < 872)]
     thorn = back[back[:, 0].argmin()]
     edge = lambda z, x: on(s, side, [x, -50, z])
@@ -199,7 +185,6 @@ def elbow(side):
     out = [a.band('ulnar collateral ligament', [on(h, side, [168, -62, 1068]), on(u, side, [184, -74, 1048])], [8, 11, 12], 1.5),
            a.band('ulnar collateral ligament', [on(h, side, [168, -60, 1068]), on(u, side, [183, -54, 1062])], [7, 10, 11], 1.4),
            a.band('radial collateral ligament', [on(h, side, [212, -62, 1072]), on(r, side, [212, -68, 1052]) + [2, 0, 0], on(u, side, [206, -58, 1040])], [6, 9, 9], 1.5)]
-    # A ring that holds the head of the radius, open toward the ulna.
     p = bone(r, side)
     head = p[np.abs(p[:, 2] - (p[:, 2].max() - 10)) < 3]
     mid = (head.min(0) + head.max(0)) / 2
@@ -245,7 +230,6 @@ def ankle(side):
            b('anterior tibiofibular ligament', 'tibia', [102, -80, 80], 'fibula', [110, -68, 66], 11), b('posterior tibiofibular ligament', 'tibia', [98, -48, 78], 'fibula', [108, -48, 64], 11),
            b('plantar calcaneonavicular ligament', 'calcaneus', [88, -76, 34], nav, [88, -92, 40], 12, 1.8), b('bifurcate ligament', 'calcaneus', [106, -84, 42], nav, [106, -94, 48], 7), b('short plantar ligament', 'calcaneus', [102, -66, 16], cub, [112, -86, 22], 13, 1.6),
            b('dorsal tarsal ligaments', 'talus', [96, -90, 58], nav, [98, -98, 56], 14), b('dorsal tarsal ligaments', 'calcaneus', [114, -78, 42], cub, [118, -86, 42], 10)]
-    # The band under the skin of the sole, from the heel to the ball of the foot.
     heel = on('SIDE calcaneus', side, [92, -46, 6])
     for i in range(5):
         m = bone(f'SIDE {NTH[i]} metatarsal bone', side)
@@ -264,11 +248,9 @@ def ankle(side):
 
 
 def slab(near, far, thick, columns=6):
-    """A thin upright sheet in the middle of the body, between two lines with the same number of points."""
     near, far = np.asarray(near, float), np.asarray(far, float)
     t = np.linspace(0, 1, columns)[None, :, None]
     middle = near[:, None] * (1 - t) + far[:, None] * t
-    # A little thicker inside than along its edge.
     n, m = middle.shape[:2]
     round_ = np.sqrt(np.sin(np.pi * np.clip(np.linspace(0.06, 0.94, m), 0, 1)))[None] * np.sqrt(np.sin(np.pi * np.linspace(0.06, 0.94, n)))[:, None]
     half = (thick / 2 * (0.45 + 0.55 * round_))[..., None] * [1.0, 0, 0]
@@ -285,13 +267,11 @@ def slab(near, far, thick, columns=6):
 
 
 def midline(name, wide=3.0):
-    """The part of a bone that lies in the middle of the body."""
     p = bone(name)
     return p[np.abs(p[:, 0]) < wide]
 
 
 def surface_line(heights, behind=False):
-    """The front of the bones and discs of the spine in the middle at each height, or their back, where the canal begins."""
     names = [p[1] for p in solids() if p[2] in ('spine', 'discs') and p[1] != 'sacrum' and 'coccyx' not in p[1]]
     p = np.concatenate([bone(n) for n in names])
     p = p[np.abs(p[:, 0]) < 4]
@@ -301,16 +281,13 @@ def surface_line(heights, behind=False):
     y = np.array([(sign * p[np.abs(p[:, 2] - z) < 2.1, 1]).min(initial=np.inf) for z in heights])
     known = np.isfinite(y)
     y = np.interp(heights, heights[known], y[known])
-    # Over the small dents between the bones it goes straight on.
     return sign * np.minimum(ndi.gaussian_filter1d(ndi.minimum_filter1d(y, 3), 1.5), y + 0.4)
 
 
 def between_spines(upper, lower):
-    """The sheet that fills the gap between the spines of two bones."""
     a, b = midline(upper), midline(lower)
     end = min(a[:, 1].max(), b[:, 1].max())
     rows = []
-    # From the tips forward, as far as the two spines face each other.
     for y in np.arange(end - 0.5, end - 24, -1.5):
         over, under = a[np.abs(a[:, 1] - y) < 1.1], b[np.abs(b[:, 1] - y) < 1.1]
         if not len(over) or not len(under):
@@ -319,7 +296,6 @@ def between_spines(upper, lower):
             continue
         top = over[:, 2].min()
         under = under[under[:, 2] < top + 1]
-        # In front of the spines the canal opens.
         if y < in_canal(top)[1] + 6:
             break
         if not len(under) or top - under[:, 2].max() > 34:
@@ -336,7 +312,6 @@ def between_spines(upper, lower):
 
 
 def nuchal():
-    """The sheet in the middle of the back of the neck. In front it grows from the tips of the neck's spines and the lower side of the skull. Its free edge runs from the bump at the back of the skull to the lowest bone of the neck."""
     skull = midline('occipital bone', 4)
     low = skull[skull[:, 2] < 1490]
     bump = low[low[:, 1].argmax()]
@@ -346,7 +321,6 @@ def nuchal():
         q = p[p[:, 1] > p[:, 1].max() - 2]
         tips.append([p[:, 1].max(), q[:, 2].mean()])
     tips = np.array(tips)[::-1]
-    # Along the skull from behind the big hole to the bump.
     under = []
     for y in np.arange(tips[-1][0] + 3, bump[1] - 1, 3.0):
         c = skull[np.abs(skull[:, 1] - y) < 1.1]
@@ -357,9 +331,7 @@ def nuchal():
     t = np.append(0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1)))
     t = (t / t[-1])[:, None]
     start, end = np.array([0, tips[0][0] + 1.5, tips[0][1]]), np.array([0, bump[1] + 1.0, bump[2]])
-    # The free edge bends in a little, along with the neck.
     free = start + (end - start) * t + np.array([0, -5.0, 0]) * np.sin(np.pi * t)
-    # The back of the neck curves in, and the edge stays under its skin.
     body = truth.body()
     column = body[int(-LOW[0] / STEP[0])]
     skin = [LOW[1] + STEP[1] * (np.flatnonzero(column[:, int((z - LOW[2]) / STEP[2])]).max() + 1) for z in free[:, 2]]
@@ -368,7 +340,6 @@ def nuchal():
 
 
 def spine():
-    """The long bands that run along the whole spine."""
     names = [p[1] for p in solids() if p[2] == 'spine' and p[1] != 'sacrum' and 'coccyx' not in p[1]]
     heights = np.arange(962, 1446, 3.0)
     line = np.stack([0 * heights, surface_line(heights) - 0.8, heights], 1)
@@ -387,7 +358,6 @@ def spine():
     tips[:, 0] *= 0.5
     out.append((L, 'Supraspinous ligament', sweep(ease(tips[tips[:, 2] < 1356], 3), 2.6, 1.3, up=[0, 1.0, 0], around=10)))
     out.append((L, 'Nuchal ligament', nuchal()))
-    # The first neck bone has no spine.
     for upper, lower in zip(SPINE[1:-1], SPINE[2:]):
         sheet = between_spines(upper, lower)
         if sheet is not None:

@@ -1,7 +1,3 @@
-"""The resting shape of the penis: how long, thick and bent it is, and how far the foreskin covers the tip.
-
-The model has it straight out and has no resting shape, so the numbers in resting.json make one. They are set in the editor, tools/penis-editor.html,
-which repeats the sums of `rest` below. Run this file to give the editor the skin to show."""
 import json
 import os
 from pathlib import Path
@@ -13,31 +9,23 @@ from scipy.spatial import ConvexHull, cKDTree
 
 ROOT = Path(__file__).resolve().parents[2]
 CHOICES = Path(__file__).with_name('resting.json')
-# The two shapes of the app, and the one that its body was built with.
 PRESETS = Path(__file__).with_name('resting-presets.json')
 BUILT = ROOT / '.cache/body/male/built.json'
-# From the least to the most forward. The numbers are those in the names of the model's shapes.
 FORESKIN = (2, 3, 4, 1, 5)
-# The first bone starts this many cm behind the skin. The length counts from the skin.
 INSIDE = 1.5
-# How far the foreskin has come over the tip in each stage of `hood`.
 STAGES = (0.25, 0.5, 0.75, 1)
-# Finished cm for each mm of the model.
 CM = 1656 / 1864.743 * 1727 / 1656 / 10
 
 def chosen():
-    """Use Flaccid for the base body and the requested shape in the isolated CT build."""
     size = json.loads(PRESETS.read_text())[os.environ.get('PELVIS_STATE', 'flaccid')]
     return size
 
 
 def check(s):
-    """Stops if an angle is not a number, before it can spoil a preset. Any angle is fine."""
     if not np.isfinite(np.asarray(s['angles'], float)).all():
         raise SystemExit('An angle is missing or is not a number.')
 
 
-# How the skin and hair look. This is the same for all sizes. These numbers are the model as it comes.
 LOOK = dict(tone=0.273, painted=0, amount=1, long=1, high=20, wide=20, color='#1d140e')
 
 
@@ -46,23 +34,18 @@ def looks():
 
 
 def curls(points, shift, middle, look):
-    """The strands of pubic hair, 8 points each, and which of them stay. `shift` is how far the skin under each root has moved."""
     strands = points.reshape(-1, 8, 3).astype(float)
     root = strands[:, :2].mean(1)
-    # Every strand has its own fixed number, so that a smaller amount leaves out the same ones each time.
     number = np.arange(len(strands)) * 0.6180339887498949 % 1
-    # The edge of the hair is uneven by up to 6 mm each way.
     uneven = (number * 7 % 1 - 0.5) * 1.2
     stay = (number < look['amount']) & (np.linalg.norm(shift, axis=1) < 6) & (look['long'] > 0)
     stay &= ((root[:, 2] - middle) * CM + uneven < look['high']) & (np.abs(root[:, 0]) * 2 * CM + uneven < look['wide'])
-    # A shorter strand keeps its thickness.
     center = (strands[:, ::2] + strands[:, 1::2]) / 2
     moved = root[:, None] + look['long'] * (center - root[:, None]) + shift[:, None]
     return (strands + np.repeat(moved - center, 2, axis=1)).reshape(-1, 3), stay
 
 
 def shares(model):
-    """How much each point follows each of the seven bones."""
     names, groups, count = model['bones'].tolist(), model['groups'].tolist(), len(model['body_points'])
     index, group, weight = model['weights'].T
     index, group = index.astype(int), group.astype(int)
@@ -77,7 +60,6 @@ def own_quads(model):
 
 
 def straight(model):
-    """The bones of the model from the first to the tip."""
     names = model['bones'].tolist()
     line = model['heads'][[names.index(f'shaft{k}') for k in range(1, 8)]].astype(float)
     own = np.unique(own_quads(model))
@@ -85,23 +67,17 @@ def straight(model):
 
 
 def around(line, points, share):
-    """How thick the model is around its shaft, in mm."""
     ends = np.linspace(line[2, 1], line[4, 1], 6)
     near = [points[(share.sum(1) > 0.9) & (points[:, 1] < a) & (points[:, 1] >= b)][:, [0, 2]] for a, b in zip(ends, ends[1:])]
     return float(np.median([ConvexHull(n).area for n in near if len(n) > 8]))
 
 
 def hood(points, quads, share, farthest):
-    """The foreskin sliding forward until it covers the tip: how far each point has moved in each stage, and how its share of the bones has changed.
-
-    The model has it pulled back into a fold, and its own shapes move that fold by 2 cm at most, which is too little. Here the skin of the shaft slides
-    forward as well, as real skin does. `farthest` is the model's strongest shape, which tells where the fold is."""
     count, held = len(points), share.sum(1) > 0.98
     a, b = np.concatenate([quads[:, [0, 1]], quads[:, [1, 2]], quads[:, [2, 3]], quads[:, [3, 0]]]).T
     graph = coo_matrix((np.linalg.norm(points[a] - points[b], axis=1) + 1e-6, (a, b)), (count, count)).tocsr()
     back, tip = -150.0, points[held, 1].min()
     begin = np.flatnonzero(held & (np.abs(points[:, 1] - back) < 5))
-    # How far along the skin each point is, counted from the middle of the shaft.
     along = dijkstra(graph.maximum(graph.T), indices=begin, min_only=True)
     mine = np.flatnonzero(held & (points[:, 1] < back) & np.isfinite(along))
     middle = np.array([0, points[mine, 2].mean()])
@@ -117,7 +93,6 @@ def hood(points, quads, share, farthest):
         return v
 
     def round_(table, at):
-        """Reads a table with one row per direction, between its rows."""
         t = (at % (2 * np.pi)) / np.radians(10)
         i, f = t.astype(int) % 36, t - np.floor(t)
         f = f.reshape(-1, *[1] * (table.ndim - 1))
@@ -139,16 +114,13 @@ def hood(points, quads, share, farthest):
         for table, some in ((shell, near), (core, near[along[near] > root[k]])):
             y = points[some, 1]
             table[k] = [max(radius[some][np.abs(y - l) < w].max(initial=0) for w in (2.5,)) for l in levels]
-        # The tip counts from its groove forward. Behind that the shaft itself is what the skin lies on.
         gap = shell[k] == 0
         shell[k, gap] = np.interp(np.flatnonzero(gap), np.flatnonzero(~gap), shell[k, ~gap])
     shell, core = smooth(shell, 1), smooth(core, 1)
 
     def outer(at, y):
-        """How far from the middle the covering skin lies, for each direction and place."""
         i = np.clip((back - y).astype(int), 0, len(levels) - 1)
         r = round_(shell, at)[np.arange(len(at)), i] + 2.4 * np.clip((round_(edge_y, at) + 6 - y) / 8, 0, 1)
-        # It closes to a small opening in front of the tip.
         t = np.clip((tip + 5 - y) / 11, 0, 1)
         return r * (1 - t) + 5.5 * t
     order = mine[np.argsort(points[mine, 1])]
@@ -178,17 +150,13 @@ def hood(points, quads, share, farthest):
 
 
 def stage(amount, tables):
-    """A place between two stages of `hood`."""
     at = np.interp(amount, (0, *STAGES), range(len(STAGES) + 1))
     k = min(int(at), len(STAGES) - 1)
     return (tables[k - 1] * (1 - at + k) if k else 0) + tables[k] * (at - k)
 
 
 def rest(points, line, share, girth, foreskin, hooded, s):
-    """The points in their resting shape, and the places of the bones."""
-    # The five shapes are blended. If they add up to more than one, they share it, because stacking them would stretch the skin too far.
     whole = max(1, sum(s['foreskin']))
-    # They make way for the hood, which starts from the same fold.
     points = points + (1 - s['hood']) * sum(amount / whole * shape for amount, shape in zip(s['foreskin'], foreskin)) + stage(s['hood'], hooded[0])
     share = share + stage(s['hood'], hooded[1])
     size = np.linalg.norm(np.diff(line, axis=0), axis=1) * CM
@@ -203,7 +171,6 @@ def rest(points, line, share, girth, foreskin, hooded, s):
 
 
 def pictures(model, out):
-    """The pictures of the skin for the editor."""
     from PIL import Image
 
     from jason import as_relief, baked, corners_of, is_, look_up, read, relief, warmer
@@ -211,7 +178,6 @@ def pictures(model, out):
     save = lambda name, image: Image.fromarray(np.clip(image, 0, 255).astype(np.uint8)).save(out / f'{name}.webp', quality=90)
     colors = {part: warmer(read(f'DefaultMale_{part}_D01.jpg', 2048)) for part in ('Torso', 'Legs')}
     slopes = {part: relief(f'{part}N.jpg', size=2048) for part in colors}
-    # White where a hair is painted.
     hairs = {part: read(f'JPBH81-{name}.jpg', 2048) for part, name in (('Torso', 'TorsoNG-L07a'), ('Legs', 'LegsNG'))}
     for part in colors:
         save(f'{part.lower()}-color', colors[part])
@@ -240,7 +206,6 @@ if __name__ == '__main__':
     out = ROOT / '.cache/editor'
     out.mkdir(exist_ok=True)
     pictures(model, out / 'textures')
-    # A point lies at several places in the pictures where two parts of the skin meet, so each such place gets a point of its own.
     kinds, parts = model['body_materials'].tolist(), {}
     for part, starts in (('groin', 'Jason'), ('torso', 'Torso'), ('legs', 'Legs')):
         mine = np.isin(model['body_material'], [i for i, n in enumerate(kinds) if n.startswith(starts)]) & near[model['body_quads']].all(1)

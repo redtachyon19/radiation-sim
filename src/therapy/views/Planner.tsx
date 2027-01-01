@@ -11,6 +11,7 @@ import { Scale } from '../../shared/Scale.tsx';
 import { ACCENT, INK, PAGE, SECOND, SERIES } from '../../shared/theme.ts';
 import type { Beam, Modality, Vec3 } from '../model/beam.ts';
 import { CASES, buildPatient, caseById, organAt, tumorSite, type CaseId, type Patient } from '../model/cases.ts';
+import { graphDose } from '../model/plan.ts';
 import { planFor, standardPlan, type PlanChoice } from '../model/presets.ts';
 import { differenceColor, doseColor } from '../rendering/overlay.ts';
 import { PlaneView, structureName } from '../rendering/PlaneView.tsx';
@@ -18,17 +19,15 @@ import { TARGET_NOISE, useTreatment } from '../worker/client.ts';
 import type { PlanSide } from '../worker/protocol.ts';
 import { Controls } from './Controls.tsx';
 import { Results } from './Results.tsx';
+import { Safety } from './Safety.tsx';
 
 const BodyScene = lazy(() => import('../../body/rendering/BodyScene.tsx').then((m) => ({ default: m.BodyScene })));
 
 type Source = 'fast' | 'montecarlo' | 'difference';
-/** The planned region is made of cells, and the slice has to lie inside the outer ones. */
 const EDGE = 0.2;
 
-/** The surfaces around the dose in 3D, from the outside in: the share of the prescription each one holds at least. */
 const SHELLS = [{ name: 'Outer shell', share: 0.2, opacity: 0.5 }, { name: 'Middle shell', share: 0.5, opacity: 0.75 }, { name: 'Inner shell', share: 0.95, opacity: 0.95 }];
 
-/** The case whose target is nearest to a height, if its region reaches that far. */
 const caseAt = (sex: Sex, z: number) => CASES[sex].filter((c) => c.id !== 'water' && Math.abs(c.isocenter[2] - z) < c.halfHeight - EDGE)
   .sort((a, b) => Math.abs(a.isocenter[2] - z) - Math.abs(b.isocenter[2] - z))[0];
 
@@ -50,14 +49,11 @@ function beamSurfaces(patient: Patient, beams: Beam[], margin: number): Extra[] 
 
 type PlannerProps = {
   sex: Sex; pelvis: PelvisState; anatomy: Anatomy | null; failed: boolean; z: number; onZ: (z: number) => void; look: CardLook; onLook: (look: CardLook) => void;
-  /** Where he is between his two states, or null for her. */ preset: number | null;
-  /** Tells the body card which part is treated, and whether the water tank takes its place. */
+  preset: number | null;
   onPlace: (zone: Zone | null, tank: boolean) => void;
 };
 
-/** The treatment planner. The body it treats is beside it, and its line sets the height of the slice. */
 export function Planner(props: PlannerProps) {
-  // While the man changes state his new body loads. The old one stays until then, so the plan is not lost.
   const last = useRef<Anatomy | null>(null);
   if (props.anatomy) last.current = props.anatomy;
   if (!last.current) return <div className="stage"><p className="loading">{props.failed ? 'The body could not be loaded. Reload the page to try again.' : 'Loading the body…'}</p></div>;
@@ -75,14 +71,12 @@ function Workspace({ sex, pelvis, anatomy: bones, z, onZ, look, onLook, onPlace,
   const [view, setView] = useState<'slices' | 'solid'>('slices');
   const [source, setSource] = useState<Source>('fast');
   const [active, setActive] = useState<number | null>(null);
-  // The height is shared with the body card, except in the tank.
   const [point, setPoint] = useState<Vec3>(chosen.isocenter);
   const tank = id === 'water';
   const [low, high] = [chosen.isocenter[2] - chosen.halfHeight + EDGE, chosen.isocenter[2] + chosen.halfHeight - EDGE];
   const height = tank ? point[2] : Math.max(low, Math.min(high, z));
   const position = useMemo((): Vec3 => [point[0], point[1], height], [point, height]);
   const setPosition = (p: Vec3) => { setPoint(p); if (!tank) onZ(p[2]); };
-  // Opened at a height no case reaches: go to the first case.
   useEffect(() => { if (!tank && (z < low || z > high)) onZ(chosen.isocenter[2]); }, []);
   useEffect(() => { onPlace(tank ? null : { low, high, target: [chosen.isocenter[0], chosen.isocenter[2]] }, tank); }, [id]);
   const pickCase = (next: CaseId) => {
@@ -107,13 +101,12 @@ function Workspace({ sex, pelvis, anatomy: bones, z, onZ, look, onLook, onPlace,
   const change = (c: Partial<PlanChoice>) => { setChoice((old) => ({ ...old, ...c })); setSetup(null); };
   const turn = (i: number, angle: number) => change({ beams: { ...choice.beams, [modality]: beams.map((b, k) => (k === i ? { ...b, angle } : b)) } });
 
-  // The standard plan with real bones is what every other plan is compared with. It is the first one made for each case.
   const [standards, setStandards] = useState<Record<string, Record<Modality, PlanSide>>>({});
   const kind = [id, pelvis].join();
   useEffect(() => {
     if (!plan || plan.request.titanium) return;
-    const { case: made, pelvis: state, beams: b, margins: m } = plan.request;
-    if (JSON.stringify({ beams: b, margins: m }) === JSON.stringify(standardPlan(caseById(sex, made)))) setStandards((old) => ({ ...old, [[made, state].join()]: plan.sides }));
+    const { case: made, pelvis: state, beams: b, margins: m, total } = plan.request;
+    if (JSON.stringify({ total, beams: b, margins: m } satisfies PlanChoice) === JSON.stringify(standardPlan(caseById(sex, made)))) setStandards((old) => ({ ...old, [[made, state].join()]: plan.sides }));
   }, [plan]);
 
   const shownSource: Source = monteCarlo.dose && settled ? source : 'fast';
@@ -170,11 +163,12 @@ function Workspace({ sex, pelvis, anatomy: bones, z, onZ, look, onLook, onPlace,
         <Scale title="Difference, Gy" from={-0.1 * prescription} to={0.1 * prescription} color={(v) => differenceColor(v / (0.1 * prescription))} at={inAir ? null : difference[probe]}
           marks={[{ name: 'Too high', value: 0.1 * prescription }, { name: 'Agrees', value: 0 }, { name: 'Too low', value: -0.1 * prescription }]} />
       ) : (
-        <Scale title="Dose, Gy" from={0} to={1.1 * prescription} color={(v) => doseColor(v / prescription) ?? PAGE} at={inAir ? null : dose?.[probe]}
+        <Scale title="Dose, Gy" from={0} to={1.1 * graphDose(choice.total, prescription)} color={(v) => doseColor(v / prescription) ?? PAGE} at={inAir ? null : dose?.[probe]}
           marks={[{ name: 'Prescribed', value: prescription }, ...(view === 'solid' ? SHELLS : [{ name: 'Thick line', share: 0.95 }, { name: 'Thin line', share: 0.5 }]).map(({ name, share }) => ({ name, value: share * prescription })), { name: 'None', value: 0 }]} />
       )}
       <Results patient={patient} plan={current} modality={modality} structures={structures} monteCarlo={monteCarlo} standard={standards[kind] ?? null} position={position} colors={colors} />
       <div className="controls">
+        <Safety patient={patient} structures={structures} />
         <div className="transport">
           <button type="button" className="primary" disabled={!settled && !monteCarlo.running} onClick={() => { if (monteCarlo.running) stop(); else { start(); setSource('montecarlo'); } }}>{monteCarlo.running ? 'Stop' : 'Check with Monte Carlo'}</button>
           <span className="status" role="status">

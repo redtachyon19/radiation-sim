@@ -37,12 +37,9 @@ export function sampleDose(volume: Volume, dose: Float32Array, plane: Plane, at:
   return out;
 }
 
-/** Below this share of the prescription the dose is not drawn. */
 const FAINT = 0.04;
 const shade = (f: number) => Math.min(1, 0.18 + (0.76 * f) / 1.1);
-/** The color of a dose, given as a share of the prescription, or null if it is too low to be drawn. */
 export const doseColor = (f: number) => (f < FAINT ? null : css('magma', shade(f)));
-/** From mint at −1 to yellow at 1. */
 export const differenceColor = (f: number) => `rgba(${(f > 0 ? YELLOW : MINT).join()}, ${Math.min(1, Math.abs(f)).toFixed(3)})`;
 
 export const doseWash = (plane: Plane, dose: Float32Array, prescription: number, inside: (i: number) => boolean) => {

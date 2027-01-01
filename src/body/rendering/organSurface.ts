@@ -2,8 +2,6 @@ import { BufferAttribute, MeshPhysicalMaterial, type BufferGeometry } from 'thre
 import type { Piece } from '../model/layers.ts';
 import { tissueNoise } from './surface.ts';
 
-// Positions are anatomical centimetres before the scene rotates into camera space.
-// Use the vessel layer as a guide for epicardial fat, including when it is hidden.
 const distanceCache = new WeakMap<Float32Array, BufferAttribute>();
 export function coronaryDistance(points: Float32Array, vessels: Piece[]): BufferAttribute {
   const cached = distanceCache.get(points);
@@ -26,8 +24,6 @@ export function coronaryDistance(points: Float32Array, vessels: Piece[]): Buffer
   return attribute;
 }
 
-// Filter the smallest structures as the camera pulls away. Noise is continuous
-// across triangle boundaries and does not require a UV atlas or texture seams.
 const common = `
 float detailAt(float pitch, float footprint) {
   return 1.0 - smoothstep(0.24 * pitch, 0.85 * pitch, footprint);
@@ -51,7 +47,6 @@ vec3 pigment;
 `;
 
 const muscle = `
-// Curved bundles sweep obliquely from the cardiac base towards the apex.
 float course = dot(q, vec3(0.51,0.39,0.75)) + 0.035*q.x*q.z + 0.35*haze;
 float strands = (spotNoise(vec3(course*13.,p.y*2.,p.x*1.5))-0.5)*detailAt(0.08,px);
 pigment = mix(vec3(.117,.011,.019), vec3(.37,.064,.046), clamp(haze+.45*mottling,0.,1.));
@@ -76,7 +71,6 @@ const patterns = {
     relief += .004*mottling;
   `,
   liver: `
-    // The smooth capsule carries the highlight above finer, granular tissue.
     float tone = clamp(.23+.51*haze+.32*mottling+.24*fleck,0.,1.);
     pigment = mix(vec3(.103,.021,.013),vec3(.263,.063,.033),tone);
     float stipple = (spotNoise(p*15.7)-.5)*detailAt(.067,px);
@@ -85,7 +79,6 @@ const patterns = {
     glossShift += .05*(haze-.5);
   `,
   lung: `
-    // Irregular septal boundaries and sparse pigment under a moist pleura.
     vec3 lobes = q * vec3(.84,.97,.78) + .29*mottling + .07*fleck;
     float gap = spotCell(lobes);
     float seams = (1.-smoothstep(.012,.085,gap))*detailAt(.72,px);

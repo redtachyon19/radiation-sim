@@ -1,10 +1,3 @@
-"""The man's skin: the Jason Duval model, read by jason_blend.py.
-
-The model keeps its shape. It is scaled evenly, its arms are lowered and its legs brought in so that it fits the scanner. Its cap, clothes, long beard, body hair and tattoo are left out.
-
-    python3 jason.py wrap    wraps the MakeHuman body around the model, so that the source's anatomy can be carried into it
-    python3 jason.py save    writes the skin, eyes, hair and textures for the 3D view
-"""
 import json
 import os
 import sys
@@ -27,7 +20,6 @@ from mesh import ARM, around, arranged, cut, finer, matches, normals_of, picture
 
 FILES = ROOT / 'Jason'
 TALL = 1656
-# His arms are thick, so they need more room beside the chest. The forearms hang down, which keeps the hands inside the scan.
 ARM_ANGLE, ELBOW_ANGLE = 28, 6
 LEG_TURN = 6.5
 SKIN = ('Face', 'Torso', 'Legs', 'Toenails', 'EyeSocket', 'Arms', 'Fingernails', 'Jason')
@@ -38,7 +30,6 @@ def is_(model, *starts, key='body'):
 
 
 def lowered(model):
-    """The body with the penis hanging, and the places of its bones."""
     names, heads, points = model['bones'].tolist(), model['heads'].astype(float), model['body_points'].astype(float)
     line, share = resting.straight(model), resting.shares(model)
     shapes = [model[f'foreskin_{n}'] for n in resting.FORESKIN]
@@ -57,10 +48,8 @@ def load():
     skin = head_skin(model)
     model['hair_points'] = model['hair_flat'] = lifted(model, skin)
     grown(model, skin)
-    # The copies bend with the head as well.
     model['hair_points'] = lifted(model, skin)
     model['hair_points'] = styled(model, skin)
-    # The curls keep to the skin that they grow from.
     near = cKDTree(before).query(model['curls_points'].reshape(-1, 8, 3)[:, :2].mean(1), k=1)[1]
     model['curls_points'], stay = resting.curls(model['curls_points'], (model['body_points'] - before)[near], resting.straight(np.load(FILES / 'jason.npz'))[0, 2], resting.looks())
     whole = stay[model['curls_quads'][:, 0] // 8]
@@ -69,12 +58,10 @@ def load():
     return model
 
 
-# Where the hair turns on the back of the head. It grows away from here.
 CROWN = np.array([8.0, 62, 1862])
 
 
 def head_skin(model):
-    """Points all over the head with the way out from each, and how much of the skin each stands for."""
     points, faces, _, _ = finer(model, model['body_points'], 'body', is_(model, 'Face', 'Torso'), 2)
     normals = normals_of(points, faces)
     middle, out = points[faces].mean(1), normals[faces].mean(1)
@@ -82,21 +69,18 @@ def head_skin(model):
     head = middle[:, 2] > 1640
     middle, out, size = middle[head], out[head], size[head]
     out /= np.maximum(np.linalg.norm(out, axis=1), 1e-9)[:, None]
-    # The way out is away from the middle of the skull.
     if np.einsum('ij,ij->i', middle - [0, 0, 1770], out).mean() < 0:
         out = -out
     return middle, out, size
 
 
 def hairy(points):
-    """Where hair grows on the crown and the back of the head. The cap left most of it bare."""
     x, y, z = np.abs(points[:, 0]), points[:, 1], points[:, 2]
     ear = (x > 68) & (y < 22) & (z < 1782)
     return ((z > 1832) & (y > -72) | (y > 0) & (z > 1700 + 0.45 * np.clip(60 - y, 0, 60))) & ~ear
 
 
 def lifted(model, skin):
-    """The hair was pressed flat to fit under the cap, in places into the skull. This lifts it out again, in the order that it lay."""
     fine, normals, _ = skin
     hair = model['hair_points'].astype(float)
     far, near = cKDTree(fine).query(hair, k=6)
@@ -110,7 +94,6 @@ def lifted(model, skin):
 
 
 def grown(model, skin):
-    """Closes the bare places under the cap with copies of the model's own locks, each turned to lie along the head."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
     fine, normals, size = skin
@@ -134,9 +117,7 @@ def grown(model, skin):
         far = mine[np.linalg.norm(mine - middle[c], axis=1).argmax()]
         spread[c] = far - middle[c]
     spread *= np.where((spread * (middle - CROWN)).sum(1) < 0, -1, 1)[:, None]
-    # As many locks everywhere as in the well covered places.
     near = np.array([len(n) for n in cKDTree(middle).query_ball_point(fine, 9)])
-    # The front of the hair needs twice as many, because it is seen from its roots.
     front = (fine[:, 1] < -35) & (fine[:, 2] > 1790)
     bare = hairy(fine) | front & (cKDTree(points).query(fine)[0] < 6)
     full = np.quantile(near[(near > 3) & (fine[:, 2] > 1760)], 0.6)
@@ -158,7 +139,6 @@ def grown(model, skin):
     from_skin = fine[tree.query(middle[chosen])[1]]
     height = ((middle[chosen] - from_skin) * old[:, :, 2]).sum(1).clip(1.5, 6)
     moved = np.einsum('nij,nkj->nki', spin, points[index] - middle[chosen][:, None]) + (goal + height[:, None] * new[:, :, 2])[:, None]
-    # The faces of each copied lock.
     first = np.argsort(lock[quads[:, 0]], kind='stable')
     many = np.bincount(lock[quads[:, 0]], minlength=count)
     at = np.append(0, np.cumsum(many))
@@ -174,7 +154,6 @@ def grown(model, skin):
 
 
 def styled(model, skin):
-    """The model only has hair for under its cap. This makes the cut without it: longer and raised on top, swept up in front, short at the sides."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
     fine, normals, _ = skin
@@ -189,7 +168,6 @@ def styled(model, skin):
     axis = away[last[np.append(np.diff(lock[last]) > 0, True)]]
     axis *= np.where((axis * (middle - CROWN)).sum(1) < 0, -1, 1)[:, None]
     axis /= np.maximum(np.linalg.norm(axis, axis=1), 1e-9)[:, None]
-    # How far each point is from the root of its lock, from 0 to 1.
     along = (away * axis[lock]).sum(1)
     low, high = np.full(count, 1e9), np.full(count, -1e9)
     np.minimum.at(low, lock, along)
@@ -200,7 +178,6 @@ def styled(model, skin):
     front = ramp((-35 - root[:, 1]) / 40) * ramp((root[:, 2] - 1785) / 25)
     longer = (high - low) * (0.75 * top * (1 - 0.8 * front))
     out = points + axis[lock] * (t * longer[lock])[:, None]
-    # Locks gather in tufts, which point a little to the same place.
     random = np.random.default_rng(8)
     seeds = root[random.choice(count, 420, replace=False)]
     tuft = cKDTree(seeds).query(root)[1]
@@ -222,7 +199,6 @@ def styled(model, skin):
 
 
 def apart(model, points):
-    """Where the inside of an arm sinks into the side of the chest, both are pressed flat halfway. That is out of sight, between the two."""
     from scipy.interpolate import LinearNDInterpolator
     index, group, weight = model['weights'].T
     on = np.isin(group.astype(int), [i for i, n in enumerate(model['groups'].tolist()) if n.startswith(ARM)])
@@ -262,7 +238,6 @@ def placed():
 
 @lru_cache
 def outer_skin():
-    """The closed skin with its penis and scrotum, as triangles, with the points that belong to them."""
     model = load()
     keep = is_(model, 'Face', 'Torso', 'Legs', 'Arms', 'Jason', 'EyeSocket', 'Teeth', 'Fingernails', 'Toenails')
     points, quads, _, _ = finer(model, placed()[0]['body'], 'body', keep, 1)
@@ -278,7 +253,6 @@ def wrap():
     if np.einsum('ij,ij->i', points - points.mean(0), facing).mean() < 0:
         facing = -facing
     own = np.unique(quads[np.isin(kind, [names.index('Jason Penis')])])
-    # The neutral body has no penis or scrotum to match, so only the skin around them counts.
     front = own[(points[own, 1] < bones['shaft1'][1] + 60) & (points[own, 2] < bones['shaft1'][2] + 32) & (np.abs(points[own, 0]) < 40)]
     outer = np.setdiff1d(np.unique(quads), np.concatenate([np.unique(quads[kind == names.index('EyeSocket-2.001')]), front]))
     ball = parts['body'][np.unique(model['body_quads'][is_(model, 'Sclera')])]
@@ -290,7 +264,6 @@ def wrap():
 
 @lru_cache
 def privates():
-    """How far the source's penis, testes and ducts move to end up in the model's own."""
     from parts import named, raw
     from place import warp
     cloud = lambda name: np.concatenate([raw(f).reshape(-1, 3)[::3] for f in named(name)]).astype(float)
@@ -300,7 +273,6 @@ def privates():
     root, tip = shaft[shaft[:, 1] > shaft[:, 1].max() - 10].mean(0) * [0, 1, 1], glans[glans[:, 2] < glans[:, 2].min() + 5].mean(0) * [0, 1, 1]
     way = (tip - root) / np.linalg.norm(tip - root)
     t = (both - root) @ way
-    # Cuts across the source's penis, from the pubic bone to its tip, and where they belong in the model's.
     cuts = np.linspace(0.42, 0.99, 7) * t.max()
     near = [both[np.abs(t - s) < 4] for s in cuts]
     line = np.array([(n.min(0) + n.max(0)) / 2 * [0, 1, 1] for n in near])
@@ -319,7 +291,6 @@ def privates():
         ball = cloud(f'{word} testis')
         here.extend(ball.mean(0) + corners * 14)
         there.extend(scrotum.hung(word, ball.mean(0) + corners * 14))
-    # Whatever lies behind and above the pubic bone moves with the organs around it.
     ducts = np.concatenate([cloud(f'{word} deferent duct') for word in ('left', 'right')])
     still = np.concatenate([cloud('prostate')[::9], cloud('seminal vesicle')[::9], shaft[t[:len(shaft)] < 0.25 * t.max()][::5], ducts[ducts[:, 2] > 800][::5]])
     here, there = np.concatenate([here, still]), np.concatenate([there, warp('trunk')(still)])
@@ -327,10 +298,7 @@ def privates():
     return RBFInterpolator(here[first], (there - here)[first], kernel='linear', smoothing=0.3)
 
 
-# Pictures
-
 def baked(places, values, size):
-    """Draws values given at the corners of triangles into a picture, by the place of each corner in it."""
     out, done = np.zeros((size, size, values.shape[2]), np.float32), np.zeros((size, size), bool)
     at = np.stack([places[..., 0] * size, (1 - places[..., 1]) * size], -1) - 0.5
     for (a, b, c), v in zip(at, values):
@@ -359,7 +327,6 @@ def look_up(image, uv):
 
 
 def warmer(image):
-    """The small change of red that the model's materials make."""
     linear = (image[..., 0] / 255) ** 2.2
     out = image.copy()
     out[..., 0] = 255 * PchipInterpolator([0, 0.5302, 1], [0, 0.5919, 1])(linear) ** (1 / 2.2)
@@ -367,7 +334,6 @@ def warmer(image):
 
 
 def relief(*names, size, flips=()):
-    """Adds up the slopes of several relief pictures. The pictures made for the game have their green turned around."""
     total = 0
     for name in names:
         n = read(name, size)[..., :2] / 127.5 - 1
@@ -390,10 +356,8 @@ def corners_of(model, key, rows, *values):
 
 
 def scalp(model, name, size):
-    """How much short hair to paint on the skin: wherever the hair of the model grows, and between its strands."""
     faces, places = corners_of(model, 'body', is_(model, name))
     where = baked(model['body_uv'][places] % 1, model['body_points'][faces], size)
-    # The copied locks hang over the forehead, so only the model's own say where hair grows.
     hair = model['hair_flat']
     flat = where.reshape(-1, 3)
     far = np.full(len(flat), 99.0, np.float32)
@@ -403,13 +367,11 @@ def scalp(model, name, size):
     return ndi.gaussian_filter(np.maximum(amount, hairy(flat).reshape(size, size)), size / 200)
 
 
-# The scars painted on the face, as lines in its picture of 4096 by 4096: a hook on the chin and a cut through the left eyebrow.
 CHIN = ((2650, 3405), (2510, 3492), (2382, 3550), (2307, 3532), (2273, 3573), (2292, 3632), (2360, 3684), (2480, 3724))
 BROW = ((2640, 1945), (2840, 2035))
 
 
 def healed(image, line, wide, other):
-    """Fills a scar with skin from another place of the same picture, matched in color to the skin around the scar."""
     from PIL import Image, ImageDraw
     x, y = np.array(line).T
     edge = 5 * wide
@@ -434,7 +396,6 @@ def textures(out):
     model, looks = load(), resting.looks()
 
     def furry(color, name):
-        """Adds the hair that is painted on the skin."""
         hair = looks['painted'] * read(f'JPBH81-{name}.jpg', 4096)[..., :1] / 255
         return color * (1 - hair) + np.array([int(looks['color'][k:k + 2], 16) for k in (1, 3, 5)]) * hair
     save_ = lambda name, image, quality: Image.fromarray(np.clip(image, 0, 255).astype(np.uint8)).save(out / f'{name}.webp', quality=quality)
@@ -449,20 +410,16 @@ def textures(out):
     def finish(part, color, slope, hair=None):
         save_(f'{part}-color', color, 93)
         save_(f'{part}-relief', as_relief(slope), 90)
-        # Darker pores and creases shine less.
         light = color.mean(2)[::4, ::4]
         fine = light - ndi.gaussian_filter(light, 12)
         rough, film = np.clip(0.52 - fine / 160, 0.36, 0.75), np.ones_like(fine)
         if hair is not None:
             hair = hair[::4, ::4]
             rough, film = rough + hair * (0.95 - rough), 1 - hair
-        # Red is how much oily film lies on the skin, green is how rough it is.
         save_(f'{part}-rough', np.stack([film, rough, rough], 2) * 255, 85)
 
-    # His own face, with the stubble that is painted on it.
     face = read('Jason face.jpg', 4096)
     slope = relief('Jason face N.jpg', size=4096, flips=('Jason face N.jpg',)) + 0.6 * relief('FaceN.jpg', size=4096)
-    # The other half of the face has no scars. Its slopes to the side turn around with it.
     face = healed(healed(face, CHIN, 42, face[:, ::-1]), BROW, 50, face[:, ::-1])
     slope = healed(healed(slope, CHIN, 42, np.roll(slope, -330, 1)), BROW, 50, slope[:, ::-1] * [-1, 1])
     color, hair = haired(face, 'Face')
@@ -479,7 +436,6 @@ def textures(out):
         color = warmer(read(f'DefaultMale_{part}_D01.jpg', 4096))
         finish(part.lower(), furry(color, 'LegsNG') if part == 'Legs' else color, relief(f'{part}N.jpg', size=4096))
 
-    # The penis and scrotum have their own picture, which fades into the skin around them.
     _, places = corners_of(model, 'body', is_(model, 'Jason'))
     own = model['body_uv Dicktator UVs v2'][places]
     there = baked(own % 1, model['body_uv'][places] % 1, 2048)
@@ -519,7 +475,6 @@ def save(pictures=True):
 
     rows = is_(model, *SKIN)
     points, quads, corners, kind = finer(model, parts['body'], 'body', rows, 1)
-    # The groin uses its own places in its own picture.
     _, _, own, _ = finer(dict(model, body_uv=model['body_uv Dicktator UVs v2']), parts['body'], 'body', rows, 1)
     normals = normals_of(points, quads)
     for texture, starts in (('head', ('Face', 'EyeSocket')), ('torso', ('Torso',)), ('groin', ('Jason',)), ('legs', ('Legs', 'Toenails')), ('arms', ('Arms', 'Fingernails'))):

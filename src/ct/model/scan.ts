@@ -15,7 +15,6 @@ export interface ScanProgress {
   size: number;
   hounsfield: Float32Array;
   geometry: Geometry;
-  /** Photons counted by each detector at the latest angle. */
   counts: Float32Array;
 }
 
@@ -27,15 +26,12 @@ export interface ScanResult extends ScanProgress {
   meanKev: number;
   effectiveKev: number;
   fewestPhotons: number;
-  /** The typical size of the noise inside the body, in HU. The iterative method has none to give, because it does not treat noise and body separately. */
   grain: number | null;
   absorbed: number;
   tissues: TissueMean[];
-  /** The beam before and after the body: the share of its photons at each energy. */
   beam: { kev: number[]; before: number[]; after: number[]; meanAfter: number };
 }
 
-/** Turns energy at each photon energy into shares of the photons, which add up to 1. */
 function photonShares(kev: number[], energy: ArrayLike<number>): number[] {
   const photons = kev.map((e, i) => energy[i] / e);
   const total = photons.reduce((a, b) => a + b, 0);
@@ -44,9 +40,7 @@ function photonShares(kev: number[], energy: ArrayLike<number>): number[] {
 
 export const FBP_SIZE = 512;
 export const ITERATIVE_SIZE = 256;
-/** The noise is reconstructed on its own at this many points across, which is enough to tell its size. */
 const GRAIN_SIZE = 64;
-/** Without a filter the image has no scale of its own, so its brightest point is set to this, in HU. */
 const BLUR_TOP = 200;
 
 export function* runScan(anatomy: Anatomy, settings: ScanSettings, frames = 40, arms = false): Generator<ScanProgress & { sinogram: Float32Array[] }, ScanResult> {

@@ -8,7 +8,7 @@ export interface Series { label: string; color: string; values: ArrayLike<number
 
 export function LineChart(p: {
   label: string; x: ArrayLike<number>; series: Series[]; xLabel: string; yLabel: string;
-  yRange?: [number, number]; /** Equal steps are equal factors. */ log?: boolean; /** Shades this part of the x axis. */ band?: readonly [number, number]; mark?: number | null; digits?: number; unit?: string;
+  yRange?: [number, number]; log?: boolean; band?: readonly [number, number]; mark?: number | null; digits?: number; unit?: string;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);

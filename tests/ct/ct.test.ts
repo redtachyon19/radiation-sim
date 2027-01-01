@@ -7,7 +7,7 @@ import { toHounsfield } from '../../src/ct/model/image.ts';
 import { createIterative } from '../../src/ct/model/iterative.ts';
 import { createScanner, photonsPerRay, viewAngle } from '../../src/ct/model/scanner.ts';
 import { scanToEnd } from '../../src/ct/model/scan.ts';
-import { GEOMETRY, PRESETS, WIDE, presetSettings } from '../../src/ct/model/settings.ts';
+import { GEOMETRY, WIDE, normalScan } from '../../src/ct/model/settings.ts';
 import { buildSpectrum, singleEnergy, waterCorrector } from '../../src/ct/model/spectrum.ts';
 import { bodySlice, discSlice, type Slice } from '../../src/ct/model/trace.ts';
 
@@ -82,7 +82,7 @@ describe('reconstruction', () => {
 
 describe('titanium skeleton', () => {
   it.each([woman, pelvis])('spoils the scan of the $sex body, as metal does', { timeout: 60_000 }, (body) => {
-    const settings = { ...presetSettings(PRESETS[0], body.sex), views: 180 };
+    const settings = { ...normalScan(body.sex), views: 180 };
     const [bone, metal] = [body, titaniumSkeleton(body)].map((a) => scanToEnd(a, settings));
     expect(metal.fewestPhotons).toBeLessThan(bone.fewestPhotons / 2);
     expect(metal.quality.softError).toBeGreaterThan(2 * bone.quality.softError);
@@ -91,12 +91,11 @@ describe('titanium skeleton', () => {
 });
 
 describe('results of a scan', () => {
-  const run = (change: object) => scanToEnd(woman, { ...presetSettings(PRESETS[0]), views: 180, ...change });
+  const run = (change: object) => scanToEnd(woman, { ...normalScan(), views: 180, ...change });
   const normal = run({});
   it('absorbs energy in step with the exposure, and gets grainier with less', { timeout: 30_000 }, () => {
     const low = run({ mas: 10 });
     expect(low.absorbed / normal.absorbed).toBeCloseTo(0.05, 6);
-    // A twentieth of the photons gives the square root of 20 times the grain, and a little more from the electronics.
     expect(low.grain! / normal.grain!).toBeGreaterThan(4.3);
     expect(low.grain! / normal.grain!).toBeLessThan(5.5);
     expect(run({ noise: false }).grain).toBe(0);
@@ -139,15 +138,13 @@ describe('scan with the arms down', () => {
         if (o !== OUTSIDE && Math.hypot(l.x0 + ((v % l.nx) + 0.5) * l.d, l.y0 + (Math.floor(v / l.nx) + 0.5) * l.d) > WIDE.fieldOfView / 2) throw new Error(`outside the scanner at ${z}`);
       });
     }
-    // Rays to the ends of the detector have to pass outside the image.
     const end = (WIDE.detectors * WIDE.pitch) / 2;
     expect((WIDE.sourceDistance * end) / Math.hypot(WIDE.sourceDistance, end)).toBeGreaterThan(WIDE.fieldOfView / 2);
   });
   it.each(['fbp', 'iterative'] as const)('shows them, and stays right about the rest: %s', { timeout: 60_000 }, (method) => {
-    const settings = { ...presetSettings(PRESETS[0]), z: 100, views: 180, method, iterations: 4 };
+    const settings = { ...normalScan(), z: 100, views: 180, method, iterations: 4 };
     const [up, down] = [false, true].map((arms) => scanToEnd(woman, settings, arms));
     expect([up.geometry, down.geometry]).toEqual([GEOMETRY, WIDE]);
-    // How much of the scan is body, more than 22 cm from the middle.
     const far = (r: typeof up) => r.hounsfield.filter((h, i) => h > -300 && Math.abs(((i % r.size) + 0.5) / r.size - 0.5) * r.geometry.fieldOfView > 22).length;
     expect(far(down)).toBeGreaterThan(200);
     expect(far(up)).toBeLessThan(far(down) / 10);

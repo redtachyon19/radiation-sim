@@ -1,4 +1,3 @@
-"""Reads the data in a .blend file (Blender 5, not compressed) without Blender. Nothing in the file is run."""
 import bisect
 import mmap
 import re
@@ -10,8 +9,6 @@ PLAIN = {'char': 'i1', 'uchar': 'u1', 'short': '<i2', 'ushort': '<u2', 'int': '<
 
 
 class Thing:
-    """One struct in the file. Its fields are read by name, and pointers are followed."""
-
     def __init__(self, blend, kind, at):
         self.blend, self.kind, self.at = blend, kind, at
 
@@ -100,7 +97,6 @@ class Blend:
             self.kinds.append(types[kind])
 
     def block(self, old, at):
-        """The block that a pointer stands for, seen from a place in the file. Addresses repeat, and only mean the same thing within one object's own data."""
         found = self.where.get(old, ())
         here = bisect.bisect_right(self.starts, at) - 1
         k = bisect.bisect_right(self.owners, here)
@@ -123,7 +119,6 @@ class Blend:
         return np.frombuffer(self.data, dtype, n if count is None else count, at)
 
     def many(self, thing, field, kind):
-        """All structs of an array."""
         _, _, _, size, _, at = self.block(thing.raw(field), thing.at)
         step = self.sizes[kind]
         return [Thing(self, kind, at + i * step) for i in range(size // step)]

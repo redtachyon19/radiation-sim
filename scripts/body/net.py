@@ -1,6 +1,3 @@
-"""Her vessels and nerves outside the trunk, and the ones in the trunk that the source leaves out.
-
-All places are in mm as on her left side: x outward, y backward, z up. The ways between them come from ways.py."""
 from functools import lru_cache
 
 import numpy as np
@@ -28,7 +25,6 @@ def solid_points(name):
 
 @lru_cache(None)
 def bone(name, side=1):
-    """The points of one of her bones, as on her left."""
     return solid_points(name.replace('SIDE', WORD[side])) * [side, 1, 1]
 
 
@@ -41,20 +37,17 @@ def center(name, side, z=None):
 
 @lru_cache
 def canal():
-    """The middle of the canal in her spine, from the neck down to the sacrum."""
     from tissues import carried_canal, height
     found = carried_canal()
     z = LOW[2] + (found[:, 0] + 0.5) * STEP[2]
     z, first = np.unique(z, return_index=True)
     y = ndi.gaussian_filter1d(found[first, 2], 5)
-    # In the sacrum it is too small to be found, so it follows the back of the bone.
     s = bone('sacrum')
     low = np.arange(860, z.min() - 8, 8.0)
     back = [s[(np.abs(s[:, 2] - h) < 6) & (np.abs(s[:, 0]) < 14)][:, 1] for h in low]
     known = np.array([len(q) > 0 for q in back])
     back = np.interp(low, low[known], [q.max() for q in back if len(q)]) - 11
     z, y = np.concatenate([low, z]), np.concatenate([back, y])
-    # Below the cord the bones themselves show the canal best: it is the first gap behind the body of each one.
     all_ = np.concatenate([solid_points(p[1]) for p in solids() if p[2] in ('spine', 'discs')])
     all_ = all_[np.abs(all_[:, 0]) < 3]
     seen = []
@@ -76,7 +69,6 @@ def in_canal(z, x=0.0):
 
 @lru_cache
 def gaps():
-    """The height at which each pair of nerves leaves the spine, from the first of the neck down to the last of the lower back."""
     middle = []
     for name in SPINE[:-1]:
         p = bone(name)
@@ -84,7 +76,6 @@ def gaps():
         middle.append(body[:, 2].mean() if len(body) else p[:, 2].mean())
     top = bone('sacrum')[:, 2].max()
     between = [middle[0] + 10] + [(a + b) / 2 for a, b in zip(middle[:-1], middle[1:])] + [(middle[-1] + top) / 2 - 4]
-    # The seven neck bones have eight nerves: the first leaves above the first bone.
     return between
 
 
@@ -95,7 +86,6 @@ def root(level):
 
 @lru_cache(None)
 def rib(n, side):
-    """A line along the lower edge of a rib, from the spine to the front, on its inner side."""
     p = bone(f'SIDE {NTH[n]} rib', side)
     hub = np.array([0.0, -105.0])
     angle = np.arctan2(p[:, 0] - 0, p[:, 1] - hub[1])
@@ -114,7 +104,6 @@ def rib(n, side):
 
 @lru_cache
 def holes():
-    """The hole in the side of each neck bone through which an artery climbs to the brain."""
     out = {}
     for name in SPINE[:6]:
         part = next(p for p in solids() if p[1] == name)
@@ -133,14 +122,12 @@ def holes():
             if len(mine):
                 out[name, side] = np.median(mine, 0) * [side, 1, 1]
             elif name not in ('atlas', 'axis'):
-                # Too fine to be found in this bone, so it goes where the others have it: beside the body, a little behind its front.
                 p = bone(name)
                 out[name, side] = np.array([15.5, p[np.abs(p[:, 0]) < 7][:, 1].min() + 11, p[np.abs(p[:, 0]) < 7][:, 2].mean() + 1])
     return out
 
 
 def digit(side, n, foot=False):
-    """The joints of a finger or toe, which way its soft side faces, and which way is across it."""
     word = (TOES if foot else FINGERS)[n]
     ray = 'metatarsal' if foot else 'metacarpal'
     names = [f'SIDE {NTH[n]} {ray} bone', f'proximal phalanx of SIDE {word}', f'middle phalanx of SIDE {word}', f'distal phalanx of SIDE {word}']
@@ -164,7 +151,6 @@ def digit(side, n, foot=False):
 
 
 def digits(net, title, start, side, r, kind, foot=False, which=range(5), down=True, sides=(-1, 1)):
-    """One line along each side of each finger or toe, from an arch in the palm or the sole."""
     for n in which:
         line, soft, across = digit(side, n, foot)
         off = soft * (1 if down else -1)
@@ -175,7 +161,6 @@ def digits(net, title, start, side, r, kind, foot=False, which=range(5), down=Tr
 
 
 def complete_limbs(net, w, side):
-    """Join branches after routing so extra vessels don't displace nerves or main trunks."""
     from place import tuck
     from ways import ease
 
@@ -183,8 +168,6 @@ def complete_limbs(net, w, side):
         return net.true(net.made[kind, f'{w} {name}'][0][0])
 
     def branch(kind, name, stops, start, end):
-        # Tucking adjacent curves independently can pull a junction apart.
-        # Fade the correction out at both ends to preserve shared anchors.
         path = net.true(curve(stops))
         inner = tuck(path, 1.1 + start, 3.5 + start)
         t = np.linspace(0, 1, len(path))
@@ -209,8 +192,6 @@ def complete_limbs(net, w, side):
         del net.made[V, f'{w} {dorsal}'][1:]
         for n in range(5):
             line, soft, across = digit(side, n, foot)
-            # A shared stem divides at the phalanx base. The sides meet in
-            # a small pulp arcade, while venous return stays on the dorsum.
             width = (6 if n == 0 else 4.1 if n < 4 else 3.5) * (.86 if foot else 1)
             base = .65 * line[1] + .35 * line[2]
             split = base + soft * (width + 1)
@@ -225,8 +206,6 @@ def complete_limbs(net, w, side):
             ridge = net.true(tuck(net.true(line[2:] - soft * width), 1.7, 3.5))
             branch(V, dorsal, [nearest(back, point=start), start, *ridge], .78, .32)
 
-    # Superior and inferior genicular branches wrap the condyles and
-    # communicate along the medial and lateral margins of the patella.
     knee = center('SIDE patella', side)
     for kind, trunk, name, shift in [(A, 'popliteal artery', 'genicular arteries', 0),
                                      (V, 'popliteal vein', 'genicular veins', 3)]:
@@ -254,18 +233,14 @@ def posterior_veins(net):
 
 
 def collaterals(net, w, side):
-    """Route communicating vessels between existing same-system centerlines."""
     from place import tuck
     from ways import ease
 
-    # Existing endpoints can be buried in a rib or the proximal femur.
-    # Correct the parent before using it to anchor a new branch.
     from ways import look
     away = ground()[2]
 
     def clear(points, gap, fixed=False):
         p = points.copy()
-        # A signed local field also has a slope inside thick bone.
         lo = np.maximum(0, ((p.min(0) - LOW) / CELL).astype(int) - 14)
         hi = ((p.max(0) - LOW) / CELL).astype(int) + 15
         box = away[tuple(map(slice, lo, hi))]
@@ -302,7 +277,6 @@ def collaterals(net, w, side):
         return net.true(net.made[kind, f'{w} {name}'][index][0])
 
     def link(kind, name, start, end, *via, radius=.85):
-        # Preserve the exact junctions even where skin clearance is tight.
         stops = [start, *via, end]
         if np.linalg.norm(start - end) < 1.2:
             return
@@ -319,7 +293,6 @@ def collaterals(net, w, side):
         def line(name):
             return path(kind, name + ' ' + suffix)
 
-        # Recurrent vessels on either side of the distal humerus.
         arm, radial, ulnar = map(line, ('brachial', 'radial', 'ulnar'))
         outer = path(A, 'deep artery of arm')[-1] if kind == A else nearest(arm, 1125)
         link(kind, 'radial collateral and recurrent ' + suffix, outer, nearest(radial, 1010),
@@ -329,8 +302,6 @@ def collaterals(net, w, side):
         link(kind, 'posterior interosseous ' + suffix, nearest(ulnar, 1025),
              nearest(radial, 879), [214, -60, 994], [238, -100, 912], radius=.7)
 
-        # Continue both thoracic trunks down the abdominal wall. Join the
-        # anterior ends of the intercostal branches at their own levels.
         chest = line('internal thoracic')
         lower = line('inferior epigastric')[-1] if kind == A else line('femoral')[0]
         via = [[29, -180, 1110], [31, -185, 1060]]
@@ -353,8 +324,6 @@ def collaterals(net, w, side):
              nearest(fib, 144), nearest(post, 128), radius=.68)
 
     def fitted(kind, name, stops, a, b):
-        # Fit a smooth centerline first, then correct local clearances without
-        # letting independent shortest paths jump between muscle planes.
         p = net.true(curve(stops))
         p = ease(tuck(p, a + 2, a + 5), 6)
         p[[0, -1]] = net.true([stops[0], stops[-1]])
@@ -382,8 +351,6 @@ def collaterals(net, w, side):
         fitted(kind, 'descending genicular ' + suffix, [nearest(fem, 616),
               [53 + offset, -109, 566], [48 + offset, -106, 513],
               nearest(knee, point=[49, -102, 470])], 1, .61)
-        # A tapered posterior chain follows the shaft. Each perforator
-        # leaves the profunda obliquely and joins the chain below its origin.
         distal = nearest(path(kind, 'popliteal ' + suffix), 538)
         chain = fitted(kind, 'perforating ' + suffix, [nearest(profunda, 767),
                       shaft(721, -9 + offset, 25), shaft(649, -5 + offset, 26),
@@ -410,9 +377,6 @@ def collaterals(net, w, side):
         fitted(A, 'descending branch of lateral circumflex femoral artery',
               [lower[-1], [118, -117, 515], nearest(lateral_knee, point=[119, -101, 473])], .78, .55)
 
-    # Posterior pelvis. The superior division follows the deep surface
-    # of maximus toward medius. The inferior division descends into the
-    # lower muscle belly. Coordinates are in the mirrored body frame.
     root = path(A, 'superior gluteal artery')[0]
     for title in ('superior gluteal artery', 'inferior gluteal artery', 'internal pudendal artery'):
         net.made[A, f'{w} {title}'].clear()
@@ -439,7 +403,6 @@ def collaterals(net, w, side):
     fitted(A, 'cruciate anastomosis', [nearest(inferior, 816), [82, -53, 807],
            [95, -64, 811], path(A, 'medial circumflex femoral artery')[-1]], .79, .58)
 
-    # Lateral wall landmarks measured on the fitted meshes, in mm.
     artery_tip, vein_tip, rectal_tip = {
         1: ([20, -138, 878.7], [22.7, -142, 882.6], [10.5, -80.3, 809.6]),
         -1: ([24, -138, 879.3], [25.6, -141, 882.6], [10.4, -85.4, 808]),
@@ -451,8 +414,6 @@ def collaterals(net, w, side):
         fitted(kind, title, [start, [31 + off, -88, 879], [21 + off, -108, 858],
                [24 + off, -125, 869], end], 1.2, .5)
 
-    # Continue the pudendal supply along the lateral pelvic floor to the
-    # vaginal branch of the uterine artery, with a fine rectal tributary.
     pudendal = fitted(A, 'internal pudendal artery',
                       [nearest(inferior, 869), [49, -66, 837],
                        [38, -89, 811], [23, -105, 802]], 1.15, .62)
@@ -463,8 +424,6 @@ def collaterals(net, w, side):
     link(A, 'obturator anastomosis', path(A, 'obturator artery')[-1],
          nearest(path(A, 'medial circumflex femoral artery'), point=[62, -112, 799]), radius=.65)
 
-    # Paired circumflex paths meet outside the surgical neck. The scapular
-    # vessels turn around the lateral border below the glenoid.
     scapula = bone('SIDE scapula', side)
     humerus = bone('SIDE humerus', side)
     net.made[A, f'{w} posterior circumflex humeral artery'].clear()
@@ -521,7 +480,6 @@ def collaterals(net, w, side):
         tip = path(V, name)[-1]
         link(V, 'tarsal venous network', tip, nearest(path(V, 'dorsal veins of foot'), point=tip))
 
-    # Use the same posterior trunks as middle(), including the crossover.
     central = Net(1)
     posterior_veins(central)
     trunk = net.true(central.made[V, 'Hemiazygos vein' if side == 1 else 'Azygos vein'][0][0])
@@ -534,20 +492,16 @@ def collaterals(net, w, side):
         root = path(V, 'intercostal veins', i)[0]
         link(V, 'posterior intercostal tributaries', root, nearest(trunk, point=root), radius=.91)
     for i in range(4):
-        # Pass behind the renal capsule before turning around the flank.
         lumbar = net.made[A, f'{w} lumbar arteries'][i][0]
         if i == 1:
-            # Drop below the twelfth rib before the lateral turn.
             lumbar[:, 2] -= 9 * np.linspace(0, 1, len(lumbar)) ** 2
         lumbar[:] = clear(lumbar, 3.4, fixed=True)
         tip = path(A, 'lumbar arteries', i)[-1]
-        # Keep both halves together through the renal clearance transform.
         link(A, 'lumbar arteries', tip, nearest(path(A, 'inferior epigastric artery'), tip[2]),
              [91, -135, tip[2] - 6], [78, -163, tip[2] - 11], radius=.55)
 
 
 def limb(side):
-    """All vessels and nerves of one side."""
     net, w = Net(side), WORD[side]
     arteries(net, w, side)
     veins(net, w, side)
@@ -561,13 +515,11 @@ def limb(side):
 
 
 def end_of(name, side, z):
-    """Where a vessel of the source ends, so that ours goes on from there."""
     p = bone(name, side)
     return p[np.abs(p[:, 2] - z) <= 3].mean(0)
 
 
 def arteries(net, w, side):
-    # Neck and head.
     carotid = end_of('SIDE common carotid artery', side, 1350)
     c = net.run(f'{w} common carotid artery (upper part)', [carotid, [19, -96, 1372], [22, -101, 1394]], 2.9, 2.9, A)
     fork = c[-1]
@@ -587,13 +539,11 @@ def arteries(net, w, side):
     climb = [holes()[n, side] for n in SPINE[5::-1] if (n, side) in holes()]
     net.run(f'{w} vertebral artery', [near(25), [24, -88, 1346], *climb, [21, -80, 1455], [8, -92, 1462], [3, -112, 1470]], 1.6, 1.4, A, straight=True)
     net.run(f'{w} thyrocervical trunk', [near(30), [30, -92, 1344], [20, -92, 1356]], 1.3, 0.8, A)
-    # Around the base of the brain.
     top = i[-1]
     net.run(f'{w} middle cerebral artery', [top, [22, -128, 1504], [36, -126, 1510], [46, -112, 1524], [50, -92, 1536]], 1.3, 0.6, A, straight=True)
     net.run(f'{w} anterior cerebral artery', [top, [3, -138, 1506], [2, -154, 1520], [2, -152, 1540], [2, -122, 1552], [2, -92, 1550]], 1.1, 0.6, A, straight=True)
     net.run(f'{w} posterior cerebral artery', [[0, -124, 1498], [12, -116, 1500], [22, -98, 1503], [18, -70, 1510], [8, -48, 1516]], 1.1, 0.6, A, straight=True)
     net.run(f'{w} posterior communicating artery', [top, [10, -119, 1500]], 0.7, 0.7, A, straight=True)
-    # Shoulder, arm and hand.
     axil = net.run(f'{w} axillary artery', [near(sub[:, 0].max() - 3), [96, -88, 1302], [120, -82, 1282], [138, -80, 1252]], 2.7, 2.4, A)
     net.run(f'{w} thoracoacromial artery', [nearest(axil, point=[92, -90, 1306]), [92, -112, 1300], [84, -128, 1284]], 1.1, 0.6, A)
     net.run(f'{w} lateral thoracic artery', [nearest(axil, point=[102, -88, 1298]), [104, -110, 1270], [106, -112, 1210]], 1.1, 0.6, A)
@@ -607,7 +557,6 @@ def arteries(net, w, side):
     palm = net.run(f'{w} superficial palmar arch', [uln[-1], [249, -118, 806], [254, -136, 800], [252, -148, 808]], 1.2, 0.8, A, straight=True)
     net.run(f'{w} deep palmar arch', [rad[-1], [264, -152, 836], [260, -144, 822], [260, -124, 820], [uln[-1][0] + 4, -114, 826]], 1.0, 0.8, A, straight=True)
     digits(net, f'{w} digital arteries of hand', palm, side, 0.75, A)
-    # Chest wall.
     inner = [near(28)] + [chest_edge(z) for z in (1296, 1270, 1240, 1210, 1180, 1155)]
     net.run(f'{w} internal thoracic artery', inner, 1.3, 0.8, A)
     aorta = bone('descending aorta')* [side, 1, 1]
@@ -616,7 +565,6 @@ def arteries(net, w, side):
         z = line[0][2]
         start = aorta[np.abs(aorta[:, 2] - np.clip(z - 6, 990, 1270)) < 4].mean(0)
         net.run(f'{w} intercostal arteries', [start, [21, front(z) + 12, z + 1], line[0], *line[2::3], line[-1]], 0.85, 0.5, A, straight=True)
-    # Hip, leg and foot.
     ext = end_of('SIDE external iliac artery', side, 850)
     fem = net.run(f'{w} femoral artery', [ext, [42, -166, 826], [48, -156, 790], [54, -140, 710], [56, -120, 630], [64, -96, 566], [74, -74, 516], [82, -60, 462], [90, -60, 420], [95, -64, 392]], 3.3, 2.3, A, keep=False)
     cut = np.abs(fem[:, 2] - 560).argmin()
@@ -634,7 +582,6 @@ def arteries(net, w, side):
     sole = net.run(f'{w} plantar arch', [post[-1], [96, -84, 17], [118, -108, 13], [131, -134, 15], [120, -146, 19], [110, -146, 22]], 1.2, 0.9, A, straight=True)
     net.run(f'{w} medial plantar artery', [post[-1], [88, -90, 20], [95, -130, 14], [100, -160, 9]], 1.0, 0.6, A, straight=True)
     digits(net, f'{w} digital arteries of foot', sole, side, 0.7, A, foot=True)
-    # Pelvis and buttock.
     inn = bone('SIDE internal iliac artery', side)
     low = lambda z: inn[np.abs(inn[:, 2] - max(z, inn[:, 2].min() + 2)) < 4].mean(0)
     net.run(f'{w} superior gluteal artery', [low(905), [46, -52, 884], [72, -42, 890], [92, -48, 906]], 1.7, 0.8, A)
@@ -644,7 +591,6 @@ def arteries(net, w, side):
     net.run(f'{w} uterine artery', [low(905), [30, -84, 876], [16, womb[1], womb[2] + 6], [18, womb[1] - 6, womb[2] + 34]], 1.2, 0.7, A)
     ovary = bone('SIDE ovary', side).mean(0)
     net.run(f'{w} internal pudendal artery', [low(892), [48, -58, 856], [50, -72, 830], [38, -92, 808], [18, -118, 800]], 1.2, 0.6, A)
-    # Up behind the straight muscle of the belly.
     net.run(f'{w} inferior epigastric artery', [ext + [-1, 0, 4], [48, -172, 872], [40, -186, 920], [34, -190, 980], [34, -190, 1040]], 1.1, 0.6, A)
     for n, name in enumerate(SPINE[-6:-2]):
         z = bone(name)[np.abs(bone(name)[:, 0]) < 12][:, 2].mean()
@@ -655,7 +601,6 @@ def arteries(net, w, side):
 
 @lru_cache(None)
 def chest_edge(z):
-    """Just behind the front ends of the ribs, beside the breastbone."""
     p = np.concatenate([bone(p[1]) for p in solids() if p[2] == 'cartilage' or 'sternum' in p[1] or 'manubrium' in p[1]])
     for wide in (4, 7, 12):
         q = p[(np.abs(np.abs(p[:, 0]) - 20) < wide) & (np.abs(p[:, 2] - z) < wide + 3)]
@@ -674,9 +619,7 @@ def veins(net, w, side):
     near = lambda x: sub[np.abs(sub[:, 0] - x) < 3].mean(0)
     net.run(f'{w} external jugular vein', [near(44), [44, -88, 1352], [42, -92, 1390], [45, -98, 1424], [50, -102, 1456], [56, -104, 1500]], 1.7, 0.9, V, skin=True)
     net.run(f'{w} vertebral vein', [near(24) + [0, 0, 2], *[holes()[n, side] + [2.2, 1.0, 0] for n in SPINE[5::-1] if (n, side) in holes()]], 1.0, 0.8, V, straight=True)
-    # Sinuses inside the skull.
     net.run(f'{w} transverse and sigmoid sinus', [j[-1], [32, -82, 1462], [40, -76, 1474], [40, -62, 1484], [24, -51, 1490], [1, -47, 1492]], 2.6, 2.4, V, straight=True)
-    # Arm and hand.
     axil = net.run(f'{w} axillary vein', [near(sub[:, 0].max() - 3), [96, -96, 1296], [118, -90, 1274], [134, -84, 1248]], 3.2, 2.7, V)
     brach = net.run(f'{w} brachial vein', [axil[-1], *beside('brachial artery', [-3, 2, 0])[1:]], 1.6, 1.3, V)
     net.run(f'{w} radial vein', [brach[-1], *beside('radial artery', [2, 2, 0])[1:]], 1.0, 0.8, V)
@@ -687,14 +630,12 @@ def veins(net, w, side):
     net.run(f'{w} median vein of forearm', [nearest(ceph, 1044), [212, -112, 1000], [228, -124, 930], [244, -128, 866]], 1.0, 0.7, V, skin=True)
     back = net.run(f'{w} dorsal veins of hand', [ceph[-1], [279, -150, 806], [285, -132, 798], [282, -112, 806], basil[-1]], 1.1, 1.1, V, skin=True)
     digits(net, f'{w} dorsal veins of hand', back, side, 0.9, V, down=False, sides=(0,))
-    # Chest wall.
     for n in range(1, 11):
         line = rib(n, side) - [0, 0, 0.4]
         z = line[0][2]
         azygos = [np.interp(z, [1000, 1260], [6, 6]), front(z) - 4, min(z, 1262)]
         net.run(f'{w} intercostal veins', [azygos, [21, front(z) + 12, z + 3], line[0], *line[2::3], line[-1]], 0.95, 0.6, V, straight=True)
     net.run(f'{w} internal thoracic vein', [near(22)] + [chest_edge(z) + [-3, 0, 0] for z in (1296, 1270, 1240, 1210, 1180, 1155)], 1.3, 0.8, V)
-    # Leg and foot.
     ext = end_of('SIDE external iliac vein', side, 850)
     fem = net.run(f'{w} femoral vein', [ext, *beside('femoral artery', [-5, 3, 0])[1:-1], *beside('popliteal artery', [0, 6, 0])[1:]], 3.7, 2.5, V, keep=False)
     cut = np.abs(fem[:, 2] - 560).argmin()
@@ -714,7 +655,6 @@ def veins(net, w, side):
 
 @lru_cache(None)
 def front(z):
-    """How far forward the bodies of the spine reach at a height."""
     out = []
     for name in SPINE:
         p = bone(name)
@@ -732,7 +672,6 @@ def nerves(net, w, side):
     names = {'C': 'cervical', 'T': 'thoracic', 'L': 'lumbar', 'S': 'sacral'}
 
     def exit_at(level, stops, r=1.1, end=None):
-        """A nerve from the cord, down its canal and out between two bones. Below the end of the cord they hang down side by side."""
         z = gaps()[root(level)]
         turn = 0.6 * int(level[1:])
         path = [in_canal(z + 5, 5.5)] if z > CORD_END - 6 else [in_canal(CORD_END + 5, 2 + np.cos(turn)), *[in_canal(h, 3.5 + 1.5 * np.sin(turn)) for h in np.arange(CORD_END - 22, z + 14, -30)], in_canal(z + 6, 6.0)]
@@ -741,7 +680,6 @@ def nerves(net, w, side):
         out[level] = net.run(name, [*path, door, *stops], r, end or r, N, straight=level[0] != 'L')
         return out[level]
 
-    # Neck and arm.
     exit_at('C1', [], 0.8), exit_at('C2', [], 0.9), exit_at('C3', [], 0.9)
     for level, stops in (('C4', [[36, -88, 1378]]), ('C5', [[31, -86, 1366], [46, -84, 1346]]), ('C6', [[31, -82, 1357], [46, -84, 1344]]), ('C7', [[33, -76, 1348], [50, -81, 1335]]),
                          ('C8', [[31, -68, 1344], [48, -78, 1331]]), ('T1', [[28, -62, 1337], [46, -77, 1329]])):
@@ -772,7 +710,6 @@ def nerves(net, w, side):
     ul = net.run(f'{w} ulnar nerve', [inner, [146, -74, 1240], [160, -66, 1170], [167, -56, 1110], [169, -52, 1076], [180, -58, 1040], [212, -82, 970], [238, -98, 900], [249, -107, 852], [248, -110, 832], [252, -112, 812]], 1.5, 1.2, N)
     digits(net, f'{w} ulnar nerve', ul[-3:], side, 0.7, N, which=(4,))
     digits(net, f'{w} ulnar nerve', ul[-3:], side, 0.7, N, which=(3,), sides=(1,))
-    # Down through the chest.
     net.run(f'{w} phrenic nerve', [out['C4'][-1], [32, -96, 1350], [27, -98, 1318], [26, -112, 1290], [42, -112, 1244], [62, -112, 1204], [58, -116, 1186]], 0.9, 0.7, N)
     net.run(f'{w} vagus nerve', [[17, -96, 1460], [24, -95, 1430], [24, -94, 1390], [21, -93, 1350], [16, -90, 1314], [14, -80, 1280], [12, -82, 1240], [9, -98, 1190], [6, -126, 1150], [10, -146, 1120]], 1.2, 0.8, N)
     net.run(f'{w} sympathetic trunk', [[22, -94, 1430], [24, front(1390) + 5, 1390], *[[17 if z > 1100 else 21, front(z) + (13 if z > 1100 else 8), z] for z in range(1340, 960, -28)], [22, -92, 930]], 0.9, 0.7, N)
@@ -781,7 +718,6 @@ def nerves(net, w, side):
             exit_at(f'T{n + 1}', [], 1.0)
         line = rib(n, side) - [0, 0, 4.6 if n else 3]
         net.run(f'{w} intercostal nerves', [out[f'T{n + 1}'][-1], line[0], *line[2::3], line[-1]], 0.8, 0.5, N, straight=True)
-    # Lower back, hip and leg.
     exit_at('L1', [[52, -84, 1046], [92, -100, 1006], [112, -130, 968], [96, -166, 938]], 1.1, 0.7)
     for level, stop in (('L2', [36, -104, 1016]), ('L3', [44, -110, 986]), ('L4', [50, -112, 960]), ('L5', [34, -78, 938])):
         exit_at(level, [stop], 1.5)
@@ -794,7 +730,6 @@ def nerves(net, w, side):
     saph = net.run(f'{w} saphenous nerve', [fem[-1], *beside('femoral artery', [4, -4, 0], 2, -1), [48, -92, 520], [44, -80, 470]], 1.0, 0.9, N)
     net.run(f'{w} saphenous nerve', [saph[-1], *beside('great saphenous vein', [3, -2, 0], 9, -2)], 0.9, 0.5, N, skin=True)
     ob = net.run(f'{w} obturator nerve', [out['L4'][-1], [40, -98, 910], [40, -118, 870], [43, -130, 846], [48, -136, 822], [50, -130, 770], [44, -120, 700]], 1.3, 0.7, N)
-    # The sacral nerves hang down in the canal, leave through the front of the sacrum and join in front of it.
     gate = np.array([46.0, -64, 872])
     s = bone('sacrum')
     roots = []
@@ -820,7 +755,6 @@ def nerves(net, w, side):
     digits(net, f'{w} lateral plantar nerve', lat, side, 0.6, N, foot=True, which=(3, 4))
     net.run(f'{w} pudendal nerve', [roots[2][-1], [50, -62, 852], [52, -74, 828], [38, -92, 806], [16, -116, 800]], 1.1, 0.6, N)
     net.run(f'{w} posterior cutaneous nerve of thigh', [gate, [72, -46, 832], [80, -48, 780], [82, -46, 640], [82, -44, 500]], 1.2, 0.6, N)
-    # Head.
     face = nearest([[40, -100, 1452]], 1452)
     knot = np.array([49.0, -112, 1450])
     net.run(f'{w} facial nerve', [[14, -100, 1476], [30, -98, 1470], face, knot], 1.1, 1.1, N, straight=True)
@@ -835,7 +769,6 @@ def nerves(net, w, side):
     net.run(f'{w} lingual nerve', [third[-1], [27, -132, 1432], [19, -142, 1418], [10, -156, 1419]], 0.9, 0.5, N, straight=True)
     net.run(f'{w} hypoglossal nerve', [[12, -96, 1456], [26, -99, 1440], [30, -108, 1416], [22, -122, 1410], [10, -138, 1412]], 0.9, 0.6, N)
     net.run(f'{w} accessory nerve', [[17, -95, 1458], [32, -88, 1440], [44, -78, 1412], [50, -62, 1376], [60, -48, 1340], [62, -38, 1300]], 1.0, 0.7, N)
-    # To the muscles that turn the eye, to the ear, to the throat and to the nose.
     eye = solid_points('eyeball')
     eye = eye[eye[:, 0] * side > 0] * [side, 1, 1]
     globe = (eye.min(0) + eye.max(0)) / 2
@@ -849,14 +782,12 @@ def nerves(net, w, side):
 
 
 def middle():
-    """Vessels that lie in the middle or on one side only."""
     net = Net(1)
     mean = lambda name, z: solid_points(name)[np.abs(solid_points(name)[:, 2] - z) < 4].mean(0)
     net.run('Basilar artery', [[0, -112, 1469], [0, -121, 1478], [0, -124, 1498]], 1.7, 1.5, A, straight=True)
     net.run('Anterior communicating artery', [[-3, -138, 1506], [3, -138, 1506]], 0.7, 0.7, A, straight=True)
     net.run('Superior sagittal sinus', [[0, -47, 1492], *skull_roof()], 2.6, 1.4, V, straight=True)
     posterior_veins(net)
-    # Gut.
     colon = solid_points('colon')
     at = lambda *q: colon[np.linalg.norm(colon - q, axis=1).argmin()]
     sma, ima = solid_points('superior mesenteric artery'), solid_points('inferior mesenteric artery')
@@ -868,7 +799,6 @@ def middle():
     for title, z, goal in (('Middle colic artery', 1046, at(-10, -170, 1040)), ('Right colic artery', 1016, at(-70, -140, 1020)), ('Ileocolic artery', 980, at(-70, -140, 960))):
         net.run(title, [nearest(stem, z), (nearest(stem, z) + goal) / 2 + [0, -3, 0], goal], 1.2, 0.7, A)
         net.run(title.replace('artery', 'vein'), [nearest(vein, z), (nearest(vein, z) + goal) / 2 + [0, 1, -4], goal + [0, 0, -4]], 1.4, 0.8, V)
-    # The branches to the small bowel fan out from the left side of the stem.
     for i, z in enumerate(np.linspace(1040, 985, 7)):
         a = nearest(stem, z)
         reach = np.radians(np.interp(i, [0, 6], [20, 110]))
@@ -887,7 +817,6 @@ def middle():
 
 
 def skull_roof():
-    """Along the inside of the skull, just above the gap between the halves of the brain."""
     brain = np.concatenate([solid_points(p[1])[::5] for p in solids() if p[2] == 'brain'])
     brain = brain[np.abs(brain[:, 0]) < 14]
     out = []
@@ -901,7 +830,6 @@ def skull_roof():
 
 
 def liver():
-    """The vessels in a real woman's liver, moved to where they lie in this one, and joined to her main vessels."""
     from female import scene
     from ways import resample as again
     theirs = scene('VH_F_Liver', 'capsule_of_the_liver').reshape(-1, 3)

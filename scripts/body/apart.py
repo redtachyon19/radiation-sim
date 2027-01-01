@@ -1,9 +1,3 @@
-"""Keeps the woman's organs out of each other.
-
-They come from several people and some were made larger, so they press into their neighbors. As in a real body, the softer one gives way:
-its wall is pushed out of the other, and what lies behind that wall moves less and less, so it keeps its order and its smooth shape.
-
-    python3 apart.py    works out how each organ gives way. solids.py and export.py do this by themselves when it is out of date."""
 import os
 import pickle
 import re
@@ -20,10 +14,7 @@ from parts import CACHE
 SAVED = CACHE / 'apart.pkl'
 KIDNEY = '^{0} (kidney|renal pyramids|renal pelvis)'
 COLON = '^(colon|appendix|.* taenia)$'
-# Final contact pass after the large abdominal adjustments. Carry the duct
-# and the colonic bands with their walls. Exclude the renal hilum structures.
 RENAL_NEIGHBORS = '^(jejunum|colon|appendix|.* taenia|pancreas|pancreatic duct)$'
-# In this order: what gives way, to what, and how much of the way. A half leaves the other half to the neighbor.
 YIELDS = [
     (KIDNEY.format('right'), '^right (eleventh|twelfth) rib$', 1),
     (KIDNEY.format('left'), '^left (eleventh|twelfth) rib$', 1),
@@ -51,25 +42,20 @@ YIELDS = [
     ('lobe of thymus$', '^(manubrium|body of sternum)$', 1),
     (RENAL_NEIGHBORS, '^left kidney$', 1),
     (RENAL_NEIGHBORS, '^right kidney$', 1),
-    # Finish against the corrected surfaces together to avoid pushing a
-    # small-bowel loop out of one organ and back into the other.
     ('^(duodenum|jejunum)$', '^(pancreas|left kidney|right kidney)$', 1),
 ]
-# The pancreas is too small for her, so it grows by up to this many mm on every side, but only where it has room.
 GROWS, MORE, ROOM = '^pancreas$', 5.0, '^(duodenum|jejunum|stomach|spleen|gallbladder|liver|colon)$|^(left|right) kidney$|lumbar vertebra$'
-GAP = 0.8  # what stays between the two, in mm
-REACH = 12.0  # how far behind the wall an organ still moves
+GAP = 0.8
+REACH = 12.0
 TRY = os.environ.get('APART_MASKS')
 CELL = np.array([1.0, 1.0, 2.0])
 
 
 def push(mine, other, low, share):
-    """How far each cell moves. `mine` and `other` are masks on the same cells."""
     away = ndi.distance_transform_edt(~other, sampling=CELL) - ndi.distance_transform_edt(other, sampling=CELL)
     deep = np.where(mine & (away < GAP), GAP - away, 0)
     if deep.max() == 0:
         return None
-    # How deep the two are in each other, around each place.
     deep = ndi.gaussian_filter(ndi.maximum_filter(deep, (13, 13, 7)), 3 / CELL)
     much = share * deep * np.clip((REACH - away) / (REACH + deep), 0, 1)
     way = np.stack(np.gradient(ndi.gaussian_filter(away, 2 / CELL), *CELL))
@@ -78,7 +64,6 @@ def push(mine, other, low, share):
 
 
 def grow(mine, other, low):
-    """The same for an organ that gets bigger, up to its neighbors."""
     edt = lambda m: ndi.distance_transform_edt(m, sampling=CELL)
     own = edt(~mine) - edt(mine)
     much = np.maximum(edt(~other) - GAP, 0) * 0.8
@@ -107,7 +92,6 @@ def prepare():
     wanted = '|'.join(f'(?:{p})' for row in YIELDS for p in row[:2]) + f'|{GROWS}|{ROOM}'
     corners = {n: triangles(f, True, False).astype(float) for f, n, _ in load_parts() if not str(f).startswith('extra') and re.search(wanted, n)}
     masks = {n: solid(c) for n, c in corners.items()}
-    # The heart is hollow. Nothing may be pushed into its chambers.
     start, wall = masks['wall of heart']
     shut = ndi.binary_closing(np.pad(wall, 12), iterations=10)[12:-12, 12:-12, 12:-12] | wall
     masks['wall of heart'] = start, ndi.binary_fill_holes(shut)
@@ -137,7 +121,6 @@ def prepare():
     for pattern, against, share in YIELDS:
         mine, other = ([n for n in corners if re.search(p, n)] for p in (pattern, against))
         assert mine and other, (pattern, against)
-        # Each round takes what the last one left.
         for turn in range(6 if share == 1 else 1):
             box = lambda names: (np.min([masks[n][0] for n in names], 0), np.max([np.add(masks[n][0], masks[n][1].shape) for n in names], 0))
             (a, b), (c, d) = box(mine), box(other)

@@ -1,4 +1,3 @@
-"""What the two artists' models have in common: reading their faces and writing the skin of the 3D view."""
 import gzip
 import json
 
@@ -22,7 +21,6 @@ def normals_of(points, quads):
 
 
 def finer(model, points, key, rows, rounds):
-    """Subdivides part of the model. Gives points, quads, texture corners, and the material of each quad."""
     quads, maps = model[f'{key}_quads'][rows], model[f'{key}_maps'][rows]
     uv, kind = model[f'{key}_uv'], model[f'{key}_material'][rows]
     for _ in range(rounds):
@@ -34,7 +32,6 @@ def finer(model, points, key, rows, rounds):
 
 
 def arranged(model, sex, others, tall, arm_angle, leg_turn, elbow_angle=None):
-    """The model at our size and place, with each arm lowered from the shoulder, and bent at the elbow if that has its own angle, and each leg brought in from the hip, in one piece. Gives its parts and its joints."""
     names, heads = model['bones'].tolist(), model['heads'].astype(float)
     body = model['body_points'].astype(float)
     scale = tall / np.ptp(body[:, 2])
@@ -53,7 +50,6 @@ def arranged(model, sex, others, tall, arm_angle, leg_turn, elbow_angle=None):
     index, group, weight = model['weights'].T
     index, group = index.astype(int), group.astype(int)
     groups = model['groups'].tolist()
-    # Some groups are masks and not bones, and must not count as something that holds the skin in place.
     weight = weight * np.isin(group, [i for i, n in enumerate(groups) if n in names])
     total = np.bincount(index, weight, len(body))
     assert total.min() > 0
@@ -80,7 +76,6 @@ def arranged(model, sex, others, tall, arm_angle, leg_turn, elbow_angle=None):
             moved += share * ((moved - elbow) @ spin.T + elbow - moved)
             on = [i for i, n in enumerate(names) if mine(n)]
             joints[on] = (joints[on] - elbow) @ spin.T + elbow
-        # The leg turns at the hip. The foot only goes along, so that it stays flat on the floor.
         a = np.radians(sign * leg_turn)
         spin = np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
         hip, ankle = joints[names.index(f'thigh.{side}')].copy(), joints[names.index(f'foot.{side}')].copy()
@@ -104,7 +99,6 @@ def arranged(model, sex, others, tall, arm_angle, leg_turn, elbow_angle=None):
 
 
 def matches(bones):
-    """Joints of the MakeHuman body and where the model has them."""
     pairs = {}
     for s in 'LR':
         for theirs, ours in (('thigh', 'upperleg01'), ('shin', 'lowerleg01'), ('foot', 'foot'), ('upper_arm', 'upperarm01'), ('forearm', 'lowerarm01'), ('hand', 'wrist')):
@@ -120,7 +114,6 @@ def matches(bones):
 
 
 def around(sex, goal, facing, want, ball, tall):
-    """Wraps the MakeHuman body tightly around a model. Gives it as wrapped and as it was before, without breasts, with the points and faces of its skin."""
     from fit import cling, mask_of
     aims, palms = {}, {}
     for s in 'LR':
@@ -161,7 +154,6 @@ def around(sex, goal, facing, want, ball, tall):
     gap = cKDTree(goal).query(wrapped[used][~free])[0]
     print('gap mm to the model', np.quantile(gap, [0.5, 0.9, 0.99, 1]).round(1))
 
-    # Helpers such as the eyeballs go where the skin around them went.
     rest = np.setdiff1d(np.arange(len(full)), used)
     far, near = cKDTree(guided[used]).query(guided[rest], k=16)
     weight = 1 / (far + 3) ** 2
@@ -189,7 +181,6 @@ def picture(file, size, mode='RGB'):
 
 
 def cut(points, faces, uv, normals, limit=65535):
-    """Gives every corner its own texture place, sharing points where it can, and cuts the result to fit 16-bit indices."""
     key = np.concatenate([faces.reshape(-1, 1), np.round(uv.reshape(-1, 2) * 65536).astype(np.int64)], 1)
     _, first, index = np.unique(key, axis=0, return_index=True, return_inverse=True)
     index = index.reshape(-1, 3)
@@ -207,7 +198,6 @@ def triangles(quads, corners):
 
 
 def write(file, pieces):
-    """Saves the visible skin. Each piece is an organ, a title, a texture, points, triangles, texture places and normals."""
     from export import CENTER, SIZE
     header, v, i = [], 0, 0
     for organ, title, texture, p, f, _, _ in pieces:

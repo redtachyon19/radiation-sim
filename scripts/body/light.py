@@ -1,8 +1,3 @@
-"""Smaller copies of the finished files, for the small body on the home screen. Every part stays, in the same order, with fewer triangles, so the same code draws both.
-The man's files are small enough already, so only his pictures get a smaller copy.
-
-    SEX=female python3 light.py    or SEX=male
-One or more layers on their own: SEX=female python3 light.py skin"""
 import gzip
 import json
 import subprocess
@@ -19,14 +14,12 @@ from scipy.spatial import cKDTree
 
 from under import OUT, SEX, read
 
-# The share of the triangles that stays in each layer.
 SHARE = {'skin': 0.42, 'fat': 0.12, 'muscles': 0.25, 'skeleton': 0.3, 'organs': 0.3, 'vessels': 0.22}
 LEAST = 120
 SIZE = {'color': 1024, 'relief': 1024, 'rough': 512}
 
 
 def steady(points, faces, share):
-    """Like fewer, but every edge stays where it is. The skin comes in pieces, and any change to their edges opens gaps at the neck, the shoulders and the groin."""
     goal = int(len(faces) * share) * 3
     sent = np.array([len(points), faces.size, goal], '<u4').tobytes() + points.astype('<f4').tobytes() + faces.astype('<u4').tobytes()
     kept = subprocess.run(['node', Path(__file__).with_name('fewer.ts')], input=sent, stdout=subprocess.PIPE, check=True).stdout
@@ -35,7 +28,6 @@ def steady(points, faces, share):
 
 
 def fewer(job):
-    """The new points and triangles of a part, and for each new point the old one that it takes its picture and direction from."""
     points, faces, share, whole = job
     if len(faces) * share < LEAST:
         return points, faces, np.arange(len(points))
@@ -45,7 +37,6 @@ def fewer(job):
     used, light = np.unique(light, return_inverse=True)
     small, light = small[used], light.reshape(-1, 3)
     source = cKDTree(points).query(small)[1]
-    # Where two pieces of a picture meet, a point must keep to its own piece.
     piece = lambda n, f: connected_components(coo_matrix((np.ones(f.size), (f.ravel(), np.roll(f, 1, 1).ravel())), (n, n)), directed=False)[1]
     old, new = piece(len(points), faces), piece(len(small), light)
     for k in range(new.max() + 1):
@@ -59,7 +50,6 @@ def fewer(job):
 def layer(name, pool):
     blob, head, start, points, indices = read(name)
     n, at = head['vertices'], start + head['vertices'] * 6 + head['indices'] * 2
-    # What else is stored for each point, in the order of layers.ts.
     extras = []
     for there, kind, width in ((head['painted'], 'u1', 3), (head.get('uv'), '<u2', 2), (head.get('uv'), '<i2', 3), (head.get('fibers'), '<u2', 4)):
         if there:
@@ -67,7 +57,6 @@ def layer(name, pool):
             at += extras[-1].nbytes
     assert at == len(blob) and not head.get('pictures'), name
     parts = head['parts']
-    # Hair is made of flat, open locks, which do not stand being simplified.
     jobs = [(points[v:v + c], indices[i:i + m].reshape(-1, 3).astype(int), 1 if organ == 'hair' else SHARE[name], name == 'skin') for organ, _, v, c, i, m, *_ in parts]
     done = pool.map(fewer, jobs, chunksize=8)
     rows, v, i = [], 0, 0

@@ -6,7 +6,7 @@ import { createIterative } from '../../src/ct/model/iterative.ts';
 import { measureQuality, toHounsfield, trueImage } from '../../src/ct/model/image.ts';
 import { SUB_RAYS, createScanner, viewAngle } from '../../src/ct/model/scanner.ts';
 import { scanToEnd } from '../../src/ct/model/scan.ts';
-import { DEFAULT_SCAN, GEOMETRY, PRESETS, presetSettings } from '../../src/ct/model/settings.ts';
+import { DEFAULT_SCAN, GEOMETRY, normalScan, type ScanSettings } from '../../src/ct/model/settings.ts';
 import { buildSpectrum, singleEnergy, type Spectrum } from '../../src/ct/model/spectrum.ts';
 import { bodySlice, discSlice, layerSlice, type Slice } from '../../src/ct/model/trace.ts';
 
@@ -82,7 +82,8 @@ const noise = [50, 200, 800].map((mas) => ({ mas, noiseHu: round(ring(reconstruc
 const consistent = reconstruct(disc(15), mono, 60, 128, false).rows;
 const solver = createIterative(consistent, 128, 0);
 const residuals = Array.from({ length: 10 }, () => round(solver.iterate()));
-const sparse = PRESETS.filter((p) => p.id.startsWith('few')).map((p) => ({ name: p.name, softErrorHu: round(scanToEnd(anatomy, presetSettings(p)).quality.softError) }));
+const FEW_ANGLES: [string, Partial<ScanSettings>][] = [['Too few angles', { views: 60 }], ['Few angles, iterative', { views: 60, method: 'iterative', iterations: 12 }]];
+const sparse = FEW_ANGLES.map(([name, change]) => ({ name, softErrorHu: round(scanToEnd(anatomy, { ...normalScan(), ...change }).quality.softError) }));
 const chest = bodySlice({ anatomy, tumor: 'lung' }, DEFAULT_SCAN.z);
 const oneEnergy = measureQuality(reconstruct(chest, mono, 720, 512, false).hounsfield, trueImage(chest, 512, 65), 512);
 const clean = scanToEnd(anatomy, { ...DEFAULT_SCAN, noise: false }).quality;
