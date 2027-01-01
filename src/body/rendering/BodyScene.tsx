@@ -1,15 +1,14 @@
 import { TissueMaps, tissueColor, isBone, type BoneFinish } from './tissueMaps.ts';
 import { coronaryDistance, organSurface } from './organSurface.ts';
 import { studioLights } from './studio';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ACESFilmicToneMapping, AmbientLight, BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  NoToneMapping, OrthographicCamera, PCFShadowMap, PMREMGenerator, PerspectiveCamera, Plane, PlaneGeometry, Raycaster, SRGBColorSpace, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer, type MeshPhysicalMaterial, type Texture,
+  NoToneMapping, OrthographicCamera, PCFShadowMap, PMREMGenerator, PerspectiveCamera, Plane, Raycaster, SRGBColorSpace, Scene, SphereGeometry, Spherical, Vector2, Vector3, WebGLRenderer, type MeshPhysicalMaterial, type Texture,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { fit } from '../../shared/Canvas.tsx';
-import { ACCENT } from '../../shared/theme.ts';
 import { loadLayer, loadPresets } from '../load.ts';
 import { tumorOf, type Sex, type TumorSite } from '../model/anatomy.ts';
 import type { LayerName, Piece } from '../model/layers.ts';
@@ -22,13 +21,14 @@ import { surfaceMaterial } from './surface.ts';
 import { disposeMaterial, isStrands, setSweat, texturedMaterial, wispyMaterial, type Sweat } from './skin.ts';
 
 export interface Extra { id: string; surface: Surface; color: string; opacity: number; plain?: boolean }
+export interface Inset { left: number; height: number; distance: number; glide: boolean; down?: number; front?: boolean; homeLeft?: number; onFrame?: (progress: number) => void }
 export interface Picked { organ: OrganId; title: string }
 export type { Sweat };
 export type SkinStyle = 'solid' | 'half' | 'faint';
 export interface Flat { width: number; low: number; high: number; onClick: (y: number) => void }
 
 interface Stage {
-  sex: Sex; light: boolean; maps: TissueMaps; body: Group; extras: Group; plane: Mesh; draw: () => void; prepare: () => void; renderer: WebGLRenderer; environment: () => Texture }
+  sex: Sex; dock: (flat: Flat | undefined) => void; light: boolean; maps: TissueMaps; body: Group; extras: Group; draw: () => void; prepare: () => void; raise: (on: boolean) => void; shift: (inset: Inset) => void; renderer: WebGLRenderer; environment: () => Texture }
 
 const COVER: ReadonlySet<OrganId> = new Set(['skin', 'hair']);
 const GLOSS: Partial<Record<OrganId, number>> = { hair: 0.42, eyes: 0.2, skin: 0.62, muscle: 0.55, fat: 0.5 };
@@ -37,6 +37,11 @@ const LAYER_OF: Partial<Record<OrganId, LayerName>> = {
   skull: 'skeleton', spine: 'skeleton', ribs: 'skeleton', cartilage: 'skeleton', pelvis: 'skeleton', femurs: 'skeleton', legs: 'skeleton', arms: 'skeleton',
 };
 const layerOf = (organ: OrganId): LayerName => LAYER_OF[organ] ?? 'organs';
+const RAISED = 1.05;
+const RAISE_MS = 900;
+const GLIDE_MS = 900;
+export const FOV = 28;
+const GLIDE_TURN = 0.45;
 const LEFT_HALF = new Plane(new Vector3(1, 0, 0), 0);
 
 const geometry = (positions: Float32Array, indices: Uint16Array | Uint32Array) => {
@@ -100,12 +105,12 @@ function pieceMesh(piece: Piece, s: Stage, natural: boolean): Mesh {
   return mesh;
 }
 
-export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, selected = null, colors, extras = [], cut = null, focus, skin: look, sweat = 'dry', preset = null, onPick, flat }: {
+export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, selected = null, colors, extras = [], focus, skin: look, sweat = 'dry', preset = null, raised = false, inset = null, onPick, onReady, flat, shared = false }: {
   sex: Sex; boneFinish?: BoneFinish; tumor?: TumorSite | null; visible: ReadonlySet<OrganId>; selected?: Picked | null; colors?: Partial<Record<OrganId, string>>;
-  extras?: Extra[]; cut?: number | null; focus: [number, number, number, number]; sweat?: Sweat;
+  extras?: Extra[]; focus: [number, number, number, number]; sweat?: Sweat;
   skin?: SkinStyle;
-  preset?: number | null; onPick?: (p: Picked | null) => void;
-  flat?: Flat;
+  preset?: number | null; onPick?: (p: Picked | null) => void; onReady?: () => void; raised?: boolean; inset?: Inset | null;
+  flat?: Flat; shared?: boolean;
 }) {
   const skin = look ?? 'faint';
   const lit = look !== undefined;
@@ -116,11 +121,14 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
   const click = useRef(flat?.onClick);
   click.current = flat?.onClick;
   const asked = useRef(new Set<LayerName>());
+  const pending = useRef(new Set<LayerName>());
+  const readyCallback = useRef(onReady);
+  readyCallback.current = onReady;
   const [ready, setReady] = useState(0);
   const [presets, setPresets] = useState<Presets | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = host.current!;
     let renderer: WebGLRenderer;
     try { renderer = new WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); } catch {
@@ -137,22 +145,32 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
     const body = new Group();
     const marks = new Group();
     for (const g of [body, marks]) { g.rotation.x = -Math.PI / 2; scene.add(g); }
-    const plane = new Mesh(new PlaneGeometry(70, 34), new MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.22, side: DoubleSide, depthWrite: false }));
-    plane.renderOrder = 5;
-    marks.add(plane);
     const extraMarks = new Group();
     marks.add(extraMarks);
-    const camera = flat ? new OrthographicCamera(-1, 1, 1, -1, 5, 1500) : new PerspectiveCamera(28, 1, 5, 1500);
+    const perspective = new PerspectiveCamera(FOV, 1, 5, 1500);
+    const orthographic = new OrthographicCamera(-1, 1, 1, -1, 5, 1500);
+    let card = flat;
+    let camera = card ? orthographic : perspective;
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(focus[0], focus[2], -focus[1]);
-    if (flat) {
-      controls.target.set(0, (flat.low + flat.high) / 2, 0);
-      camera.position.set(0, controls.target.y, 300);
-      controls.minPolarAngle = controls.maxPolarAngle = Math.PI / 2;
-      controls.enableZoom = controls.enablePan = false;
-      renderer.domElement.style.touchAction = 'pan-y';
-    } else camera.position.set(focus[0] - focus[3] * 0.3, focus[2] + focus[3] * 0.08, -focus[1] + focus[3] * 0.95);
-    controls.update();
+    const aim = () => {
+      perspective.zoom = 1;
+      perspective.far = 1500;
+      camera = card ? orthographic : perspective;
+      controls.object = camera;
+      controls.minPolarAngle = card ? Math.PI / 2 : 0;
+      controls.maxPolarAngle = card ? Math.PI / 2 : Math.PI;
+      controls.enableZoom = controls.enablePan = !card;
+      renderer.domElement.style.touchAction = card ? 'pan-y' : 'none';
+      if (card) {
+        controls.target.set(0, (card.low + card.high) / 2, 0);
+        camera.position.set(0, controls.target.y, 300);
+      } else {
+        controls.target.set(focus[0], focus[2], -focus[1]);
+        camera.position.set(focus[0] + focus[3] * (shared ? 0.3 : -0.3), focus[2] + focus[3] * 0.08, -focus[1] + focus[3] * 0.95);
+      }
+      controls.update();
+    };
+    aim();
     const even = new Group();
     even.add(new AmbientLight('#dfe8f2', 0.7), new HemisphereLight('#ffffff', '#5a4a44', 1.1));
     const key = new DirectionalLight('#fff4e8', 2.6);
@@ -168,13 +186,32 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
     renderer.toneMapping = lit ? ACESFilmicToneMapping : NoToneMapping;
     scene.add(even, rig);
     let id = 0;
+    let width = 0, height = 0;
     let busy = false;
     let again = false;
+    let announced = false;
+    let afterPaint: (() => void) | undefined;
     const paint = () => {
       id = 0;
-      if (busy) return;
+      // A queued flight frame must replace the card-sized buffer immediately,
+      // even if background shader preparation is still finishing.
+      if ((busy && !afterPaint) || !el.clientWidth || !el.clientHeight) return;
+      // Changing canvas dimensions clears its pixels. Resize only when the
+      // replacement frame can be rendered in the same turn.
+      if (width !== el.clientWidth || height !== el.clientHeight) {
+        width = el.clientWidth;
+        height = el.clientHeight;
+        renderer.setSize(width, height);
+      }
       rig.rotation.y = controls.getAzimuthalAngle();
       renderer.render(scene, camera);
+      if (!announced && asked.current.size && !pending.current.size) {
+        announced = true;
+        readyCallback.current?.();
+      }
+      const notify = afterPaint;
+      afterPaint = undefined;
+      notify?.();
     };
     const draw = () => { id ||= requestAnimationFrame(paint); };
     const prepare = () => {
@@ -188,19 +225,133 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
       renderer.compileAsync(scene, camera).then(done, done);
     };
     controls.addEventListener('change', draw);
-    const observer = new ResizeObserver(() => {
-      renderer.setSize(el.clientWidth, el.clientHeight);
-      if (camera instanceof OrthographicCamera) {
-        const { scale } = fit(el.clientWidth, el.clientHeight, flat!.width, flat!.high - flat!.low);
-        [camera.left, camera.right, camera.top, camera.bottom] = [-el.clientWidth, el.clientWidth, el.clientHeight, -el.clientHeight].map((v) => v / 2 / Math.max(scale, 1e-3));
-      } else camera.aspect = el.clientWidth / Math.max(1, el.clientHeight);
+    let lift = 0;
+    let rest: number | null = null;
+    const settle = () => { cancelAnimationFrame(lift); rest = null; };
+    controls.addEventListener('start', settle);
+    const raise = (on: boolean) => {
+      if (!on && rest === null) return;
+      const from = controls.getPolarAngle();
+      rest ??= from;
+      const to = on ? Math.min(rest, RAISED) : rest;
+      const offset = new Vector3();
+      const turn = new Spherical();
+      const begun = performance.now();
+      cancelAnimationFrame(lift);
+      const step = (now: number) => {
+        const k = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : Math.min(1, Math.max(0, now - begun) / RAISE_MS);
+        turn.setFromVector3(offset.copy(camera.position).sub(controls.target));
+        turn.phi = from + (to - from) * k * k * (3 - 2 * k);
+        camera.position.copy(controls.target).add(offset.setFromSpherical(turn));
+        controls.update();
+        if (k < 1) lift = requestAnimationFrame(step); else if (!on) rest = null;
+      };
+      lift = requestAnimationFrame(step);
+    };
+    let left = 0;
+    let down = 0;
+    let gliding = 0;
+    let cardAngle = 0;
+    let spot = [focus[2], focus[3]];
+    const frame = () => {
+      if (!(camera instanceof PerspectiveCamera)) return;
+      const [w, h] = [el.clientWidth, Math.max(1, el.clientHeight)];
+      camera.aspect = w / h;
+      if (left || down) camera.setViewOffset(w, h, -left / 2, -down / 2, w, h); else camera.clearViewOffset();
       camera.updateProjectionMatrix();
+    };
+    const shift = (next: Inset) => {
+      afterPaint = undefined;
+      cancelAnimationFrame(gliding);
+      // Traverse the same home-to-card camera path backwards on return.
+      const returning = next.homeLeft !== undefined;
+      const [from, above] = [next.homeLeft ?? left, returning ? 0 : down];
+      if (next.front) settle();
+      const offset = new Vector3();
+      const way = new Spherical();
+      const moved = next.front || next.height !== spot[0] || next.distance !== spot[1];
+      const [low, near] = [controls.target.y, camera.position.distanceTo(controls.target) / perspective.zoom];
+      const startZoom = perspective.zoom;
+      const [aside, ahead, around, tilt] = [controls.target.x, controls.target.z, controls.getAzimuthalAngle(), controls.getPolarAngle()];
+      const place = (progress: number, turn = 0) => {
+        const k = returning ? 1 - progress : progress;
+        way.setFromVector3(offset.copy(camera.position).sub(controls.target));
+        if (next.front) {
+          way.theta = around * (1 - k) + (returning ? cardAngle * k : 0);
+          way.phi = tilt + (Math.PI / 2 - tilt) * k;
+          controls.target.x = aside * (1 - k);
+          controls.target.z = ahead * (1 - k);
+        } else way.theta += turn;
+        if (moved) {
+          // Interpolate apparent size, which is proportional to inverse distance.
+          // Pull back while zooming in to flatten perspective before docking.
+          const zoom = 1 / ((1 - k) / startZoom + k / (next.front ? 24 : 1));
+          perspective.zoom = zoom;
+          perspective.far = 1500 * zoom;
+          way.radius = zoom / ((1 - k) / near + k / next.distance);
+          controls.target.y = low + (next.height - low) * k;
+        }
+        camera.position.copy(controls.target).add(offset.setFromSpherical(way));
+        left = from + (next.left - from) * k;
+        down = above + ((next.down ?? 0) - above) * k;
+        controls.update();
+        frame();
+        if (next.onFrame) afterPaint = () => next.onFrame?.(progress);
+        draw();
+      };
+      spot = returning ? [focus[2], focus[3]] : [next.height, next.distance];
+      if (!next.glide || matchMedia('(prefers-reduced-motion: reduce)').matches) { place(1); return; }
+      if (returning) {
+        // Paint at the card bounds before the browser presents the larger canvas.
+        place(0);
+        cancelAnimationFrame(id);
+        paint();
+      }
+      let previous: number | undefined;
+      let elapsed = 0;
+      let turned = 0;
+      const step = (now: number) => {
+        // A slow shader or lab setup must not skip the whole glide in one frame.
+        const delta = now - (previous ?? now);
+        previous = now;
+        if (busy) { gliding = requestAnimationFrame(step); return; }
+        elapsed += next.front ? Math.min(delta, GLIDE_MS / 5) : delta;
+        const t = Math.min(1, elapsed / GLIDE_MS);
+        const k = t * t * (3 - 2 * t);
+        const turn = Math.sign(next.left - from) * GLIDE_TURN * Math.sin(Math.PI * k);
+        place(k, turn - turned);
+        turned = turn;
+        if (t < 1) gliding = requestAnimationFrame(step);
+      };
+      gliding = requestAnimationFrame(step);
+    };
+    const resize = () => {
+      if (!el.clientWidth || !el.clientHeight) return;
+      if (camera instanceof OrthographicCamera) {
+        const { scale } = fit(el.clientWidth, el.clientHeight, card!.width, card!.high - card!.low);
+        [camera.left, camera.right, camera.top, camera.bottom] = [-el.clientWidth, el.clientWidth, el.clientHeight, -el.clientHeight].map((v) => v / 2 / Math.max(scale, 1e-3));
+        camera.updateProjectionMatrix();
+      } else frame();
       cancelAnimationFrame(id);
       paint();
-    });
+    };
+    const dock = (next: Flat | undefined) => {
+      if (card === next) return;
+      cancelAnimationFrame(gliding);
+      settle();
+      afterPaint = undefined;
+      if (card && !next) cardAngle = controls.getAzimuthalAngle();
+      card = next;
+      if (!card) announced = false;
+      left = down = 0;
+      spot = [focus[2], focus[3]];
+      aim();
+      if (card) resize();
+    };
+    const observer = new ResizeObserver(resize);
     observer.observe(el);
     let start = [0, 0];
-    const down = (e: PointerEvent) => { start = [e.clientX, e.clientY]; };
+    const press = (e: PointerEvent) => { start = [e.clientX, e.clientY]; };
     const up = (e: PointerEvent) => {
       if (Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 4) return;
       const box = el.getBoundingClientRect();
@@ -214,7 +365,7 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
       const hit = hits.find((h) => !((h.object as Mesh).material as MeshStandardMaterial).transparent) ?? hits[0];
       pick.current?.(hit ? { organ: hit.object.name as OrganId, title: hit.object.userData.title } : null);
     };
-    renderer.domElement.addEventListener('pointerdown', down);
+    renderer.domElement.addEventListener('pointerdown', press);
     renderer.domElement.addEventListener('pointerup', up);
     let surroundings: Texture | null = null;
     const environment = () => {
@@ -228,9 +379,9 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
       return surroundings;
     };
     const maps = new TissueMaps(draw);
-    stage.current = { sex, light: !!flat, maps, body, extras: extraMarks, plane, draw, prepare, renderer, environment };
+    stage.current = { sex, dock, light: !!flat && !shared, maps, body, extras: extraMarks, draw, prepare, raise, shift, renderer, environment };
     return () => {
-      observer.disconnect(); cancelAnimationFrame(id); controls.dispose();
+      observer.disconnect(); cancelAnimationFrame(id); cancelAnimationFrame(lift); cancelAnimationFrame(gliding); controls.dispose();
       scene.traverse((o) => { if (o instanceof Mesh) {
         o.geometry.dispose();
         if (o.userData.bone) {
@@ -241,7 +392,7 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
       maps.dispose();
       surroundings?.dispose();
       (rig.children[0] as DirectionalLight).dispose();
-      renderer.dispose(); renderer.domElement.remove(); stage.current = null; asked.current.clear();
+      renderer.dispose(); renderer.domElement.remove(); stage.current = null; asked.current.clear(); pending.current.clear();
     };
   }, []);
 
@@ -253,8 +404,10 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
     for (const name of wanted) {
       if (asked.current.has(name)) continue;
       asked.current.add(name);
+      pending.current.add(name);
       loadLayer(sex, name, s.light).then((pieces) => {
         if (stage.current !== s) return;
+        pending.current.delete(name);
         pieces.forEach((piece, part) => {
           const own = sex === 'male' ? { ...piece, positions: piece.positions.slice(), normals: piece.normals && piece.normals.slice() } : piece;
           const mesh = pieceMesh(own, s, lit);
@@ -266,6 +419,7 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
             }, () => { });
           }
           Object.assign(mesh.userData, { layer: name, part, built: piece.positions });
+          mesh.visible = false;
           s.body.add(mesh);
         });
         setReady((n) => n + 1);
@@ -307,7 +461,6 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
     mesh.name = 'tumor';
     mesh.userData = { title: ORGANS.tumor.name, painted: false };
     s.body.add(mesh);
-    setReady((n) => n + 1);
     return () => { s.body.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); };
   }, [tumor]);
 
@@ -357,10 +510,18 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
       m.needsUpdate = true;
       mesh.renderOrder = faint ? 3 : m.transparent ? 2 : 1;
     }
-    s.plane.visible = cut != null;
-    s.plane.position.z = cut ?? 0;
     s.prepare();
-  }, [visible, selected, colors, cut, skin, sweat, ready, boneFinish]);
+  }, [visible, selected, colors, skin, sweat, ready, boneFinish, tumor]);
+
+  useLayoutEffect(() => { stage.current?.dock(flat); }, [!!flat]);
+
+  useLayoutEffect(() => {
+    if (!inset) return;
+    if (failed && inset.onFrame) inset.onFrame(1);
+    else stage.current?.shift(inset);
+  }, [inset, failed]);
+
+  useEffect(() => { stage.current?.raise(raised); }, [raised]);
 
   useEffect(() => {
     const s = stage.current;

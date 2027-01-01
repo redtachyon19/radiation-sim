@@ -1,4 +1,5 @@
-import { DoubleSide, MeshPhysicalMaterial, MirroredRepeatWrapping, SRGBColorSpace, TextureLoader, type MeshStandardMaterial, type Texture } from 'three';
+import { DoubleSide, MeshPhysicalMaterial, MirroredRepeatWrapping, SRGBColorSpace, type MeshStandardMaterial, type Texture } from 'three';
+import { loadTexture } from './loadTexture.ts';
 import type { Piece } from '../model/layers.ts';
 import { ORGANS, type OrganId } from '../model/organs.ts';
 
@@ -93,7 +94,6 @@ vec3 projectTissue() {
 `;
 
 export class TissueMaps {
-  private loader = new TextureLoader();
   private maps = new Map<string, { texture: Texture; ready: boolean; uniforms: Set<Float32Array> }>();
   private closed = false;
   private draw: () => void;
@@ -103,13 +103,13 @@ export class TissueMaps {
     const existing = this.maps.get(name);
     if (existing) return existing;
     const url = files['../data/organ-textures/'+name+'.jpg'];
-    const texture = this.loader.load(url, () => {
+    const texture = loadTexture(url, () => {
       if (this.closed) return;
       entry.ready = true;
       for (const value of entry.uniforms) value[0] = Math.abs(value[0]);
       entry.uniforms.clear();
       this.draw();
-    }, undefined, () => console.warn('Using base tissue material for', name));
+    }, () => console.warn('Using base tissue material for', name));
     texture.colorSpace = SRGBColorSpace;
     texture.wrapS = texture.wrapT = MirroredRepeatWrapping;
     texture.anisotropy = 4;

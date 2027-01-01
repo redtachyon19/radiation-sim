@@ -1,4 +1,4 @@
-import { expect, test as base } from '@playwright/test';
+import { expect, test as base, type Page } from '@playwright/test';
 
 const test = base.extend<{ noErrors: void }>({
   noErrors: [async ({ page }, use) => {
@@ -10,21 +10,180 @@ const test = base.extend<{ noErrors: void }>({
   }, { auto: true }],
 });
 
-test('the scanner is home, and every part can be reached from it', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.getByText('Scan complete')).toBeVisible({ timeout: 40_000 });
-  await page.getByRole('link', { name: 'Explore anatomy' }).click();
-  await expect(page).toHaveURL(/#\/body/);
-  await expect(page.getByRole('checkbox', { name: 'Show Skin' })).toBeVisible();
+const openParts = async (page: Page, ...systems: string[]) => {
+  for (const name of systems) await page.getByRole('button', { name: `${name} system` }).click();
+};
+
+const card = (page: Page, name: string) => page.getByRole('navigation', { name: 'Simulations' }).getByRole('link', { name });
+
+test('the body is home, and both simulations open from its cards', async ({ page }) => {
   const patient = { timeout: 45_000 };
-  await page.getByRole('link', { name: 'Radiation therapy' }).click(patient);
+  await page.goto('/');
+  await expect(page.locator('.home-stage .scene')).toHaveAttribute('data-layers', /[1-9]/, { timeout: 30_000 });
+  await card(page, 'CT scan').click(patient);
+  await expect(page).toHaveURL(/#\/ct/);
+  await expect(page.getByText('Scan complete')).toBeVisible({ timeout: 40_000 });
+  await page.getByRole('link', { name: 'Radiation Sim' }).click(patient);
+  await card(page, 'Radiation therapy').click(patient);
   await expect(page).toHaveURL(/#\/therapy/);
   await page.getByRole('link', { name: 'Radiation Sim' }).click(patient);
-  await expect(page.getByRole('slider', { name: 'Scan height' })).toBeVisible();
+  await expect(page.getByText('Click any part to read about it')).toBeVisible();
+});
+
+for (const name of ['CT scan', 'Radiation therapy']) {
+  test(`the body glides from home into ${name} even after choosing Scout`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/#/ct');
+    await page.locator('.body-card .scene canvas').evaluate((canvas) => { canvas.dataset.original = 'yes'; });
+    await page.getByRole('radio', { name: 'Scout', exact: true }).check();
+    await page.getByRole('link', { name: 'Radiation Sim' }).click();
+    await expect(page.locator('.home-stage .scene')).toHaveAttribute('data-layers', '4', { timeout: 40_000 });
+    const light: string[] = [];
+    page.on('request', (request) => { if (request.url().includes('/light-')) light.push(request.url()); });
+    await expect(page.locator('.home-stage canvas')).toHaveAttribute('data-original', 'yes');
+    await page.evaluate(() => {
+      const observer = new MutationObserver(() => {
+        if (!document.querySelector('.home.leaving')) return;
+        if (document.querySelector('.lab .scan-line')) document.body.dataset.earlyLine = 'yes';
+        const lab = document.querySelector<HTMLElement>('.lab.arriving');
+        if (lab?.querySelector('.toolbar')) {
+          const progress = Number(lab.style.getPropertyValue('--glide'));
+          if (progress > 0 && progress < 1 && Math.abs(Number(getComputedStyle(lab).opacity) - progress) < 0.001) {
+            document.body.dataset.earlyTools = 'yes';
+          }
+        }
+      });
+      observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+    });
+    await card(page, name).click();
+    await expect(page.locator('.home.leaving canvas')).toBeVisible();
+    await expect(page.locator('body')).toHaveAttribute('data-early-tools', 'yes');
+    await expect(page.getByRole('radio', { name: 'Body', exact: true })).toBeChecked();
+    await expect(page.locator('.home')).toHaveCount(0);
+    await expect(page.locator('.lab')).toHaveCSS('opacity', '1');
+    await expect(page.locator('.lab')).toHaveCSS('--glide', '1');
+    await expect(page.locator('.body-card .scene canvas')).toHaveAttribute('data-original', 'yes');
+    await expect(page.locator('.body-card .scan-line')).toHaveCSS('opacity', '1');
+    await expect(page.locator('body')).not.toHaveAttribute('data-early-line', 'yes');
+    expect(light).toEqual([]);
+    const line = page.locator('.body-card .scan-line');
+    const before = Number(await line.getAttribute('aria-valuenow'));
+    await page.locator('.body-card canvas').click({ position: { x: 50, y: 130 } });
+    await expect(line).not.toHaveAttribute('aria-valuenow', String(before));
+
+    const lab = page.locator('.lab');
+    await lab.evaluate((node) => {
+      const observer = new MutationObserver(() => {
+        const opacity = Number(getComputedStyle(node).opacity);
+        if (node.classList.contains('departing') && opacity > 0 && opacity < 1 &&
+            document.querySelector('.home.returning canvas[data-original]')) {
+          document.body.dataset.returnFade = 'yes';
+          observer.disconnect();
+        }
+      });
+      observer.observe(node, { attributes: true, attributeFilter: ['style'] });
+    });
+    await page.getByRole('link', { name: 'Radiation Sim' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-return-fade', 'yes');
+    await expect(lab).toHaveCount(0);
+    await expect(page.locator('.home-stage canvas')).toHaveAttribute('data-original', 'yes');
+    await expect(card(page, name)).toBeVisible();
+  });
+}
+
+test('one switcher stays in the same place on every screen but home', async ({ page }) => {
+  const sections = page.getByRole('navigation', { name: 'Sections' });
+  await page.goto('/#/ct');
+  const places: number[] = [];
+  for (const [name, url] of [['Radiation therapy', /#\/therapy/], ['Anatomy', /#\/body/], ['CT scanner', /#\/ct/]] as const) {
+    await sections.getByRole('link', { name }).click({ timeout: 45_000 });
+    await expect(page).toHaveURL(url);
+    await expect(sections.locator('[aria-current]')).toHaveText(name);
+    places.push((await sections.boundingBox())!.x);
+  }
+  expect(Math.max(...places) - Math.min(...places)).toBeLessThan(2);
+  await page.getByRole('link', { name: 'Radiation Sim' }).click({ timeout: 45_000 });
+  await expect(page.getByRole('navigation', { name: 'Simulations' })).toBeVisible();
+  await expect(sections).toHaveCount(0);
+});
+
+test('pointing at a card shows that simulation on the body', async ({ page }) => {
+  await page.goto('/');
+  const stage = page.locator('.home-stage');
+  await expect(stage.locator('.scene')).toHaveAttribute('data-layers', /[1-9]/, { timeout: 30_000 });
+  await page.waitForTimeout(4000);
+  const picture = () => stage.locator('canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL());
+  for (const [name, preview] of [['CT scan', 'ct'], ['Radiation therapy', 'therapy']]) {
+    const before = await picture();
+    await card(page, name).hover({ timeout: 45_000 });
+    await expect(stage).toHaveAttribute('data-preview', preview);
+    await expect.poll(async () => await picture() !== before, { timeout: 20_000 }).toBe(true);
+  }
+  await page.mouse.move(5, 5);
+  await expect(stage).not.toHaveAttribute('data-preview', /./);
+});
+
+test('the home page introduces both simulations once, and a click ends it', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  const stage = page.locator('.home-stage');
+  await expect(stage).toHaveAttribute('data-preview', /ct|therapy/, { timeout: 45_000 });
+  await page.mouse.click(5, 5);
+  await expect(stage).not.toHaveAttribute('data-preview', /./);
+  await page.waitForTimeout(4500);
+  await expect(stage).not.toHaveAttribute('data-preview', /./);
+});
+
+test('only the woman has sweat modes, and only where her skin is solid', async ({ page }) => {
+  await page.goto('/#/body');
+  await expect(page.getByRole('radio', { name: 'Half' })).toBeChecked();
+  await page.getByRole('radio', { name: 'Organs' }).check();
+  await expect(page.getByRole('radio', { name: 'Wet' })).toHaveCount(0);
+  await page.getByRole('radio', { name: 'Skin' }).check({ timeout: 45_000 });
+  await page.getByRole('radio', { name: 'Light sweat' }).check({ timeout: 45_000 });
+  await page.getByRole('radio', { name: 'Wet' }).check({ timeout: 45_000 });
+  await expect(page.getByRole('radio', { name: 'Wet' })).toBeChecked();
+  await page.getByRole('radio', { name: 'Male pelvis' }).check({ timeout: 45_000 });
+  await page.getByRole('radio', { name: 'Skin' }).check({ timeout: 45_000 });
+  await expect(page.getByRole('radio', { name: 'Wet' })).toHaveCount(0);
+});
+
+test('the home cards step to the right, each as wide as the other', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const [first, second] = await Promise.all([1, 2].map(async (n) => (await page.locator(`.simulations a:nth-child(${n})`).boundingBox())!));
+  expect(second.x - first.x).toBeGreaterThan(20);
+  expect(first.width).toBeCloseTo(second.width, 0);
+});
+
+test('Explore anatomy swaps the cards for a panel down the whole left side', async ({ page }) => {
+  const patient = { timeout: 45_000 };
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const panel = page.getByRole('complementary', { name: 'Body' });
+  const cards = page.getByRole('navigation', { name: 'Simulations' });
+  await expect(cards).toBeVisible();
+  await expect(panel).toBeHidden();
+  await page.locator('.scene canvas').evaluate((c) => { c.dataset.same = 'yes'; });
+  await page.getByRole('link', { name: 'Explore anatomy' }).click(patient);
+  await expect(cards).toBeHidden();
+  const box = (await panel.boundingBox())!;
+  const main = (await page.locator('main').boundingBox())!;
+  expect([box.x, box.y]).toEqual([main.x, main.y]);
+  expect(box.height).toBeCloseTo(main.height, 0);
+  await expect(page.locator('.scene canvas')).toHaveAttribute('data-same', 'yes');
+  const sex = (await panel.locator('.segmented').first().boundingBox())!;
+  await page.goBack();
+  await expect(cards).toBeVisible();
+  await expect(panel).toBeHidden();
+  await page.goto('/#/ct');
+  expect((await page.locator('.body-rest .segmented').boundingBox())!.x).toBeCloseTo(sex.x, 0);
+  await page.getByRole('link', { name: 'Explore anatomy' }).click(patient);
+  await expect(panel.getByRole('radio', { name: 'Organs' })).toBeVisible();
 });
 
 test('the line on the body card sets where to scan, in all three views', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#/ct');
   const line = page.getByRole('slider', { name: 'Scan height' });
   for (const view of ['Scout', 'Coronal', 'Body']) {
     await page.getByRole('radio', { name: view, exact: true }).check();
@@ -42,13 +201,12 @@ test('the line on the body card sets where to scan, in all three views', async (
   await expect(line).toHaveAttribute('aria-valuenow', String(+(before + 0.5).toFixed(1)));
 });
 
-test('the body card loads only the light body, and its systems open and close', async ({ page }) => {
+test('the body card shares the detailed body across views and its systems open and close', async ({ page }) => {
   const files: string[] = [];
   page.on('request', (r) => { if (/\.(bin|webp|jpg)$/.test(r.url())) files.push(r.url().split('/').pop()!); });
-  await page.goto('/');
+  await page.goto('/#/ct');
   await expect(page.getByText('Scan complete')).toBeVisible({ timeout: 40_000 });
-  expect(files.filter((f) => !f.startsWith('tissues'))).toEqual([]);
-  await page.getByRole('radio', { name: 'Body', exact: true }).check();
+  await expect(page.getByRole('radio', { name: 'Body', exact: true })).toBeChecked();
   const body = page.locator('.body-card .scene');
   await expect(body).toHaveAttribute('data-layers', '4', { timeout: 30_000 });
   await page.getByRole('checkbox', { name: 'Titanium skeleton' }).check();
@@ -58,21 +216,38 @@ test('the body card loads only the light body, and its systems open and close', 
   await expect(page.getByRole('checkbox', { name: 'Show Digestive system' })).not.toBeChecked();
   await page.getByRole('checkbox', { name: 'Show Muscular system' }).check();
   await expect(body).toHaveAttribute('data-layers', '5', { timeout: 30_000 });
-  expect(files.every((f) => /^(tissues|light-|titanium)/.test(f)), files.join()).toBe(true);
+  await body.locator('canvas').evaluate((canvas) => { canvas.dataset.original = 'yes'; });
+  for (const view of ['Scout', 'Coronal', 'Body']) await page.getByRole('radio', { name: view, exact: true }).check();
+  await expect(body.locator('canvas')).toHaveAttribute('data-original', 'yes');
+  await page.getByRole('link', { name: 'Methods' }).click();
+  await page.getByRole('link', { name: 'Simulation', exact: true }).click();
+  await expect(body.locator('canvas')).toHaveAttribute('data-original', 'yes');
+  expect(files.filter((f) => f.startsWith('light-'))).toEqual([]);
 });
 
 test('body shows its parts and switches views', async ({ page }) => {
   await page.goto('/#/body');
-  await expect(page.locator('.scene')).toHaveAttribute('data-layers', '4', { timeout: 30_000 });
-  await expect(page.getByRole('checkbox', { name: 'Show Skin' })).toBeChecked();
-  await page.getByRole('button', { name: 'Liver' }).click();
-  await expect(page.getByRole('heading', { name: 'Liver' })).toBeVisible();
-  await expect(page.getByText('The largest solid organ')).toBeVisible();
-  await page.getByRole('checkbox', { name: 'Show Lungs' }).uncheck();
-  await expect(page.getByRole('checkbox', { name: 'Show Lungs' })).not.toBeChecked();
+  const scene = page.locator('.home-stage .scene');
+  await expect(scene).toHaveAttribute('data-layers', /[1-9]/, { timeout: 30_000 });
+  await openParts(page, 'Integumentary', 'Respiratory', 'Muscular');
+  await expect(page.getByRole('checkbox', { name: 'Skin', exact: true })).toBeChecked();
+  const lungs = page.getByRole('checkbox', { name: 'Lungs' });
+  await lungs.uncheck();
+  await expect(lungs).not.toBeChecked();
   await page.getByRole('radio', { name: 'Muscles' }).check();
-  await expect(page.getByRole('checkbox', { name: 'Show Muscles' })).toBeChecked();
-  await expect(page.locator('.scene')).toHaveAttribute('data-layers', '5', { timeout: 30_000 });
+  await expect(page.getByRole('checkbox', { name: 'Muscles', exact: true })).toBeChecked();
+});
+
+test('clicking the body names the part', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText('Click any part to read about it')).toBeVisible();
+  await expect(page.locator('.home-stage .scene')).toHaveAttribute('data-layers', /[1-9]/, { timeout: 30_000 });
+  const box = (await page.locator('.home-stage canvas').boundingBox())!;
+  const side = (await page.locator('.home-side').boundingBox())!;
+  await expect(async () => {
+    await page.mouse.click(side.width + (box.width - side.width) / 2, box.y + box.height / 2);
+    await expect(page.locator('.picked h2')).toBeVisible({ timeout: 1500 });
+  }).toPass({ timeout: 30_000 });
 });
 
 test('scanner finishes a scan and compares it with the true body', async ({ page }) => {
@@ -101,11 +276,12 @@ test('planner responds to beams, radiation type and patient', async ({ page }) =
 
 test('the male pelvis has only its own organs, scans and cases', async ({ page }) => {
   await page.goto('/#/body');
-  await page.getByRole('radio', { name: 'Male pelvis' }).check();
-  await expect(page.locator('.scene')).toHaveAttribute('data-layers', '4', { timeout: 30_000 });
-  await expect(page.getByRole('checkbox', { name: 'Show Prostate' })).toBeChecked();
-  await expect(page.getByRole('checkbox', { name: 'Show Brain' })).toHaveCount(0);
-  await page.getByRole('link', { name: 'CT scanner' }).click();
+  await page.getByRole('radio', { name: 'Male pelvis' }).check({ timeout: 45_000 });
+  await expect(page.locator('.scene')).toHaveAttribute('data-layers', /[1-9]/, { timeout: 30_000 });
+  await openParts(page, 'Reproductive');
+  await expect(page.getByRole('checkbox', { name: 'Prostate' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Uterus' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'CT scanner' }).click({ timeout: 45_000 });
   await expect(page.getByText('Scan complete')).toBeVisible({ timeout: 40_000 });
   await page.getByRole('link', { name: 'Radiation therapy' }).click();
   await expect(page.getByRole('button', { name: 'Lung' })).toHaveCount(0);
@@ -115,11 +291,11 @@ test('the male pelvis has only its own organs, scans and cases', async ({ page }
 test('the woman comes first, with her own body, scan and treatment cases', async ({ page }) => {
   await page.goto('/#/body');
   await expect(page.getByRole('radio', { name: 'Female' })).toBeChecked();
-  await expect(page.locator('.scene')).toHaveAttribute('data-layers', '4', { timeout: 30_000 });
-  await expect(page.getByRole('checkbox', { name: 'Show Uterus' })).toBeChecked();
-  await expect(page.getByRole('checkbox', { name: 'Show Prostate' })).toHaveCount(0);
-  await expect(page.getByText('178')).toBeVisible();
-  await page.getByRole('link', { name: 'CT scanner' }).click();
+  await expect(page.locator('.scene')).toHaveAttribute('data-layers', /[1-9]/, { timeout: 30_000 });
+  await openParts(page, 'Reproductive');
+  await expect(page.getByRole('checkbox', { name: 'Uterus' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Prostate' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'CT scanner' }).click({ timeout: 45_000 });
   await expect(page.getByRole('radio', { name: 'Female' })).toBeChecked();
   await expect(page.getByText('Scan complete')).toBeVisible({ timeout: 40_000 });
   await page.getByRole('link', { name: 'Radiation therapy' }).click();
@@ -186,25 +362,18 @@ test('leaving a page as its chart appears causes no error', async ({ page }) => 
   await page.waitForTimeout(300);
 });
 
-test('only the woman has sweat modes', async ({ page }) => {
-  await page.goto('/#/body');
-  await page.getByRole('radio', { name: 'Female' }).check();
-  await page.getByRole('radio', { name: 'Wet' }).check();
-  await expect(page.getByRole('radio', { name: 'Wet' })).toBeChecked();
-  await page.getByRole('radio', { name: 'Male pelvis' }).check();
-  await expect(page.getByRole('radio', { name: 'Wet' })).toHaveCount(0);
-});
-
 test('cartilage can be turned off on its own', async ({ page }) => {
   await page.goto('/#/body');
-  const cartilage = page.getByRole('checkbox', { name: 'Show Cartilage' });
+  await page.getByRole('radio', { name: 'Skeleton' }).check({ timeout: 45_000 });
+  await openParts(page, 'Skeletal');
+  const cartilage = page.getByRole('checkbox', { name: 'Cartilage' });
   await expect(cartilage).toBeChecked();
   await cartilage.uncheck();
-  await expect(page.getByRole('checkbox', { name: 'Show Skull and jaw' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Skull and jaw' })).toBeChecked();
 });
 
 test('the switch on the body card changes the man in all three views', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#/ct');
   await expect(page.getByRole('radio', { name: 'Erect' })).toHaveCount(0);
   await page.getByRole('radio', { name: 'Male pelvis' }).check();
   const picture = () => page.locator('.body-card canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL());
@@ -220,12 +389,13 @@ test('the switch on the body card changes the man in all three views', async ({ 
 });
 
 test('the man moves between his two states step by step, on the card and in the full viewer', async ({ page }) => {
-  for (const [path, scene] of [['/', '.body-card .scene'], ['/#/body', '.scene']]) {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  for (const [path, scene] of [['/#/ct', '.body-card .scene'], ['/#/body', '.scene']]) {
     await page.goto(path);
     await page.getByRole('radio', { name: 'Male pelvis' }).check();
-    if (path === '/') await page.getByRole('radio', { name: 'Body', exact: true }).check();
+    if (path === '/#/ct') await page.getByRole('radio', { name: 'Body', exact: true }).check();
     await page.getByRole('radio', { name: 'Flaccid' }).check();
-    await expect(page.locator(scene)).toHaveAttribute('data-layers', '4', { timeout: 30_000 });
+    await expect(page.locator(scene)).toHaveAttribute('data-layers', /[1-9]/, { timeout: 30_000 });
     await page.waitForTimeout(4000);
     await page.locator(`${scene} canvas`).evaluate((c: HTMLCanvasElement) => {
       const seen = new Set<string>();
@@ -238,7 +408,7 @@ test('the man moves between his two states step by step, on the card and in the 
 });
 
 test('the body and the titanium skeleton can be switched in every view, and keeps the view', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#/ct');
   const side = page.getByRole('complementary', { name: 'Body' });
   const picture = () => side.locator('canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL());
   await expect(page.getByText('Scan complete')).toBeVisible({ timeout: 40_000 });
@@ -258,7 +428,7 @@ test('the body and the titanium skeleton can be switched in every view, and keep
 });
 
 test('the titanium skeleton changes the scan itself, and there is no separate metal hip', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#/ct');
   const image = page.locator('canvas.main, .main canvas').first();
   const picture = () => image.evaluate((c: HTMLCanvasElement) => c.toDataURL());
   await expect(page.getByText('Scan complete')).toBeVisible({ timeout: 40_000 });
@@ -273,7 +443,7 @@ test('the titanium skeleton changes the scan itself, and there is no separate me
 test('the scan lines up with the body card, with the results beside it and every control under it', async ({ page }) => {
   for (const [width, height] of [[1440, 900], [1920, 1080], [1280, 720]]) {
     await page.setViewportSize({ width, height });
-    await page.goto('/');
+    await page.goto('/#/ct');
     for (const body of ['Female', 'Male pelvis']) {
       await page.getByRole('radio', { name: body }).check();
       const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
@@ -296,7 +466,7 @@ test('the scan lines up with the body card, with the results beside it and every
 });
 
 test('the arms can be put into the scan, the scout and the coronal picture', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#/ct');
   const arms = page.getByRole('checkbox', { name: 'Arms in the scan' });
   const picture = (selector: string) => page.locator(selector).evaluate((c: HTMLCanvasElement) => c.toDataURL());
   await expect(page.getByText('Scan complete')).toBeVisible({ timeout: 40_000 });
@@ -315,7 +485,7 @@ test('the arms can be put into the scan, the scout and the coronal picture', asy
 });
 
 test('changing the dose changes how the scan is made, not where', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#/ct');
   const line = page.getByRole('slider', { name: 'Scan height' });
   await line.press('PageDown');
   const height = await line.getAttribute('aria-valuenow');
@@ -326,7 +496,7 @@ test('changing the dose changes how the scan is made, not where', async ({ page 
 });
 
 test('every graph has something to show, next to the raw measurements', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#/ct');
   await expect(page.getByText('Scan complete')).toBeVisible({ timeout: 40_000 });
   const results = page.getByRole('complementary', { name: 'Results' });
   for (const [tab, title] of [['Brightness', 'How much of the image'], ['Energies', 'X-ray energies'], ['Detector', 'X-rays counted'], ['Line', 'Along the dashed line']]) {
@@ -340,7 +510,7 @@ test('every graph has something to show, next to the raw measurements', async ({
 });
 
 test('a scan is compared with a normal one, and says what was changed', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#/ct');
   const dose = page.getByLabel('Radiation dose, mAs, exact value');
   await dose.fill('10');
   const results = page.getByRole('complementary', { name: 'Results' });
@@ -357,7 +527,7 @@ test('a scan is compared with a normal one, and says what was changed', async ({
 });
 
 test('contrasts are offered only where they are of use', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#/ct');
   const contrast = page.getByRole('group', { name: 'Contrast' });
   const line = page.getByRole('slider', { name: 'Scan height' });
   await expect(contrast.getByRole('radio', { name: 'Lung' })).toBeVisible();
@@ -370,7 +540,7 @@ test('contrasts are offered only where they are of use', async ({ page }) => {
 });
 
 test('no setting is missing, and each explains itself when asked', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#/ct');
   for (const name of ['Patient', 'X-ray beam', 'Physics', 'Reconstruction']) await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
   for (const name of ['Titanium skeleton', 'Arms in the scan', 'Random photon noise', 'Beam hardening correction', 'Tube voltage, kV', 'Radiation dose, mAs', 'Angles', 'Filter']) {
     await expect(page.getByLabel(name, { exact: true })).toBeVisible();
@@ -397,7 +567,7 @@ test('no setting is missing, and each explains itself when asked', async ({ page
 });
 
 test('the body card stays as it is between the scanner and the planner', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#/ct');
   const card = page.getByRole('complementary', { name: 'Body' });
   await card.getByRole('radio', { name: 'Coronal' }).check();
   await page.locator('.body-card').evaluate((el) => { el.dataset.kept = 'yes'; });
@@ -472,7 +642,7 @@ test('the water tank takes the place of the body', async ({ page }) => {
 });
 
 test('the scale beside the scan names its tissues and follows the contrast', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#/ct');
   await expect(page.getByText('Scan complete')).toBeVisible({ timeout: 60_000 });
   const scale = page.locator('.scale');
   await expect(scale.getByRole('img', { name: /What the grays mean: .*Water 0.*Lung −\d+.*Air −1,000/ })).toBeVisible();
@@ -499,6 +669,7 @@ test('the scale beside the treatment follows what is shown', async ({ page }) =>
 });
 
 test('the man moves in the 3D view of the treatment too', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/#/therapy');
   await page.getByRole('radio', { name: 'Male pelvis' }).check();
   await expect(page.getByText(/Fast dose ready/)).toBeVisible({ timeout: 40_000 });
@@ -517,7 +688,7 @@ test('the man moves in the 3D view of the treatment too', async ({ page }) => {
 
 test('the treatment slice fills the same circle as the scan', async ({ page }) => {
   const ring = async (inset: number) => { const b = (await page.locator('.canvas.main').boundingBox())!; return [b.x + inset, b.y + inset, b.width - 2 * inset, b.height - 2 * inset].map(Math.round); };
-  await page.goto('/');
+  await page.goto('/#/ct');
   await expect(page.getByText('Scan complete')).toBeVisible({ timeout: 60_000 });
   const scan = await ring(7);
   await page.goto('/#/therapy');
@@ -554,11 +725,11 @@ test('the footer is one line with the repository, below everything else', async 
     const footer = page.getByRole('contentinfo');
     await expect(footer).toHaveText('Educational models, not for medical use.Source code and credits on GitHub');
     await expect(footer.getByRole('link')).toHaveAttribute('href', 'https://github.com/redtachyon19/radiation-sim');
-    await expect(page.locator('.stage, .prose').first()).toBeVisible({ timeout: 40_000 });
+    await expect(page.locator('.stage, .home-stage, .prose').first()).toBeVisible({ timeout: 40_000 });
     await expect(footer, path).not.toBeInViewport();
     await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
     await expect(footer, path).toBeInViewport({ ratio: 0.95 });
-    await expect(page.getByRole('link', { name: 'CT scanner' }), path).toBeInViewport();
+    await expect(page.getByRole('link', { name: 'Radiation Sim' }), path).toBeInViewport();
   }
 });
 

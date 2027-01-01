@@ -8,15 +8,16 @@ import { titaniumSkeleton, type Anatomy, type Sex } from '../../body/model/anato
 import type { Extra } from '../../body/rendering/BodyScene.tsx';
 import { Segmented } from '../../shared/controls.tsx';
 import { Scale } from '../../shared/Scale.tsx';
-import { ACCENT, INK, PAGE, SECOND, SERIES } from '../../shared/theme.ts';
-import type { Beam, Modality, Vec3 } from '../model/beam.ts';
-import { CASES, buildPatient, caseById, organAt, tumorSite, type CaseId, type Patient } from '../model/cases.ts';
+import { ACCENT, PAGE, SECOND, SERIES } from '../../shared/theme.ts';
+import type { Modality, Vec3 } from '../model/beam.ts';
+import { CASES, buildPatient, caseById, organAt, tumorSite, type CaseId } from '../model/cases.ts';
 import { graphDose } from '../model/plan.ts';
 import { planFor, standardPlan, type PlanChoice } from '../model/presets.ts';
 import { differenceColor, doseColor } from '../rendering/overlay.ts';
 import { PlaneView, structureName } from '../rendering/PlaneView.tsx';
 import { TARGET_NOISE, useTreatment } from '../worker/client.ts';
 import type { PlanSide } from '../worker/protocol.ts';
+import { beamSurfaces } from '../rendering/beams.ts';
 import { Controls } from './Controls.tsx';
 import { Results } from './Results.tsx';
 import { Safety } from './Safety.tsx';
@@ -30,22 +31,6 @@ const SHELLS = [{ name: 'Outer shell', share: 0.2, opacity: 0.5 }, { name: 'Midd
 
 const caseAt = (sex: Sex, z: number) => CASES[sex].filter((c) => c.id !== 'water' && Math.abs(c.isocenter[2] - z) < c.halfHeight - EDGE)
   .sort((a, b) => Math.abs(a.isocenter[2] - z) - Math.abs(b.isocenter[2] - z))[0];
-
-function beamSurfaces(patient: Patient, beams: Beam[], margin: number): Extra[] {
-  const half = 2 + margin;
-  return beams.filter((b) => b.weight > 0).map((b, i): Extra => {
-    const t = (b.angle * Math.PI) / 180;
-    const [x, y, z] = patient.case.isocenter;
-    const corner = (s: number, along: number, k: number): number[] => {
-      const r = half * (1 - along / 100);
-      const [p, q] = [[-1, -1], [1, -1], [1, 1], [-1, 1]][k];
-      return [x + Math.sin(t) * along + s * p * r * Math.cos(t), y - Math.cos(t) * along + s * p * r * Math.sin(t), z + q * r];
-    };
-    const positions = Float32Array.from([...[0, 1, 2, 3].flatMap((k) => corner(1, 45, k)), ...[0, 1, 2, 3].flatMap((k) => corner(1, -2, k))]);
-    const indices = Uint32Array.from([0, 1, 2, 3].flatMap((k) => { const n = (k + 1) % 4; return [k, n, k + 4, n, n + 4, k + 4]; }));
-    return { id: `beam-${i}`, surface: { positions, indices }, color: INK, opacity: 0.12 };
-  });
-}
 
 type PlannerProps = {
   sex: Sex; pelvis: PelvisState; anatomy: Anatomy | null; failed: boolean; z: number; onZ: (z: number) => void; look: CardLook; onLook: (look: CardLook) => void;
@@ -121,7 +106,7 @@ function Workspace({ sex, pelvis, anatomy: bones, z, onZ, look, onLook, onPlace,
     if (view !== 'solid' || !dose) return [];
     const { grid: g } = patient.volume;
     return [
-      ...beamSurfaces(patient, beams, margin),
+      ...beamSurfaces(patient.case.isocenter, beams, margin),
       ...SHELLS.map(({ name, share, opacity }) => ({
         id: name, color: doseColor(share)!, opacity, plain: true,
         surface: surface(dose.map((v, i) => (patient.volume.organ[i] === 255 ? 1 : share - v / prescription)), [g.nx, g.ny, g.nz], g.d, [g.x0 + g.d / 2, g.y0 + g.d / 2, g.z0 + g.d / 2]),

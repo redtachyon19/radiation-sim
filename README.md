@@ -29,9 +29,9 @@ This README is the main reference for the project. It covers what exists, what d
 
 | Part | The question it answers | Subjects |
 |---|---|---|
-| **CT scanner**, the home screen | How do you see inside someone without opening them? | Image reconstruction, X-ray physics |
+| **CT scanner** | How do you see inside someone without opening them? | Image reconstruction, X-ray physics |
 | **Radiation therapy** | How do you hit a tumor and spare everything around it? | Dose calculation, particle physics |
-| **Anatomy**, opened with *Explore anatomy* | What is inside, and what is it made of? | Anatomy, tissue physics |
+| **Anatomy**, opened with *Explore anatomy* on the home screen | What is inside, and what is it made of? | Anatomy, tissue physics |
 
 Nothing on screen is a recording. Every image, curve and number is calculated in your browser while you watch.
 

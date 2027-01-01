@@ -1,5 +1,6 @@
-import { DoubleSide, MeshPhysicalMaterial, RepeatWrapping, SRGBColorSpace, ShaderChunk, TextureLoader, Vector2, type Texture, type WebGLRenderer } from 'three';
+import { DoubleSide, MeshPhysicalMaterial, RepeatWrapping, SRGBColorSpace, ShaderChunk, Vector2, type Texture, type WebGLRenderer } from 'three';
 import type { Sex } from '../model/anatomy.ts';
+import { loadTexture } from './loadTexture.ts';
 
 const FILES = import.meta.glob<string>('../data/*/textures/*.webp', { eager: true, query: '?url', import: 'default' });
 const urlOf = (sex: Sex, name: string) => FILES[`../data/${sex}/textures/${name}.webp`];
@@ -47,11 +48,10 @@ export function setSweat(material: MeshPhysicalMaterial, sweat: Sweat, done: () 
 }
 
 export function texturedMaterial(sex: Sex, texture: string, renderer: WebGLRenderer, environment: Texture, done: () => void, light = false): MeshPhysicalMaterial {
-  const loader = new TextureLoader();
   const load = (kind: string, color = false) => {
     const url = urlOf(sex, `${light && kind !== 'sweat' ? 'light-' : ''}${texture}-${kind}`);
     if (!url) return null;
-    const map = loader.load(url, done);
+    const map = loadTexture(url, done);
     map.wrapS = map.wrapT = RepeatWrapping;
     map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     if (color) map.colorSpace = SRGBColorSpace;
