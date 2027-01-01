@@ -1,4 +1,4 @@
-import { compactModel } from '../modelQuality.ts';
+import { beginModelLoad, compactModel, graphicsFailed, modelReady } from '../modelQuality.ts';
 import { createSkinFade, FAINT_OPACITY } from './skinFade.ts';
 import { createAssembly } from './assembly.ts';
 import { loadTexture } from './loadTexture.ts';
@@ -160,13 +160,18 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
 
   useLayoutEffect(() => {
     const el = host.current!;
+    if (shared) beginModelLoad();
     let renderer: WebGLRenderer;
     try { renderer = new WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); } catch {
+      if (shared) graphicsFailed();
       setFailed('This browser could not start WebGL, which the 3D view needs. Every other view works without it.');
       return;
     }
     renderer.setPixelRatio(Math.min(compactModel ? 1.5 : 2, devicePixelRatio));
-    const contextLost = () => setFailed('Graphics memory was lost. Close other tabs and try again.');
+    const contextLost = () => {
+      if (shared) graphicsFailed();
+      setFailed('The graphics context was lost. Reload the page to try again.');
+    };
     renderer.domElement.addEventListener('webglcontextlost', contextLost);
     renderer.localClippingEnabled = true;
     renderer.debug.checkShaderErrors = import.meta.env.DEV;
@@ -312,6 +317,7 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
       if (animating || sweep || fading) id ||= requestAnimationFrame(paint);
       if (!announced && !busy && !textures && applied.current > 0 && applied.current === asked.current.size) {
         announced = true;
+        if (shared) modelReady();
         readyCallback.current?.(intro && (() => {
           if (stage.current?.intro !== intro) return;
           intro.start();

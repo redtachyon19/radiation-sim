@@ -1005,6 +1005,28 @@ test('the total dose decides whether the tumor is treated and which organs are h
   await expect(total).toHaveValue('2');
 });
 
+test('a slow full download can switch to Light without losing the route', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/torso-color*.webp*', async (route) => { await held; await route.continue(); });
+  try {
+    await page.goto('/?demo=1#/body');
+    const light = page.getByRole('button', { name: 'Load light version' });
+    await expect(light).toBeHidden();
+    await expect(light).toBeVisible({ timeout: 9000 });
+    const loading = page.waitForRequest('**/light-skin*.bin*');
+    await light.click();
+    await loading;
+    await expect(page.locator('#startup')).toHaveCount(0, { timeout: 45_000 });
+    await expect(page).toHaveURL(/\/\?demo=1#\/body$/);
+    await expect(page.getByRole('radio', { name: 'Transparent' })).toBeChecked();
+    await expect(page.locator('.home-stage canvas')).toBeVisible();
+  } finally {
+    release();
+  }
+});
+
 test.describe('touch startup', () => {
   test.use({ isMobile: true, hasTouch: true, deviceScaleFactor: 2, reducedMotion: 'no-preference' });
 
@@ -1023,29 +1045,7 @@ test.describe('touch startup', () => {
     }
   });
 
-  test('a slow full download can switch to Light without losing the route', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => { release = resolve; });
-    await page.route('**/torso-color*.webp*', async (route) => { await held; await route.continue(); });
-    try {
-      await page.goto('/?demo=1#/body');
-      const light = page.getByRole('button', { name: 'Load light version' });
-      await expect(light).toBeHidden();
-      await expect(light).toBeVisible({ timeout: 9000 });
-      const loading = page.waitForRequest('**/light-skin*.bin*');
-      await light.tap();
-      await loading;
-      await expect(page.locator('#startup')).toHaveCount(0, { timeout: 45_000 });
-      await expect(page).toHaveURL(/\/\?demo=1#\/body$/);
-      await expect(page.getByRole('radio', { name: 'Transparent' })).toBeChecked();
-      await expect(page.locator('.home-stage canvas')).toBeVisible();
-    } finally {
-      release();
-    }
-  });
-
-  test('phone loads the full model by default and opens all three screens by touch', async ({ page }) => {
+  test('phone starts directly with Light and opens all three screens by touch', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
     await expect(page.locator('#startup')).toHaveCount(0, { timeout: 45_000 });
@@ -1054,8 +1054,8 @@ test.describe('touch startup', () => {
     await expect(canvas).toHaveCSS('touch-action', 'pan-y');
     await canvas.evaluate((el) => { el.dataset.original = 'yes'; });
     const resources = await page.evaluate(() => performance.getEntriesByType('resource').map((r) => r.name));
-    expect(resources.some((url) => url.includes('/light-skin'))).toBe(false);
-    expect(resources.some((url) => url.includes('/vessels') && url.includes('.bin'))).toBe(true);
+    expect(resources.some((url) => url.includes('/light-skin'))).toBe(true);
+    expect(resources.some((url) => url.includes('/vessels') && url.includes('.bin'))).toBe(false);
     for (const name of ['CT scan', 'Radiation therapy', 'Explore anatomy']) {
       await page.getByRole('link', { name: new RegExp(name) }).tap();
       if (name === 'Explore anatomy') {
@@ -1071,4 +1071,28 @@ test.describe('touch startup', () => {
       await expect(page.locator('.home:not(.returning, .exploring) canvas')).toHaveAttribute('data-original', 'yes');
     }
   });
+});
+
+test.describe('quality selection', () => {
+  for (const profile of ['low memory', 'older CPU', 'iPad desktop mode', 'iPhone', 'data saver', 'interrupted startup']) {
+    test(`${profile} starts with Light before downloading the body`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.addInitScript((profile) => {
+        Object.defineProperties(navigator, {
+          deviceMemory: { value: profile === 'low memory' ? 4 : 8 },
+          hardwareConcurrency: { value: profile === 'older CPU' ? 4 : 12 },
+          maxTouchPoints: { value: profile === 'iPad desktop mode' ? 5 : 0 },
+          userAgent: { value: profile === 'iPhone' ? 'Mozilla/5.0 (iPhone)' : 'Mozilla/5.0 (Macintosh)' },
+          connection: { value: { saveData: profile === 'data saver' } },
+        });
+        if (profile === 'interrupted startup') sessionStorage.setItem('radiation-sim:full-model', 'starting');
+      }, profile);
+      const files: string[] = [];
+      page.on('request', (r) => files.push(r.url()));
+      await page.goto('/');
+      await expect(page.locator('#startup')).toHaveCount(0, { timeout: 45_000 });
+      expect(files.some((url) => url.includes('/light-skin'))).toBe(true);
+      expect(files.filter((url) => /\/(skin|vessels|torso-color)[.-]/.test(url))).toEqual([]);
+    });
+  }
 });
