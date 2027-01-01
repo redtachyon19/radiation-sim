@@ -7,9 +7,33 @@
     <meta name="description" content="A virtual CT scanner and a radiation therapy simulator that share one digital body, running live in your browser." />
     <title>Radiation Sim</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <style>
+      html { background: #171717; }
+      #root[inert] { visibility: hidden; }
+      #startup { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center;
+        background: #171717; color: #ededeb; font: 14px/1.5 system-ui, sans-serif; text-align: center; padding: 24px; }
+      #startup strong { font-size: 24px; letter-spacing: -.035em; font-weight: 550; }
+      #startup .meter { width: min(320px, 80vw); margin-top: 24px; }
+      #startup p { color: #b3b3ae; max-width: 32ch; margin: 18px 0 0; }
+      #startup output { display: block; margin-top: 10px; color: #53ddbd; font-variant-numeric: tabular-nums; }
+      #startup progress { display: block; width: 100%; height: 5px; border: 0; border-radius: 4px;
+        overflow: hidden; background: #383837; accent-color: #53ddbd; }
+      #startup progress::-webkit-progress-bar { background: #383837; }
+      #startup progress::-webkit-progress-value { background: #53ddbd; }
+      #startup button { margin-top: 20px; color: #53ddbd; }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="startup">
+      <strong>Radiation Sim</strong>
+      <div class="meter">
+        <progress aria-label="Model download" max="100" value="0"></progress>
+        <output aria-hidden="true">0%</output>
+      </div>
+      <p role="alert" hidden></p>
+      <button type="button" hidden>Try again</button>
+    </div>
+    <div id="root" inert></div>
     <script type="module" src="/src/app/main.tsx"></script>
   </body>
 </html>

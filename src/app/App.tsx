@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { revealApp } from './startup.ts';
 import { SharedBody } from '../body/SharedBody.tsx';
 import type { Flight } from '../body/Body.tsx';
 import type { CardLook } from '../body/BodyCard.tsx';
@@ -44,6 +45,7 @@ export function App() {
   const body = route.tab === 'home' || route.tab === 'body';
   const labTab = flight?.returning ?? (route.tab === 'ct' || route.tab === 'therapy' ? route.tab : null);
   const full = route.page !== 'methods';
+  useEffect(() => { if (!full) void revealApp(); }, [full]);
   useEffect(() => {
     if (route.tab === 'ct' || route.tab === 'therapy') void import('../body/Body.tsx');
     if (route.tab === 'home') void import('./Lab.tsx').then((m) => m.preloadLabs(sex, pelvis));

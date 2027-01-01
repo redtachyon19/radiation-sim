@@ -1,9 +1,11 @@
+import { createAssembly } from './assembly.ts';
+import { loadTexture } from './loadTexture.ts';
 import { TissueMaps, tissueColor, isBone, type BoneFinish } from './tissueMaps.ts';
 import { coronaryDistance, organSurface } from './organSurface.ts';
 import { studioLights } from './studio';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  ACESFilmicToneMapping, AmbientLight, BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  ACESFilmicToneMapping, AmbientLight, BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, Group, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   NoToneMapping, OrthographicCamera, PCFShadowMap, PMREMGenerator, PerspectiveCamera, Plane, Raycaster, SRGBColorSpace, Scene, SphereGeometry, Spherical, Vector2, Vector3, WebGLRenderer, type MeshPhysicalMaterial, type Texture,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -28,7 +30,10 @@ export type SkinStyle = 'solid' | 'half' | 'faint';
 export interface Flat { width: number; low: number; high: number; onClick: (y: number) => void }
 
 interface Stage {
-  sex: Sex; dock: (flat: Flat | undefined) => void; light: boolean; maps: TissueMaps; body: Group; extras: Group; draw: () => void; prepare: () => void; raise: (on: boolean) => void; shift: (inset: Inset) => void; renderer: WebGLRenderer; environment: () => Texture }
+  intro?: ReturnType<typeof createAssembly>;
+  cut: Plane;
+  setCover: (half: boolean, animate: boolean) => void;
+  sex: Sex; dock: (flat: Flat | undefined) => void; light: boolean; texture: typeof loadTexture; maps: TissueMaps; body: Group; extras: Group; draw: () => void; prepare: () => void; raise: (on: boolean) => void; shift: (inset: Inset) => void; renderer: WebGLRenderer; environment: () => Texture }
 
 const COVER: ReadonlySet<OrganId> = new Set(['skin', 'hair']);
 const GLOSS: Partial<Record<OrganId, number>> = { hair: 0.42, eyes: 0.2, skin: 0.62, muscle: 0.55, fat: 0.5 };
@@ -42,7 +47,7 @@ const RAISE_MS = 900;
 const GLIDE_MS = 900;
 export const FOV = 28;
 const GLIDE_TURN = 0.45;
-const LEFT_HALF = new Plane(new Vector3(1, 0, 0), 0);
+const FULL_COVER = 40; // Outside the model in centimetres.
 
 const geometry = (positions: Float32Array, indices: Uint16Array | Uint32Array) => {
   const g = new BufferGeometry();
@@ -59,7 +64,7 @@ function pieceMesh(piece: Piece, s: Stage, natural: boolean): Mesh {
     g.setAttribute('normal', new BufferAttribute(piece.normals, 3, true));
     g.setAttribute('uv', new BufferAttribute(piece.uv, 2));
     g.setIndex(new BufferAttribute(piece.indices, 1));
-    const mesh = new Mesh(g, texturedMaterial(s.sex, piece.texture, s.renderer, s.environment(), s.draw, s.light));
+    const mesh = new Mesh(g, texturedMaterial(s.sex, piece.texture, s.renderer, s.environment(), s.draw, s.light, s.texture));
     mesh.name = piece.organ;
     mesh.userData = { title: piece.title, painted: true, texture: piece.texture };
     if (isStrands(piece.texture)) {
@@ -74,7 +79,7 @@ function pieceMesh(piece: Piece, s: Stage, natural: boolean): Mesh {
   const g = geometry(piece.positions, piece.indices);
   if (piece.texture && piece.uv) {
     g.setAttribute('uv', new BufferAttribute(piece.uv, 2));
-    const mesh = new Mesh(g, texturedMaterial(s.sex, piece.texture, s.renderer, s.environment(), s.draw, s.light));
+    const mesh = new Mesh(g, texturedMaterial(s.sex, piece.texture, s.renderer, s.environment(), s.draw, s.light, s.texture));
     mesh.name = piece.organ;
     mesh.userData = { title: piece.title, painted: true, texture: piece.texture };
     return mesh;
@@ -105,11 +110,11 @@ function pieceMesh(piece: Piece, s: Stage, natural: boolean): Mesh {
   return mesh;
 }
 
-export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, selected = null, colors, extras = [], focus, skin: look, sweat = 'dry', preset = null, raised = false, inset = null, onPick, onReady, flat, shared = false }: {
+export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, selected = null, colors, extras = [], focus, skin: look, sweat = 'dry', preset = null, raised = false, inset = null, onPick, onReady, onFailure, flat, assembly, shared = false }: {
   sex: Sex; boneFinish?: BoneFinish; tumor?: TumorSite | null; visible: ReadonlySet<OrganId>; selected?: Picked | null; colors?: Partial<Record<OrganId, string>>;
   extras?: Extra[]; focus: [number, number, number, number]; sweat?: Sweat;
   skin?: SkinStyle;
-  preset?: number | null; onPick?: (p: Picked | null) => void; onReady?: () => void; raised?: boolean; inset?: Inset | null;
+  preset?: number | null; onPick?: (p: Picked | null) => void; onReady?: (begin?: () => void) => void; assembly?: (opacity: number) => void; onFailure?: (message: string) => void; raised?: boolean; inset?: Inset | null;
   flat?: Flat; shared?: boolean;
 }) {
   const skin = look ?? 'faint';
@@ -121,12 +126,13 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
   const click = useRef(flat?.onClick);
   click.current = flat?.onClick;
   const asked = useRef(new Set<LayerName>());
-  const pending = useRef(new Set<LayerName>());
+  const applied = useRef(0);
   const readyCallback = useRef(onReady);
   readyCallback.current = onReady;
   const [ready, setReady] = useState(0);
   const [presets, setPresets] = useState<Presets | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => { if (failed) onFailure?.(failed); }, [failed, onFailure]);
 
   useLayoutEffect(() => {
     const el = host.current!;
@@ -143,6 +149,7 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
     el.prepend(renderer.domElement);
     const scene = new Scene();
     const body = new Group();
+    const intro = assembly ? createAssembly(body, el, assembly) : undefined;
     const marks = new Group();
     for (const g of [body, marks]) { g.rotation.x = -Math.PI / 2; scene.add(g); }
     const extraMarks = new Group();
@@ -190,6 +197,35 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
     let busy = false;
     let again = false;
     let announced = false;
+    let textures = 0;
+    const texture: typeof loadTexture = (url, done, fallback) => {
+      textures++;
+      return loadTexture(url, () => {
+        textures--;
+        done();
+      }, () => {
+        if (stage.current?.renderer !== renderer) return;
+        if (shared && !announced) {
+          setFailed('A body texture could not load. Check your connection and try again.');
+          return;
+        }
+        textures--;
+        fallback?.();
+        draw();
+      });
+    };
+    // Keep the same clipping shader for skin and hair while the cut moves.
+    const cut = new Plane(new Vector3(1, 0, 0), skin === 'half' ? 0 : FULL_COVER);
+    let sweep: { from: number; to: number; start: number } | null = null;
+    const setCover = (half: boolean, animate: boolean) => {
+      const to = half ? 0 : FULL_COVER;
+      sweep = null;
+      if (cut.constant === to) return;
+      if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        sweep = { from: cut.constant, to, start: performance.now() };
+      } else cut.constant = to;
+      draw();
+    };
     let afterPaint: (() => void) | undefined;
     const paint = () => {
       id = 0;
@@ -203,11 +239,23 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
         height = el.clientHeight;
         renderer.setSize(width, height);
       }
+      const now = performance.now();
+      const animating = intro?.advance(now);
+      if (sweep) {
+        const k = MathUtils.smoothstep(now - sweep.start, 0, 420);
+        cut.constant = MathUtils.lerp(sweep.from, sweep.to, k);
+        if (k === 1) sweep = null;
+      }
       rig.rotation.y = controls.getAzimuthalAngle();
       renderer.render(scene, camera);
-      if (!announced && asked.current.size && !pending.current.size) {
+      if (animating || sweep) draw();
+      if (!announced && !busy && !textures && applied.current > 0 && applied.current === asked.current.size) {
         announced = true;
-        readyCallback.current?.();
+        readyCallback.current?.(intro && (() => {
+          if (stage.current?.intro !== intro) return;
+          intro.start();
+          draw();
+        }));
       }
       const notify = afterPaint;
       afterPaint = undefined;
@@ -224,6 +272,11 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
       };
       renderer.compileAsync(scene, camera).then(done, done);
     };
+    const skip = () => { if (intro?.finish()) draw(); };
+    if (intro) {
+      el.addEventListener('pointerdown', skip, true);
+      window.addEventListener('keydown', skip);
+    }
     controls.addEventListener('change', draw);
     let lift = 0;
     let rest: number | null = null;
@@ -266,7 +319,8 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
       // Traverse the same home-to-card camera path backwards on return.
       const returning = next.homeLeft !== undefined;
       const [from, above] = [next.homeLeft ?? left, returning ? 0 : down];
-      if (next.front) settle();
+      const initialCover = cut.constant;
+      if (next.front) { settle(); sweep = null; }
       const offset = new Vector3();
       const way = new Spherical();
       const moved = next.front || next.height !== spot[0] || next.distance !== spot[1];
@@ -277,6 +331,9 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
         const k = returning ? 1 - progress : progress;
         way.setFromVector3(offset.copy(camera.position).sub(controls.target));
         if (next.front) {
+          cut.constant = returning
+            ? FULL_COVER * MathUtils.smoothstep(progress, 0.4, 1)
+            : initialCover * (1 - progress);
           way.theta = around * (1 - k) + (returning ? cardAngle * k : 0);
           way.phi = tilt + (Math.PI / 2 - tilt) * k;
           controls.target.x = aside * (1 - k);
@@ -378,9 +435,11 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
       }
       return surroundings;
     };
-    const maps = new TissueMaps(draw);
-    stage.current = { sex, dock, light: !!flat && !shared, maps, body, extras: extraMarks, draw, prepare, raise, shift, renderer, environment };
+    const maps = new TissueMaps(draw, texture);
+    stage.current = { intro, cut, setCover, sex, dock, texture, light: !!flat && !shared, maps, body, extras: extraMarks, draw, prepare, raise, shift, renderer, environment };
     return () => {
+      el.removeEventListener('pointerdown', skip, true);
+      window.removeEventListener('keydown', skip);
       observer.disconnect(); cancelAnimationFrame(id); cancelAnimationFrame(lift); cancelAnimationFrame(gliding); controls.dispose();
       scene.traverse((o) => { if (o instanceof Mesh) {
         o.geometry.dispose();
@@ -392,7 +451,7 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
       maps.dispose();
       surroundings?.dispose();
       (rig.children[0] as DirectionalLight).dispose();
-      renderer.dispose(); renderer.domElement.remove(); stage.current = null; asked.current.clear(); pending.current.clear();
+      renderer.dispose(); renderer.domElement.remove(); stage.current = null; asked.current.clear(); applied.current = 0;
     };
   }, []);
 
@@ -404,13 +463,12 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
     for (const name of wanted) {
       if (asked.current.has(name)) continue;
       asked.current.add(name);
-      pending.current.add(name);
       loadLayer(sex, name, s.light).then((pieces) => {
         if (stage.current !== s) return;
-        pending.current.delete(name);
         pieces.forEach((piece, part) => {
           const own = sex === 'male' ? { ...piece, positions: piece.positions.slice(), normals: piece.normals && piece.normals.slice() } : piece;
           const mesh = pieceMesh(own, s, lit);
+          s.intro?.prepare(mesh, name);
           if (mesh.geometry.hasAttribute('gap')) {
             loadLayer(sex, 'vessels').then(vessels => {
               if (stage.current !== s) return;
@@ -423,7 +481,7 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
           s.body.add(mesh);
         });
         setReady((n) => n + 1);
-      }, () => { asked.current.delete(name); if (stage.current === s) setFailed('The body could not be loaded. Check your connection and reload the page.'); });
+      }).catch(() => { asked.current.delete(name); if (stage.current === s) setFailed('The body could not be loaded. Check your connection and reload the page.'); });
     }
   }, [visible]);
 
@@ -502,18 +560,22 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
         m.alphaTest = m.transparent ? 0 : m.userData.cut;
         const wisps = mesh.children[0] as Mesh;
         wisps.visible = !m.transparent;
-        (wisps.material as MeshStandardMaterial).clippingPlanes = cover && skin === 'half' ? [LEFT_HALF] : null;
+        (wisps.material as MeshStandardMaterial).clippingPlanes = cover && !faint ? [s.cut] : null;
       }
-      m.clippingPlanes = cover && skin === 'half' ? [LEFT_HALF] : null;
+      m.clippingPlanes = cover && !faint ? [s.cut] : null;
       m.emissive.set(chosen ? '#3a3020' : '#000000');
       setSweat(m as MeshPhysicalMaterial, sweat, s.draw);
       m.needsUpdate = true;
       mesh.renderOrder = faint ? 3 : m.transparent ? 2 : 1;
     }
+    applied.current = ready;
     s.prepare();
   }, [visible, selected, colors, skin, sweat, ready, boneFinish, tumor]);
 
   useLayoutEffect(() => { stage.current?.dock(flat); }, [!!flat]);
+  useLayoutEffect(() => {
+    stage.current?.setCover(skin === 'half', shared && !flat);
+  }, [skin, !!flat]);
 
   useLayoutEffect(() => {
     if (!inset) return;

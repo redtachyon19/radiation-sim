@@ -1,4 +1,5 @@
 import { DoubleSide, MeshPhysicalMaterial, RepeatWrapping, SRGBColorSpace, ShaderChunk, Vector2, type Texture, type WebGLRenderer } from 'three';
+import { SKIN } from '../model/textureNames.ts';
 import type { Sex } from '../model/anatomy.ts';
 import { loadTexture } from './loadTexture.ts';
 
@@ -7,7 +8,6 @@ const urlOf = (sex: Sex, name: string) => FILES[`../data/${sex}/textures/${name}
 
 const TONE = [0.77, 0.76, 0.76] as const;
 
-const SKIN = new Set(['head', 'torso', 'legs', 'arms', 'groin']);
 const HAIR = new Set(['hair', 'strands', 'brows', 'lashes']);
 export const isStrands = (texture: string | null) => !!texture && HAIR.has(texture);
 
@@ -47,11 +47,11 @@ export function setSweat(material: MeshPhysicalMaterial, sweat: Sweat, done: () 
   wet.amount.value = SWEAT[sweat];
 }
 
-export function texturedMaterial(sex: Sex, texture: string, renderer: WebGLRenderer, environment: Texture, done: () => void, light = false): MeshPhysicalMaterial {
+export function texturedMaterial(sex: Sex, texture: string, renderer: WebGLRenderer, environment: Texture, done: () => void, light = false, read = loadTexture): MeshPhysicalMaterial {
   const load = (kind: string, color = false) => {
     const url = urlOf(sex, `${light && kind !== 'sweat' ? 'light-' : ''}${texture}-${kind}`);
     if (!url) return null;
-    const map = loadTexture(url, done);
+    const map = read(url, done);
     map.wrapS = map.wrapT = RepeatWrapping;
     map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     if (color) map.colorSpace = SRGBColorSpace;

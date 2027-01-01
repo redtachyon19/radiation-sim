@@ -1,3 +1,4 @@
+import { startupAssets } from './scripts/body/startupAssets.ts';
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
@@ -41,9 +42,19 @@ const restingEditor: Plugin = {
   },
 };
 
+const sizes = JSON.stringify({ standard: startupAssets(), assembly: startupAssets(true) });
+
 export default defineConfig({
   base: './',
-  plugins: [react(), restingEditor],
+  plugins: [react(), restingEditor, {
+    name: 'model-sizes',
+    transformIndexHtml() {
+      return [{
+        tag: 'script', attrs: { type: 'application/json', id: 'model-sizes' },
+        children: sizes, injectTo: 'head',
+      }];
+    },
+  }],
   worker: { format: 'es' },
   build: { target: 'es2022', chunkSizeWarningLimit: 900 },
   test: { include: ['tests/**/*.test.ts'] },

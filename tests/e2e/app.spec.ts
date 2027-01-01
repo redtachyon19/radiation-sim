@@ -1,5 +1,7 @@
 import { expect, test as base, type Page } from '@playwright/test';
 
+import { startupAssets } from '../../scripts/body/startupAssets.ts';
+
 const test = base.extend<{ noErrors: void }>({
   noErrors: [async ({ page }, use) => {
     const errors: string[] = [];
@@ -16,10 +18,92 @@ const openParts = async (page: Page, ...systems: string[]) => {
 
 const card = (page: Page, name: string) => page.getByRole('navigation', { name: 'Simulations' }).getByRole('link', { name });
 
+test('startup hides the app until the last texture and both cards are ready', async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/torso-color*.webp*', async (route) => { await held; await route.continue(); });
+  const request = page.waitForRequest('**/torso-color*.webp*');
+  await page.goto('/');
+  await request;
+  await expect(page.locator('.home-stage .scene')).toHaveAttribute('data-layers', '4');
+  await expect(page.locator('#startup')).toBeVisible();
+  await expect(page.locator('.home')).toBeHidden();
+  await expect(page.locator('#root')).toHaveJSProperty('inert', true);
+  const sizes = startupAssets();
+  const total = Object.values(sizes).reduce((a, b) => a + b, 0);
+  const expected = Math.floor(100 * (total - sizes['female/textures/torso-color.webp']) / total);
+  const progress = page.getByRole('progressbar', { name: 'Model download' });
+  await expect(progress).toHaveJSProperty('value', expected);
+  await expect(page.locator('#startup output')).toHaveText(expected + '%');
+  const meter = await progress.elementHandle();
+  release();
+  await expect.poll(() => meter!.evaluate((bar) => (bar as HTMLProgressElement).value)).toBe(100);
+  await expect(page.locator('#startup')).toHaveCount(0, { timeout: 45_000 });
+  await expect(page.locator('.home-stage canvas')).toBeVisible();
+  await expect(page.locator('.simulations img')).toHaveCount(2);
+  expect(await page.locator('.simulations img').evaluateAll((images) => images.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
+});
+
+test('startup still opens without progress metadata', async ({ page }) => {
+  await page.route('/', async (route) => {
+    const response = await route.fetch();
+    const html = await response.text();
+    expect(html).toContain('id="model-sizes"');
+    await route.fulfill({ response, body: html.replace('id="model-sizes"', 'id="missing-sizes"') });
+  });
+  await page.goto('/');
+  await expect(page.locator('#startup')).toHaveCount(0, { timeout: 45_000 });
+  await expect(card(page, 'CT scan')).toBeVisible();
+  await expect(page.locator('.home-stage canvas')).toBeVisible();
+});
+
+test('startup offers a retry when a body texture cannot be decoded', async ({ page }) => {
+  await page.route('**/torso-color*.webp*', (route) => route.fulfill({ body: 'invalid', contentType: 'image/webp' }), { times: 1 });
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await expect(page.locator('.home')).toBeHidden();
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.locator('#startup')).toHaveCount(0, { timeout: 45_000 });
+  await expect(card(page, 'CT scan')).toBeVisible();
+});
+
+test('the opening assembly runs once and stays off on both trips home', async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      const home = document.querySelector('.home.assembling');
+      if (!home) return;
+      const cards = home.querySelector('.home-side')!;
+      const body = home.querySelector('.scene');
+      const opacity = body && Number(getComputedStyle(body).opacity);
+      const fade = Number(getComputedStyle(cards).opacity);
+      if (opacity && opacity < 1 && fade === 0) document.body.dataset.bones = 'yes';
+      if (opacity === 1 && fade > 0 && fade < 1) document.body.dataset.cards = 'yes';
+      if (document.body.dataset.finished) document.body.dataset.repeated = 'yes';
+    });
+    observer.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style'] });
+  });
+  await page.goto('/');
+  await expect(page.locator('body')).toHaveAttribute('data-bones', 'yes', { timeout: 45_000 });
+  await expect(page.locator('body')).toHaveAttribute('data-cards', 'yes', { timeout: 45_000 });
+  await expect(page.locator('.home.assembling')).toHaveCount(0);
+  await page.evaluate(() => { document.body.dataset.finished = 'yes'; });
+  for (const name of ['CT scan', 'Radiation therapy']) {
+    await card(page, name).click();
+    await expect(page.locator('.body-card .scene canvas')).toBeVisible();
+    await page.locator('.brand').click();
+    await expect(page.locator('.home:not(.returning) .scene canvas')).toBeVisible();
+    await expect(page.locator('body')).not.toHaveAttribute('data-repeated', 'yes');
+    await expect(page.locator('.home-stage')).toHaveAttribute('data-skin', 'solid');
+  }
+});
+
 test('the body is home, and both simulations open from its cards', async ({ page }) => {
   const patient = { timeout: 45_000 };
   await page.goto('/');
   await expect(page.locator('.home-stage .scene')).toHaveAttribute('data-layers', /[1-9]/, { timeout: 30_000 });
+  await expect(page.locator('.home.assembling')).toHaveCount(0);
   await card(page, 'CT scan').click(patient);
   await expect(page).toHaveURL(/#\/ct/);
   await expect(page.getByText('Scan complete')).toBeVisible({ timeout: 40_000 });
@@ -123,21 +207,25 @@ test('pointing at a card shows that simulation on the body', async ({ page }) =>
   await expect(stage).not.toHaveAttribute('data-preview', /./);
 });
 
-test('the home page introduces both simulations once, and a click ends it', async ({ page }) => {
+test('home stays fully covered until a simulation is highlighted', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/');
   const stage = page.locator('.home-stage');
-  await expect(stage).toHaveAttribute('data-preview', /ct|therapy/, { timeout: 45_000 });
-  await page.mouse.click(5, 5);
-  await expect(stage).not.toHaveAttribute('data-preview', /./);
-  await page.waitForTimeout(4500);
-  await expect(stage).not.toHaveAttribute('data-preview', /./);
+  await expect(page.locator('.home-stage .scene')).toHaveAttribute('data-layers', '5', { timeout: 45_000 });
+  await expect(card(page, 'CT scan')).toBeVisible({ timeout: 45_000 });
+  await expect(stage).toHaveAttribute('data-skin', 'solid');
+  for (const name of ['CT scan', 'Radiation therapy']) {
+    await card(page, name).hover();
+    await expect(stage).toHaveAttribute('data-skin', 'half');
+    await page.mouse.move(5, 5);
+    await expect(stage).toHaveAttribute('data-skin', 'solid');
+  }
 });
 
 test('only the woman has sweat modes, and only where her skin is solid', async ({ page }) => {
   await page.goto('/#/body');
-  await expect(page.getByRole('radio', { name: 'Half' })).toBeChecked();
-  await page.getByRole('radio', { name: 'Organs' }).check();
+  await expect(page.getByRole('radio', { name: 'Organs' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Show Skeletal system' })).toBeChecked();
   await expect(page.getByRole('radio', { name: 'Wet' })).toHaveCount(0);
   await page.getByRole('radio', { name: 'Skin' }).check({ timeout: 45_000 });
   await page.getByRole('radio', { name: 'Light sweat' }).check({ timeout: 45_000 });
@@ -165,8 +253,21 @@ test('Explore anatomy swaps the cards for a panel down the whole left side', asy
   await expect(cards).toBeVisible();
   await expect(panel).toBeHidden();
   await page.locator('.scene canvas').evaluate((c) => { c.dataset.same = 'yes'; });
-  await page.getByRole('link', { name: 'Explore anatomy' }).click(patient);
+  const explore = page.getByRole('link', { name: 'Explore anatomy' });
+  const stage = page.locator('.home-stage');
+  const skeleton = panel.getByRole('checkbox', { name: 'Show Skeletal system' });
+  await explore.hover(patient);
+  await expect(stage).toHaveAttribute('data-preview', 'anatomy');
+  await expect(stage).toHaveAttribute('data-skin', 'faint');
+  await page.mouse.move(5, 5);
+  await expect(stage).toHaveAttribute('data-skin', 'solid');
+  await explore.click(patient);
   await expect(cards).toBeHidden();
+  await expect(stage).toHaveAttribute('data-skin', 'faint');
+  await expect(panel.getByRole('radio', { name: 'Organs' })).toBeChecked();
+  await expect(skeleton).toBeChecked();
+  await skeleton.uncheck();
+  await expect(skeleton).not.toBeChecked();
   const box = (await panel.boundingBox())!;
   const main = (await page.locator('main').boundingBox())!;
   expect([box.x, box.y]).toEqual([main.x, main.y]);
@@ -176,10 +277,14 @@ test('Explore anatomy swaps the cards for a panel down the whole left side', asy
   await page.goBack();
   await expect(cards).toBeVisible();
   await expect(panel).toBeHidden();
+  await expect(stage).toHaveAttribute('data-skin', 'solid');
+  await explore.click(patient);
+  await expect(skeleton).toBeChecked();
   await page.goto('/#/ct');
   expect((await page.locator('.body-rest .segmented').boundingBox())!.x).toBeCloseTo(sex.x, 0);
   await page.getByRole('link', { name: 'Explore anatomy' }).click(patient);
-  await expect(panel.getByRole('radio', { name: 'Organs' })).toBeVisible();
+  await expect(panel.getByRole('radio', { name: 'Organs' })).toBeChecked();
+  await expect(skeleton).toBeChecked();
 });
 
 test('the line on the body card sets where to scan, in all three views', async ({ page }) => {

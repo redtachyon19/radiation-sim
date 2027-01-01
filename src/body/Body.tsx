@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { starting } from '../app/startup.ts';
 import { Segmented } from '../shared/controls.tsx';
 import ctImage from './images/ct.jpg';
 import therapyImage from './images/therapy.jpg';
@@ -35,34 +36,39 @@ const SIMULATIONS = [
   { id: 'therapy', href: '#/therapy', image: therapyImage, name: 'Radiation therapy', about: 'Aim photon or proton beams at a tumor and see where the dose lands. Turn the beams, set the total dose, and check that the organs around it stay under their limits.' },
 ] as const;
 
-const INTRO: readonly (readonly [number, Preview])[] = [[900, 'ct'], [3600, 'therapy'], [6600, null]];
-let introduced = false;
+const ANATOMY = new Set([...VIEWS.organs.show, ...inGroup('skeleton')]);
+const HOME = new Set(VIEWS.half.show);
+const ASSEMBLY = new Set<OrganId>([...HOME, 'muscle']);
 
 export interface Flight { returning: 'ct' | 'therapy' | null; to: (Spot & { fade: (progress: number) => void }) | null }
 const PATIENCE_MS = 8000;
 
 export default function Body({ flight, onLanded, exploring, sex, onSex, z, pelvis, onPelvis }: { flight: Flight | null; onLanded: () => void; exploring: boolean; sex: Sex; onSex: (sex: Sex) => void; z: number } & PelvisSelection) {
-  const [view, setView] = useState<View>('half');
-  const [visible, setVisible] = useState<ReadonlySet<OrganId>>(() => new Set(VIEWS.half.show));
+  const [view, setView] = useState<View>('organs');
+  const [visible, setVisible] = useState<ReadonlySet<OrganId>>(ANATOMY);
   const [selected, setSelected] = useState<Picked | null>(null);
   const [sweat, setSweat] = useState<Sweat>('dry');
-  const [preview, setPreview] = useState<Preview>(null);
-  const [loaded, setLoaded] = useState(false);
+  const [preview, setPreview] = useState<Preview | 'anatomy'>(null);
+  const previewEvents = (id: NonNullable<typeof preview>) => ({
+    onPointerEnter: (e: React.PointerEvent) => { if (e.pointerType === 'mouse') setPreview(id); },
+    onPointerLeave: () => setPreview(null),
+    onFocus: (e: React.FocusEvent) => { if (e.currentTarget.matches(':focus-visible')) setPreview(id); },
+    onBlur: () => setPreview(null),
+  });
+  useLayoutEffect(() => {
+    setPreview(null);
+    setSelected(null);
+    setView('organs');
+    setVisible(ANATOMY);
+  }, [exploring]);
+  const [assembling, setAssembling] = useState(() => starting() && !exploring && !flight && !still());
+  const assembly = assembling ? (opacity: number) => {
+    cards.current?.style.setProperty('--assembly', String(opacity));
+    if (opacity === 1) setAssembling(false);
+  } : undefined;
   const preset = usePreset(pelvis, onPelvis);
   const systems = useMemo(() => systemsOf(sex), [sex]);
   const toggle = (ids: readonly OrganId[], on: boolean) => setVisible((s) => { const n = new Set(s); ids.forEach((i) => (on ? n.add(i) : n.delete(i))); return n; });
-  useEffect(() => {
-    if (flight?.returning) introduced = true;
-    if (!loaded || exploring || introduced || still()) return;
-    const timers = INTRO.map(([ms, next]) => setTimeout(() => { introduced = true; setPreview(next); }, ms));
-    const end = () => { timers.forEach(clearTimeout); removeEventListener('pointerdown', stop, true); removeEventListener('keydown', stop, true); removeEventListener('pointerover', enter, true); };
-    const stop = () => { introduced = true; end(); setPreview(null); };
-    const enter = (e: PointerEvent) => { if ((e.target as Element).closest?.('.simulations a')) { introduced = true; end(); } };
-    addEventListener('pointerdown', stop, true);
-    addEventListener('keydown', stop, true);
-    addEventListener('pointerover', enter, true);
-    return end;
-  }, [loaded, exploring]);
   const cards = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const view3d = useRef<HTMLDivElement>(null);
@@ -106,27 +112,30 @@ export default function Body({ flight, onLanded, exploring, sex, onSex, z, pelvi
     const timer = setTimeout(onLanded, PATIENCE_MS);
     return () => clearTimeout(timer);
   }, [leaving, spot]);
-  const demo = exploring || leaving ? null : preview;
+  const demo = exploring || leaving || assembling ? null : preview;
+  const anatomy = demo === 'anatomy';
+  const skin = exploring ? VIEWS[view].skin : anatomy ? VIEWS.organs.skin : demo || leaving ? 'half' : 'solid';
+  const layers = exploring ? visible : anatomy ? ANATOMY : assembling ? ASSEMBLY : HOME;
   const organ = selected && ORGANS[selected.organ];
 
   return (
-    <div className={`home ${exploring ? 'exploring' : ''} ${returning ? 'returning' : leaving ? 'leaving' : ''}`}>
-      <div ref={view3d} className="home-stage" data-preview={demo ?? undefined}>
-        <HomeScene inset={inset} preview={demo} z={z} onReady={() => setLoaded(true)} sweat={sweat} sex={sex} visible={visible} selected={selected} skin={VIEWS[view].skin} preset={sex === 'male' ? preset.at : null} focus={FOCUS[sex]} onPick={setSelected} />
+    <div className={`home ${assembling ? 'assembling' : ''} ${exploring ? 'exploring' : ''} ${returning ? 'returning' : leaving ? 'leaving' : ''}`}>
+      <div ref={view3d} className="home-stage" data-preview={demo ?? undefined} data-skin={skin}>
+        <HomeScene assembly={assembly} inset={inset} preview={demo === 'anatomy' ? null : demo} z={z} sweat={sweat} sex={sex} visible={layers} selected={anatomy ? null : selected} skin={skin} preset={sex === 'male' ? preset.at : null} focus={FOCUS[sex]} onPick={setSelected} />
         <div className="picked" aria-live="polite">
           {organ ? <><h2>{selected.organ === 'skin' ? organ.name : selected.title || organ.name}</h2><p>{organ.note}</p></> : <p>Drag to turn. Click any part to read about it.</p>}
         </div>
       </div>
-      <div ref={cards} inert={returning} className="home-side">
+      <div ref={cards} inert={returning || assembling} className="home-side">
         <nav className="simulations" aria-label="Simulations">
           {SIMULATIONS.map(({ id, href, image, name, about }, i) => (
-            <a key={id} href={href} className={preview === id ? 'on' : ''} onPointerEnter={(e) => { if (e.pointerType === 'mouse') setPreview(id); }} onPointerLeave={() => setPreview(null)} onFocus={() => setPreview(id)} onBlur={() => setPreview(null)}>
+            <a key={id} href={href} className={preview === id ? 'on' : ''} {...previewEvents(id)}>
               <img src={image} alt="" />
               <div><h2><b>{i + 1}</b> {name}</h2><p>{about}</p></div>
             </a>
           ))}
         </nav>
-        <a className="explore" href="#/body">Explore anatomy</a>
+        <a className="explore" href="#/body" {...previewEvents('anatomy')}>Explore anatomy</a>
       </div>
       <aside ref={panel} className="chooser" aria-label="Body">
         <Segmented<Sex> label="Digital body" value={sex} options={SEXES} onChange={onSex} />

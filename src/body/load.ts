@@ -1,3 +1,4 @@
+import { download } from './download.ts';
 import femaleFat from './data/female/fat.bin?url';
 import femaleMuscles from './data/female/muscles.bin?url';
 import femaleOrgans from './data/female/organs.bin?url';
@@ -36,7 +37,7 @@ const LIGHT: Record<Sex, Record<LayerName, string>> = {
 };
 
 async function unpack(url: string): Promise<ArrayBuffer> {
-  const reply = await fetch(url);
+  const reply = await download(url);
   if (!reply.ok || !reply.body) throw new Error(`Could not load ${url}`);
   return new Response(reply.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }

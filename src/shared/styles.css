@@ -405,6 +405,9 @@ progress::-moz-progress-bar { background: var(--accent); }
 .home:is(.leaving, .returning) { position: absolute; inset: 0 0 auto; height: max(584px, 100vh - var(--top)); z-index: 5; pointer-events: none; }
 .leaving .home-side > * { pointer-events: none; }
 .home:is(.leaving, .returning) .picked { visibility: hidden; }
+.assembling .home-side { opacity: var(--assembly, 0); }
+.assembling .picked { visibility: hidden; }
+.assembling .scene { opacity: var(--bones, 0); }
 .returning .home-side { opacity: clamp(0, 2 * var(--return, 0) - 1, 1); }
 .departing { opacity: var(--glide, 1); }
 .arriving { opacity: var(--glide, 0); }

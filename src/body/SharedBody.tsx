@@ -1,4 +1,5 @@
 import { createContext, lazy, Suspense, useContext, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { revealApp, startupFailed } from '../app/startup.ts';
 import { createPortal } from 'react-dom';
 import type { Sex } from './model/anatomy.ts';
 
@@ -18,7 +19,8 @@ export function SharedBody({ children }: { children: ReactNode }) {
     <Container.Provider value={container}>
       <Show.Provider value={show}>{children}</Show.Provider>
       {props && createPortal(
-        <Suspense fallback={null}><BodyScene key={props.sex} {...props} shared /></Suspense>, container
+        <Suspense fallback={null}><BodyScene key={props.sex} {...props} shared
+          onReady={(begin) => { void revealApp(begin); props.onReady?.(); }} onFailure={startupFailed} /></Suspense>, container
       )}
     </Container.Provider>
   );
