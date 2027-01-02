@@ -92,6 +92,7 @@ test('the opening assembly runs once and stays off on both trips home', async ({
   await expect(page.locator('body')).toHaveAttribute('data-cards', 'yes', { timeout: 45_000 });
   await expect(page.locator('.home.assembling')).toHaveCount(0);
   await expect(page.locator('body')).not.toHaveAttribute('data-mismatch', 'yes');
+  await expect(page.locator('header.top')).toHaveCount(0);
   await page.evaluate(() => { document.body.dataset.finished = 'yes'; });
   for (const name of ['CT scan', 'Radiation therapy']) {
     await card(page, name).click();

@@ -361,7 +361,8 @@ progress::-moz-progress-bar { background: var(--accent); }
 @media (prefers-reduced-motion: no-preference) { .popup { animation: appear .18s ease-out; } button, .segmented span { transition: background .12s, border-color .12s; } }
 
 .top-home { border-color: transparent; }
-.app:has(.model-detail) .top { position: static; background: transparent; }
+.app-full .skip + main { height: max(584px, 100vh); }
+.home:not(.exploring) .home-stage { --headroom: var(--top); }
 .home { --step: clamp(16px, 2.4vw, 40px); position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .home-side, .chooser { position: absolute; z-index: 1; inset: 0 auto 0 0; }
 .home-side { width: clamp(510px, 44vw, 720px); pointer-events: none; display: grid; align-content: center; gap: 18px; min-height: 0; padding: 16px 0 24px 20px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
@@ -389,7 +390,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 /* Above this breakpoint both home children are absolute, so main must
    keep its viewport height until the cards enter normal flow. */
 @media (max-width: 1000px) {
-  .app-full main { height: auto; }
+  .app-full main, .app-full .skip + main { height: auto; }
   .home { --step: 0px; overflow: visible; }
   .home-side, .chooser { position: static; width: auto; }
   .exploring .home-side, .home:not(.exploring) .chooser { display: none; }
@@ -412,7 +413,7 @@ progress::-moz-progress-bar { background: var(--accent); }
   .chooser { transition: opacity .45s .3s, transform .65s .3s cubic-bezier(.2, .7, .2, 1), visibility 0s; }
   .home:not(.exploring) .chooser { transition: opacity .25s, transform .4s ease-in, visibility 0s .4s; }
 }
-.home.leaving, .home.returning:has(+ .lab) { position: absolute; inset: 0 0 auto; height: max(584px, 100vh - var(--top)); z-index: 5; pointer-events: none; }
+.home.leaving, .home.returning:has(+ .lab) { position: absolute; inset: calc(-1 * var(--top)) 0 auto; height: max(584px, 100vh); z-index: 5; pointer-events: none; }
 .leaving .home-side > * { pointer-events: none; }
 .home.leaving .picked, .home-stage[data-preview="therapy"] .picked { visibility: hidden; }
 .app:has(.assembling) .model-detail { pointer-events: none; }

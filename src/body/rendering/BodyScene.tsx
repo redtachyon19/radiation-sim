@@ -395,8 +395,11 @@ export function BodyScene({ sex, boneFinish = 'bone', tumor = null, visible, sel
     const frame = () => {
       if (!(camera instanceof PerspectiveCamera)) return;
       const [w, h] = [el.clientWidth, Math.max(1, el.clientHeight)];
+      // Extend the original view upward into the space freed by the home header.
+      const extra = parseFloat(getComputedStyle(el).getPropertyValue('--headroom')) || 0;
       camera.aspect = w / h;
-      if (left) camera.setViewOffset(w, h, -left / 2, 0, w, h); else camera.clearViewOffset();
+      if (left || extra) camera.setViewOffset(w, h - extra, -left / 2, -extra, w, h);
+      else camera.clearViewOffset();
       camera.updateProjectionMatrix();
     };
     const shift = (next: Inset) => {

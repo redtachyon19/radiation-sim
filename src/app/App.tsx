@@ -56,19 +56,21 @@ export function App() {
   return (
     <div className={`app ${full ? 'app-full' : ''}`}>
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
-      <header className={`top ${body || exiting ? 'top-home' : ''}`}>
-        <a className="brand" href="#/">
-          <svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4">
-            <circle cx="16" cy="16" r="12.5" /><ellipse cx="16" cy="16" rx="7" ry="4.6" /><path d="M16 3.5v7.9" strokeLinecap="round" />
-          </svg>
-          <span>Radiation Sim</span>
-        </a>
-        {tab && tab.pages.length > 0 && (
-          <nav inert={exiting || !!departing} className={`pages top-right ${departing ? 'departing' : ''}`} aria-label={`${tab.name} pages`}>
-            {tab.pages.map(([id, label]) => <a key={id} href={`#/${tab.id}/${id}`} aria-current={route.page === id ? 'page' : undefined}>{label}</a>)}
-          </nav>
-        )}
-      </header>
+      {(route.tab !== 'home' || departing) && (
+        <header className={`top ${body || exiting ? 'top-home' : ''}`}>
+          <a className="brand" href="#/">
+            <svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4">
+              <circle cx="16" cy="16" r="12.5" /><ellipse cx="16" cy="16" rx="7" ry="4.6" /><path d="M16 3.5v7.9" strokeLinecap="round" />
+            </svg>
+            <span>Radiation Sim</span>
+          </a>
+          {tab && tab.pages.length > 0 && (
+            <nav inert={exiting || !!departing} className={`pages top-right ${departing ? 'departing' : ''}`} aria-label={`${tab.name} pages`}>
+              {tab.pages.map(([id, label]) => <a key={id} href={`#/${tab.id}/${id}`} aria-current={route.page === id ? 'page' : undefined}>{label}</a>)}
+            </nav>
+          )}
+        </header>
+      )}
       <main id="main" tabIndex={-1}>
         <SharedBody>
           <Suspense fallback={<p className="loading">Loading…</p>}>

@@ -25,7 +25,6 @@ const VIEWS: Record<View, { name: string; skin: SkinStyle }> = {
   transparent: { name: 'Transparent', skin: 'faint' },
 };
 
-const HOME_FOCUS: typeof FOCUS = { female: [0, 0, 125, 262], male: FOCUS.male };
 const WHOLE: typeof FOCUS = { female: [0, 0, 88, 400], male: FOCUS.male };
 
 const SIMULATIONS = [
@@ -86,7 +85,7 @@ export default function Body({ labFading, flight, onLanded, exploring, sex, onSe
     if (exiting) return;
     const place = (glide: boolean) => {
       const side = (exploring ? panel : cards).current!;
-      const [, , height, distance] = (exploring ? WHOLE : HOME_FOCUS)[sex];
+      const [, , height, distance] = (exploring ? WHOLE : FOCUS)[sex];
       setInset({ left: getComputedStyle(side).position === 'absolute' ? side.offsetWidth : 0, height, distance, glide });
     };
     // Only a change between home and anatomy should move the camera.
@@ -114,7 +113,7 @@ export default function Body({ labFading, flight, onLanded, exploring, sex, onSe
   return (
     <div className={`home ${assembling ? 'assembling' : ''} ${exploring ? 'exploring' : ''} ${flight ?? ''}`}>
       <div ref={view3d} className="home-stage" data-preview={demo ?? undefined} data-skin={skin}>
-        <HomeScene exploring={exploring} paused={exiting} anatomyPreview={anatomy} assembly={assembly} inset={inset} preview={anatomy ? null : demo} z={z} sweat={sweat} sex={sex} visible={layers} selected={anatomy ? null : selected} skin={skin} preset={sex === 'male' ? preset.at : null} focus={HOME_FOCUS[sex]} onPick={setSelected} />
+        <HomeScene exploring={exploring} paused={exiting} anatomyPreview={anatomy} assembly={assembly} inset={inset} preview={anatomy ? null : demo} z={z} sweat={sweat} sex={sex} visible={layers} selected={anatomy ? null : selected} skin={skin} preset={sex === 'male' ? preset.at : null} focus={FOCUS[sex]} onPick={setSelected} />
         <div className="picked" aria-live="polite">
           {organ ? <><h2>{selected.organ === 'skin' ? organ.name : selected.title || organ.name}</h2><p>{organ.note}</p></> : <p>Drag to turn. Click any part to read about it.</p>}
         </div>
