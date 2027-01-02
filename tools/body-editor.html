@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Body Editor · Panam</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#11171b;color:#f2f5f5;font:14px/1.4 system-ui;display:grid;grid-template-columns:360px 1fr;height:100dvh;overflow:hidden}
+aside{display:flex;flex-direction:column;min-height:0;border-right:1px solid #303b40}header,footer{padding:20px}header{padding-bottom:12px}small{color:#89d5c4;letter-spacing:.16em;font-size:11px;font-weight:650}h1{font-size:25px;letter-spacing:-.03em;margin:3px 0 12px}p{margin:0;color:#abb9c0;font-size:13px}
+button,input{font:inherit;accent-color:#86deca}button{color:inherit;background:#222e35;border:1px solid #39464c;border-radius:7px;padding:8px 12px;cursor:pointer}button:hover,button[aria-pressed=true]{border-color:#79cbb8;color:#9ce8d7}button:disabled{opacity:.5;cursor:wait}button:focus-visible{outline:2px solid #8fdfcd}
+nav{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:0 20px 14px;border-bottom:1px solid #303b40}nav button[aria-pressed=true]{background:#203e3c}
+#sliders p{padding:10px 0 2px;font-size:12px}#sliders{flex:1;overflow:auto;min-height:0;padding:4px 20px 16px;scrollbar-width:thin}label{display:grid;grid-template-columns:1fr auto;gap:5px;padding:12px 0 8px;border-bottom:1px solid #253037}output{color:#a5ebdb;font-variant-numeric:tabular-nums}input{grid-column:1/-1;width:100%;margin:3px 0;cursor:pointer}
+footer{border-top:1px solid #303b40;display:grid;grid-template-columns:1fr 1fr;gap:8px}#save,#status{grid-column:1/-1}#save{background:#90e2ce;color:#0b2521;font-weight:650;padding:11px}#status{min-height:19px;text-align:center}
+main{position:relative;min-width:0;min-height:0;background:radial-gradient(ellipse at 50% 42%,#46535c,#192127 75%)}canvas{display:block;width:100%;height:100%;touch-action:none}.bar{position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:5px;white-space:nowrap;top:14px}.bar button{background:#152026e8;font-size:13px}#compare{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);white-space:nowrap}
+@media(max-width:760px){body{grid-template:46dvh 54dvh/100%}main{grid-row:1}header,footer{padding:8px 12px}header small,header p{display:none}h1{margin:0;font-size:18px}nav{grid-template-columns:repeat(3,1fr);padding:0 8px 6px;gap:3px}nav button{flex:1 1 auto;padding:6px 2px;font-size:11px}footer{grid-template-columns:1fr 1fr 1.3fr;gap:4px}#save{grid-column:auto}footer button,#save{padding:7px 2px;font-size:12px}.bar{top:6px}#compare{bottom:6px}.bar button,#compare{padding:4px 8px}}
+nav{grid-template-columns:minmax(0,1fr) auto;gap:8px}
+#search,#group{background:#192329;border:1px solid #39464c;color:#edf4f4;border-radius:7px;padding:9px 10px;font:inherit;min-width:0;margin:0;cursor:pointer}
+#search{cursor:text}#search::placeholder{color:#a8b9c2}
+#group:focus-visible,#search:focus-visible{outline:2px solid #8fdfcd}
+#sliders h2{font-size:12px;color:#9de4d4;letter-spacing:.04em;margin:15px 0 0}
+#sliders label{grid-template-columns:minmax(0,1fr) auto auto;align-items:center;overflow-wrap:anywhere}
+#sliders button{padding:1px 6px;color:#c6d5db;font-size:13px}
+#sliders input{grid-column:1/-1}
+@media(max-width:760px){nav{grid-template-columns:minmax(0,1fr) auto;gap:5px}#group,#search{padding:6px;font-size:13px}#active{padding:6px 12px}}
+</style>
+<aside><header><small>PANAM &nbsp; / &nbsp; BODY EDITOR</small><h1>Body shape</h1><p>Blend the controls, then save to the simulator. Drag to orbit and scroll to zoom.</p></header>
+<nav aria-label="Shape controls">
+<input id="search" type="search" placeholder="Search all sliders" aria-label="Search all sliders" autocomplete="off">
+<select id="group" aria-label="Body region"></select><button id="active" aria-pressed="false">Active</button>
+</nav><div id="sliders"></div>
+<footer><button id="reset" disabled>Reset all</button><button id="restore" disabled>Restore saved</button><button id="save" disabled>Save preset</button><p id="status" role="status">Loading model…</p></footer></aside>
+<main><div class="bar"><button data-view="0">Front</button><button data-view="90">Side</button><button data-view="180">Back</button><button id="fit">Fit</button></div><button id="compare" aria-pressed="false">Compare original</button></main>
+<script type="module" src="/scripts/body/body-editor.js"></script></html>

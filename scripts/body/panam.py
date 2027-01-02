@@ -109,10 +109,7 @@ def textures(out):
         strands.save(out / f'{part}-color.webp', quality=90, exact=True)
 
 
-def save():
-    from export import OUT
-    model = load()
-    parts, _ = placed(model)
+def skin_pieces(model, parts):
     names = model['body_materials'].tolist()
     pieces = []
 
@@ -146,6 +143,14 @@ def save():
             rows = np.isin(model[f'{key}_material'], [i for i, t in enumerate(looks_like) if t == texture])
             add('hair', title, texture, points, *triangles(model[f'{key}_quads'][rows], corners[rows]), soft)
 
+    return pieces
+
+
+def save():
+    from export import OUT
+    model = load()
+    parts, _ = placed(model)
+    pieces = skin_pieces(model, parts)
     header = write(OUT / 'skin.bin', pieces)
     textures(OUT / 'textures')
     for h in header:

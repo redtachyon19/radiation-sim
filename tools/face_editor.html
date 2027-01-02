@@ -12,7 +12,9 @@ canvas{display:block;touch-action:none}footer,#view{position:absolute;left:50%;t
 @media(max-width:800px){#view button,#view select,nav button{padding:6px 4px;font-size:11px}#search{margin:5px 0;padding:5px}body{grid-template:48dvh 52dvh/100%}main{grid-row:1}aside{padding-top:10px}p{font-size:12px;margin:5px}footer{bottom:6px}#view{top:6px}}
 </style>
 <aside><header><h1>Face Editor</h1><button id="reset">Reset all</button></header>
-<p>Click a name to solo it. Drag sliders to blend. Drag the face to orbit. Scroll to zoom. Changes stay in this tab.</p>
+<p>Click a name to solo it. Drag sliders to blend. Drag the face to orbit. Scroll to zoom. Save applies the face mesh only.</p>
+<div class="row"><button id="saveFace" disabled>Save preset</button><button id="restoreFace" disabled>Restore preset</button></div>
+<small id="faceStatus" role="status"></small>
 <nav></nav><input id="search" type="search" placeholder="Search all shapes" aria-label="Search all shapes">
 <div id="list">Loading face…</div></aside>
 <main><div id="view"><button id="front">Front</button><button id="angle">¾ view</button><button id="profile">Profile</button><button id="hair" aria-pressed="true">Hair</button><select id="sweat" aria-label="Skin finish"><option value="dry">Dry</option><option value="light">Light sweat</option><option value="wet">Wet</option></select></div>
