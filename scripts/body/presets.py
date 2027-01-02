@@ -2,6 +2,8 @@ import gzip
 import json
 import os
 import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 os.environ.setdefault('SEX', 'male')
 
@@ -37,11 +39,12 @@ def between(a, b, t):
     return {k: mix(a[k], b[k]) for k in a}
 
 
-def work_out():
+def work_out(presets=None, output=OUT):
     from jason import SKIN, is_
     from pelvic_vessels import MOVING, STATIC, anchor_motion, jobs
     from mesh import finer, normals_of
-    presets = json.loads(PRESETS.read_text())
+    if presets is None:
+        presets = json.loads(PRESETS.read_text())
     built = json.loads(resting.BUILT.read_text())
     model = dict(np.load(ROOT / '.cache/Jason/jason.npz'))
     points, line, share = model['body_points'].astype(float), resting.straight(model), resting.shares(model)
@@ -133,7 +136,7 @@ def work_out():
             used = np.flatnonzero(np.linalg.norm(change, axis=2).max(0) > 0.02)
             if len(used):
                 out.append((name, number, used, change[:, used], None))
-    out.append(shaft_veins.append(OUT, *shaft, trunks[shaft_veins.SOURCE]))
+    out.append(shaft_veins.append(output, *shaft, trunks[shaft_veins.SOURCE]))
     scale = max(np.abs(c).max(initial=0) for *_, c, _ in out) / 32767 or 1
     header, blobs = [], []
     for name, number, used, change, tilt in out:
@@ -141,23 +144,64 @@ def work_out():
         blobs += [used.astype('<u2').tobytes(), np.round(change / scale).astype('<i2').tobytes()] + ([np.round(tilt * 32767).astype('<i2').tobytes()] if tilt is not None else [])
     meta = json.dumps(dict(steps=STEPS, scale=float(scale), scanned=built == presets['flaccid'], parts=header)).encode()
     meta += b' ' * (-(len(meta) + 4) % 4)
-    (OUT / 'presets.bin').write_bytes(gzip.compress(b''.join([len(meta).to_bytes(4, 'little'), meta, *blobs]), 9, mtime=0))
-    print('presets', header, (OUT / 'presets.bin').stat().st_size // 1024, 'KB')
+    (output / 'presets.bin').write_bytes(gzip.compress(b''.join([len(meta).to_bytes(4, 'little'), meta, *blobs]), 9, mtime=0))
+    print('presets', header, (output / 'presets.bin').stat().st_size // 1024, 'KB')
+
+
+def save_preset(which, new):
+    if which not in ('flaccid', 'erect'):
+        raise ValueError('Unknown pelvic state')
+    old = PRESETS.read_bytes()
+    presets = json.loads(old)
+    shape = {key: new[key] for key in presets[which]}
+    for key, value in shape.items():
+        expected = presets[which][key]
+        if isinstance(expected, list):
+            if not isinstance(value, list) or len(value) != len(expected):
+                raise ValueError('Invalid shape')
+        else:
+            value = [value]
+        if not all(type(x) in (int, float) and np.isfinite(x) for x in value):
+            raise ValueError('Invalid shape')
+    resting.check(shape)
+    presets[which] = shape
+    # Build off to the side so an invalid shape cannot leave a partial save.
+    files = [OUT / 'presets.bin', OUT / 'vessels.bin']
+    before = {path: path.read_bytes() for path in [PRESETS, *files]}
+    with TemporaryDirectory(dir=ROOT / '.cache') as directory:
+        stage = Path(directory)
+        (stage / 'vessels.bin').write_bytes(before[files[1]])
+        work_out(presets, stage)
+        changes = {PRESETS: (json.dumps(presets, indent=1) + '\n').encode()}
+        for path in files:
+            data = (stage / path.name).read_bytes()
+            if data == before[path]:
+                continue
+            changes[path] = data
+            # Update only the matching male assets in the local production preview.
+            for asset in (ROOT / 'dist/assets').glob(path.stem + '-*.bin'):
+                if asset.read_bytes() == before[path]:
+                    before[asset] = before[path]
+                    changes[asset] = data
+        if PRESETS.read_bytes() != old or any(path.read_bytes() != data for path, data in before.items()):
+            raise RuntimeError('Mesh files changed during save. Try again.')
+        written = []
+        try:
+            for path, data in changes.items():
+                if data == before[path]:
+                    continue
+                temp = stage / 'next'
+                temp.write_bytes(data)
+                os.replace(temp, path)
+                written.append(path)
+        except BaseException:
+            for path in reversed(written):
+                path.write_bytes(before[path])
+            raise
 
 
 if __name__ == '__main__':
     if sys.argv[1:2] == ['save']:
-        old, which, new = PRESETS.read_text(), sys.argv[2], json.load(sys.stdin)
-        presets = json.loads(old)
-        if which not in ('flaccid', 'erect'):
-            raise ValueError('Unknown pelvic state')
-        presets[which] = {k: new[k] for k in presets['flaccid']}
-        resting.check(presets[which])
-        PRESETS.write_text(json.dumps(presets, indent=1) + '\n')
-        try:
-            work_out()
-        except BaseException:
-            PRESETS.write_text(old)
-            raise
+        save_preset(sys.argv[2], json.load(sys.stdin))
     else:
         work_out()

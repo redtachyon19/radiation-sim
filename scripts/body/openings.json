@@ -7,7 +7,7 @@
  },
  "values": {
   "vagina": { "open": 100, "across": 6.5, "long": 16, "depth": 40, "move": 0 },
-  "urethra": { "across": 3, "long": 3, "depth": 30, "move": -2 },
+  "urethra": { "across": 1, "long": 1, "depth": 30, "move": 0 },
   "rectum": { "open": 100, "across": 6, "long": 8, "depth": 30, "move": 2.5 }
  }
 }

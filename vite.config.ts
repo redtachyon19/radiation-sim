@@ -48,15 +48,23 @@ const restingEditor: Plugin = {
         });
       });
     });
+    let savingMale = false;
     server.middlewares.use('/save-preset', (request, response) => {
       const answer = (code: number, text: string) => { response.statusCode = code; response.end(text); };
       const which = request.url?.replace(/^\//, '');
       if (request.method !== 'POST' || request.headers.origin !== `http://${request.headers.host}` || !['flaccid', 'erect'].includes(which ?? '')) return answer(403, 'Not allowed');
+      if (savingMale) return answer(409, 'Another preset is saving. Try again shortly.');
+      savingMale = true;
       const run = spawn('.venv/bin/python', ['-W', 'ignore', 'scripts/body/presets.py', 'save', which!], { cwd: import.meta.dirname });
-      let said = '';
-      run.stderr.on('data', (part) => { said += part; });
+      run.stdout.resume();
+      run.stderr.resume();
+      run.stdin.on('error', () => {});
       run.on('error', () => answer(500, 'Python could not start'));
-      run.on('close', (code) => { if (!response.writableEnded) answer(code ? 400 : 200, code ? said.trim().split('\n').pop() ?? '' : 'Saved'); });
+      run.on('close', code => {
+        savingMale = false;
+        if (!response.writableEnded) answer(code ? 400 : 200, code ? 'Mesh update failed. Check the preset and model files.' : 'Saved');
+      });
+      request.on('aborted', () => run.stdin.destroy());
       request.pipe(run.stdin);
     });
     server.middlewares.use('/save-resting', (request, response) => {

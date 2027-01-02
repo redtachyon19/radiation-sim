@@ -52,10 +52,10 @@
   <div class="row" id="styles"></div><div id="hair" style="margin-top:10px"></div>
   <label>Color <input type="color" id="color" style="grid-column:auto;width:48px" /></label>
   <h2>Finish</h2>
-  <p>The app has two presets. Each button saves what you see now. CT uses the state selected in the simulator.</p>
+  <p>Save the current shape to one simulator preset, then reload the simulator and select that state. CT grids stay unchanged.</p>
   <div class="row" style="margin-bottom:10px"><button id="save-flaccid" class="main">Save to Flaccid</button><button id="save-erect" class="main">Save to Erect</button><button id="open-flaccid">Open Flaccid</button><button id="open-erect">Open Erect</button></div>
-  <p>Save keeps your three sizes in the editor, with the skin and hair.</p>
-  <div class="row"><button id="model">Back to the model's shape</button><button id="reset">Undo changes</button><button id="save">Save</button></div>
+  <p>Save draft keeps all three sizes and appearance settings in this editor only.</p>
+  <div class="row"><button id="model">Back to the model's shape</button><button id="reset">Undo changes</button><button id="save">Save draft</button></div>
   <p id="status" role="status"></p>
 </aside>
 <main><div class="row views" id="views"></div><p id="note"></p></main>
@@ -377,9 +377,12 @@ el('save').onclick = async () => {
 };
 for (const [n, label] of [['flaccid', 'Flaccid'], ['erect', 'Erect']]) {
   el(`save-${n}`).onclick = async () => {
-    el('status').textContent = `Saving ${label}…`;
+    const buttons = [el('save-flaccid'), el('save-erect')];
+    buttons.forEach(button => button.disabled = true);
+    el('status').textContent = `Saving ${label} to the simulator…`;
     const r = await fetch(`/save-preset/${n}`, { method: 'POST', body: JSON.stringify(state.sizes[size]) }).catch(() => null);
-    el('status').textContent = r?.ok ? `Saved to ${label}. Run npm run data:male to rebuild the CT grids after editing the shapes.` : `Not saved. ${r ? await r.text() : 'Is localhost running?'}`;
+    buttons.forEach(button => button.disabled = false);
+    el('status').textContent = r?.ok ? `Saved. Reload the simulator and select ${label}.` : `Not saved. ${r ? await r.text() : 'Is localhost running?'}`;
   };
   el(`open-${n}`).onclick = async () => {
     Object.assign(state.sizes[size], structuredClone((await get('/scripts/body/resting-presets.json'))[n]));

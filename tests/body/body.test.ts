@@ -181,12 +181,12 @@ describe('the pelvis of the woman', () => {
   it('joins the vagina to the cervix', () => {
     expect(apart(part('organs', 'vagina'), part('organs', 'cervix'))).toBeLessThan(0.15);
   });
-  it.each([['vagina', 0, 1], ['urethra', 0.16, 0.99], ['rectum', -0.55, 0.83]] as const)('leaves the lower end of the %s open', (title, back, up) => {
+  it.each([['vagina', 0, 1, 0.1], ['urethra', 0, 1, 0.035], ['rectum', -0.55, 0.83, 0.1]] as const)('leaves the lower end of the %s open', (title, back, up, room) => {
     const points = part('organs', title).map((p) => [p[0], p[1] * up - p[2] * back, p[1] * back + p[2] * up]);
     const bottom = Math.min(...points.map((p) => p[2]));
     const end = points.filter((p) => p[2] < bottom + 0.08);
     const [x, y] = middle(end);
-    expect(Math.min(...end.map((p) => Math.hypot(p[0] - x, p[1] - y)))).toBeGreaterThan(0.1);
+    expect(Math.min(...end.map((p) => Math.hypot(p[0] - x, p[1] - y)))).toBeGreaterThan(room);
   });
   it('ends the rectum at the opening of the model, inside its ring muscle', () => {
     const rectum = part('organs', 'rectum');
@@ -454,6 +454,24 @@ describe('surfaces', () => {
     for (let i = 0; i < indices.length; i += 3) for (let k = 0; k < 3; k++) edges.add(`${indices[i + k]}:${indices[i + ((k + 1) % 3)]}`);
     expect(indices.length).toBeGreaterThan(300);
     for (const key of edges) expect(edges.has(key.split(':').reverse().join(':'))).toBe(true);
+  });
+});
+
+describe('her urethra', () => {
+  it.each([['skin', 'organs'], ['light-skin', 'light-organs']])('ends around its opening in the %s', (skin, organs) => {
+    const tube = pieces('female', organs as 'organs').find((p) => p.title === 'Urethra')!.positions;
+    const opening: number[][] = [];
+    for (const { positions: p } of pieces('female', skin as 'skin').filter((q) => q.title === 'Skin'))
+      for (let i = 0; i < p.length; i += 3) if (Math.hypot(p[i], p[i + 1] + 3.73) < 0.06 && p[i + 2] > 88.6 && p[i + 2] < 88.9) opening.push([p[i], p[i + 1], p[i + 2]]);
+    expect(opening.length).toBeGreaterThan(5);
+    const sides = new Set<number>();
+    for (const [x, y, z] of opening) {
+      let gap = Infinity;
+      for (let i = 0; i < tube.length; i += 3) gap = Math.min(gap, Math.hypot(tube[i] - x, tube[i + 1] - y, tube[i + 2] - z));
+      expect(gap).toBeLessThan(0.12);
+    }
+    for (let i = 0; i < tube.length; i += 3) if (tube[i + 2] < 88.75) sides.add(Math.floor((Math.atan2(tube[i + 1] + 3.73, tube[i]) / Math.PI + 1) * 1.999));
+    expect(sides.size).toBe(4);
   });
 });
 

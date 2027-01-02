@@ -94,7 +94,7 @@ Her uterus, cervix, ovaries, tubes and ureters keep the places that they had in 
 
 Her organs come from several people, so some of them pressed into their neighbors. In `apart.py` the softer one gives way, as it does in a real body: the liver, for example, has a hollow where the right kidney lies. The pancreas grows to a normal size there, but only where it has room.
 
-The skin model has its own vulva, vaginal canal and anal canal, and her organs are joined to those. The vulva is only part of the skin, with the model's own texture, so the half view shows the ends of the vagina and urethra where the skin is cut away. The vagina is a wall around the model's canal up to the cervix, and the rectum and its ring muscle are bent around the model's anal canal in `outlet.py`. In `openings.py` the last part of the rectum becomes a wall around that canal, and it ends at the skin. If the model changes there, both follow after a rebuild.
+The skin model has its own vulva, vaginal canal and anal canal, and her organs are joined to those. The vulva is only part of the skin, with the model's own texture, so the half view shows the ends of the vagina and urethra where the skin is cut away. The urethra curves forward from the bladder and ends around the model's own small opening in front of the vagina. The vagina is a wall around the model's canal up to the cervix, and the rectum and its ring muscle are bent around the model's anal canal in `outlet.py`. In `openings.py` the last part of the rectum becomes a wall around that canal, and it ends at the skin. If the model changes there, both follow after a rebuild.
 
 ![The digital woman without her skin](images/body-female.png)
 
