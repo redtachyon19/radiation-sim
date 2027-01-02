@@ -1,3 +1,5 @@
+import { readLayer } from '../../src/body/model/layers.ts';
+import morphs from './panam-morphs.json' with { type: 'json' };
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
@@ -15,17 +17,28 @@ export async function preview() {
     <p role="status" id="presetStatus"></p>`;
   const note = document.querySelector('#note');
   note.textContent = 'Loading mesh…';
-  const response = await fetch('/scripts/body/panam-preview.bin?v=19-8');
+  const response = await fetch('/panam-preset', { cache: 'no-store' });
   if (!response.ok) throw Error('Mesh file unavailable');
-  const data = await response.arrayBuffer();
-  const [count, indices] = new Uint32Array(data, 0, 2);
-  if (data.byteLength !== 8 + count * 36 + indices * 2) throw Error('Invalid mesh file');
-  const field = i => new Float32Array(data, 8 + i * count * 12, count * 3);
-  const [base, vaginal, anal] = [field(0), field(1), field(2)];
+  const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
+  const pieces = readLayer(await new Response(stream).arrayBuffer())
+    .filter(piece => piece.organ === 'skin' || piece.organ === 'eyes');
+  const count = pieces.reduce((sum, piece) => sum + piece.positions.length / 3, 0);
+  if (count !== morphs.count) throw Error('Editor shape keys do not match this mesh');
+  const base = new Float32Array(count * 3);
+  const indices = new Uint32Array(pieces.reduce((sum, piece) => sum + piece.indices.length, 0));
+  // Convert simulator coordinates to the editor's camera space.
+  let vertex = 0, index = 0;
+  for (const piece of pieces) {
+    for (const i of piece.indices) indices[index++] = vertex + i;
+    piece.positions.forEach((x, i) => {
+      base[vertex * 3 + i] = x * morphs.scale + morphs.offset[i % 3];
+    });
+    vertex += piece.positions.length / 3;
+  }
   const geo = new THREE.BufferGeometry();
   const pos = new THREE.BufferAttribute(base.slice(), 3);
   geo.setAttribute('position', pos);
-  geo.setIndex(new THREE.BufferAttribute(new Uint16Array(data, 8 + count * 36, indices), 1));
+  geo.setIndex(new THREE.BufferAttribute(indices, 1));
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(34, 1, 0.001, 20);
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -54,12 +67,16 @@ export async function preview() {
       input.previousElementSibling.textContent = input.value + '%';
       return input.valueAsNumber / 100;
     });
-    for (let i = 0; i < base.length; i++) pos.array[i] = base[i] + (u - 0.19) * vaginal[i] + (v - 0.08) * anal[i];
+    for (const row of morphs.rows) {
+      for (let axis = 0; axis < 3; axis++) {
+        const i = row[0] * 3 + axis;
+        pos.array[i] = base[i] + (u - 0.19) * row[1 + axis] + (v - 0.08) * row[4 + axis];
+      }
+    }
     pos.needsUpdate = true;
     geo.computeVertexNormals();
     draw();
   };
-  const presetKey = storage + '.preset';
   const status = aside.querySelector('#presetStatus');
   const restore = aside.querySelector('#restorePreset');
   const weights = () => inputs.map(x => x.value).join(',');
@@ -80,8 +97,9 @@ export async function preview() {
       return false;
     }
   };
+  let preset = response.headers.get('X-Panam-Weights')?.split(',') ?? read(storage + '.preset');
   const showPreset = () => {
-    const pair = read(presetKey);
+    const pair = preset;
     restore.disabled = !pair;
     if (pair) status.textContent = 'Saved preset · ' + pair.join('% / ') + '%';
   };
@@ -92,15 +110,31 @@ export async function preview() {
   };
   const saved = read(storage);
   inputs.forEach((input, i) => {
-    if (saved) input.value = saved[i];
+    if (saved || preset) input.value = (saved ?? preset)[i];
     input.oninput = update;
     input.onchange = () => write(storage);
   });
-  aside.querySelector('#savePreset').onclick = () => {
-    if (write(presetKey)) showPreset();
+  const save = aside.querySelector('#savePreset');
+  save.onclick = async () => {
+    const pair = inputs.map(input => input.valueAsNumber);
+    save.disabled = true;
+    status.textContent = 'Saving to simulator…';
+    try {
+      const result = await fetch('/panam-preset', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pair),
+      });
+      if (!result.ok) throw Error(await result.text());
+      preset = pair.map(String);
+      showPreset();
+      status.textContent = 'Saved to simulator. Reload the simulator to see the mesh.';
+    } catch (error) {
+      status.textContent = error.message || 'Save failed.';
+    } finally {
+      save.disabled = false;
+    }
   };
   restore.onclick = () => {
-    const pair = read(presetKey);
+    const pair = preset;
     if (pair) apply(pair);
     showPreset();
   };
@@ -127,5 +161,5 @@ export async function preview() {
   }
   update();
   views.firstElementChild.click();
-  note.textContent = 'Untextured mesh · Preview only';
+  note.textContent = 'Save preset to update the simulator';
 }
