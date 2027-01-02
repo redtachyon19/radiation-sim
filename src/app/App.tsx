@@ -58,12 +58,25 @@ export function App() {
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
       {(route.tab !== 'home' || departing) && (
         <header className={`top ${body || exiting ? 'top-home' : ''}`}>
-          <a className="brand" href="#/">
-            <svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4">
-              <circle cx="16" cy="16" r="12.5" /><ellipse cx="16" cy="16" rx="7" ry="4.6" /><path d="M16 3.5v7.9" strokeLinecap="round" />
-            </svg>
-            <span>Radiation Sim</span>
-          </a>
+          <div className="switcher" key={tab?.id} inert={!!departing}>
+            <a className="brand" href="#/">
+              <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M2 9 10 2l8 7M4 8v10h4v-6h4v6h4V8" />
+              </svg>
+              Home
+            </a>
+            <button popoverTarget="simulations">
+              {tab?.id === 'body' ? 'Experiments' : tab?.name}
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6">
+                <path d="m3 6 5 5 5-5" />
+              </svg>
+            </button>
+            <div id="simulations" popover="auto" onClick={(event) => event.currentTarget.hidePopover()}>
+              {TABS.filter(({ id }) => id !== 'body' && id !== tab?.id).map(({ id, name }) => (
+                <a key={id} href={`#/${id}`}>{name}</a>
+              ))}
+            </div>
+          </div>
           {tab && tab.pages.length > 0 && (
             <nav inert={exiting || !!departing} className={`pages top-right ${departing ? 'departing' : ''}`} aria-label={`${tab.name} pages`}>
               {tab.pages.map(([id, label]) => <a key={id} href={`#/${tab.id}/${id}`} aria-current={route.page === id ? 'page' : undefined}>{label}</a>)}

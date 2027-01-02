@@ -68,6 +68,28 @@ test('startup offers a retry when a body texture cannot be decoded', async ({ pa
   await expect(card(page, 'CT scan')).toBeVisible();
 });
 
+test('switch simulations directly and return home', async ({ page }) => {
+  await page.goto('/#/ct');
+  const toggle = page.locator('button[popovertarget=simulations]');
+  await expect(toggle).toHaveAccessibleName('CT scanner', { timeout: 45_000 });
+  const menu = page.locator('#simulations');
+  await toggle.click({ timeout: 45_000 });
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  for (const [name, path] of [['Radiation therapy', 'therapy'], ['CT scanner', 'ct']]) {
+    await toggle.click();
+    await expect(menu.getByRole('link')).toHaveText([name]);
+    await menu.getByRole('link', { name }).click();
+    await expect(toggle).toHaveAccessibleName(name);
+    await expect(page).toHaveURL(new RegExp('#/' + path + '$'));
+    await expect(menu).toBeHidden();
+    await expect(page.locator('.stage, .home-stage').first()).toBeVisible();
+  }
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await expect(page.locator('.home-side')).toBeVisible();
+  await expect(page.locator('header.top')).toHaveCount(0);
+});
+
 test('the opening assembly runs once and stays off on both trips home', async ({ page }) => {
   test.setTimeout(150_000);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -112,10 +134,10 @@ test('the body is home, and both simulations open from its cards', async ({ page
   await card(page, 'CT scan').click(patient);
   await expect(page).toHaveURL(/#\/ct/);
   await expect(page.getByText('Scan complete')).toBeVisible({ timeout: 40_000 });
-  await page.getByRole('link', { name: 'Radiation Sim' }).click(patient);
+  await page.getByRole('link', { name: 'Home', exact: true }).click(patient);
   await card(page, 'Radiation therapy').click(patient);
   await expect(page).toHaveURL(/#\/therapy/);
-  await page.getByRole('link', { name: 'Radiation Sim' }).click(patient);
+  await page.getByRole('link', { name: 'Home', exact: true }).click(patient);
   await expect(page.getByText('Click any part to read about it')).toBeVisible();
 });
 
@@ -125,7 +147,7 @@ for (const name of ['CT scan', 'Radiation therapy']) {
     await page.goto('/#/ct');
     await page.locator('.body-card .scene canvas').evaluate((canvas) => { canvas.dataset.original = 'yes'; });
     await page.getByRole('radio', { name: 'Scout', exact: true }).check();
-    await page.getByRole('link', { name: 'Radiation Sim' }).click();
+    await page.getByRole('link', { name: 'Home', exact: true }).click();
     await expect(page.locator('.home-stage .scene')).toHaveAttribute('data-layers', '4', { timeout: 40_000 });
     const light: string[] = [];
     page.on('request', (request) => { if (request.url().includes('/light-')) light.push(request.url()); });
@@ -192,7 +214,7 @@ for (const name of ['CT scan', 'Radiation therapy']) {
       };
       requestAnimationFrame(sample);
     });
-    await page.getByRole('link', { name: 'Radiation Sim' }).click();
+    await page.getByRole('link', { name: 'Home', exact: true }).click();
     await expect(page.locator('body')).toHaveAttribute('data-return-fade', 'yes');
     await expect(page.locator('body')).toHaveAttribute('data-return-slide', 'yes');
     await expect(page.locator('.home.returning')).toHaveCount(0);
@@ -213,7 +235,7 @@ test('one switcher stays in the same place on every screen but home', async ({ p
     places.push((await sections.boundingBox())!.x);
   }
   expect(Math.max(...places) - Math.min(...places)).toBeLessThan(2);
-  await page.getByRole('link', { name: 'Radiation Sim' }).click({ timeout: 45_000 });
+  await page.getByRole('link', { name: 'Home', exact: true }).click({ timeout: 45_000 });
   await expect(page.getByRole('navigation', { name: 'Simulations' })).toBeVisible();
   await expect(sections).toHaveCount(0);
 });
@@ -918,7 +940,7 @@ test('the footer is one line with the repository, below everything else', async 
     await expect(footer, path).not.toBeInViewport();
     await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
     await expect(footer, path).toBeInViewport({ ratio: 0.95 });
-    await expect(page.getByRole('link', { name: 'Radiation Sim' }), path).toBeInViewport();
+    await expect(page.getByRole('link', { name: 'Home', exact: true }), path).toBeInViewport();
   }
 });
 
